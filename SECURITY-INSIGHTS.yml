@@ -126,7 +126,7 @@ repository:
           (osv.dev). No account or secrets required. Runs as fleet-ci's
           `osv-audit` job on the weekly deep-check schedule, every RELEASE=1
           pipeline and v* tags.
-      - name: oysteR (Sonatype OSS Index)
+      - name: Sonatype Guide (OSS Index API)
         type: SCA
         rulesets:
           - default
@@ -136,8 +136,11 @@ repository:
           release: true
         results: {}
         comment: |
-          Audit of the hard dependencies (Depends + Imports) against the Sonatype
-          OSS Index. Runs as fleet-ci's `security-audit` job on the weekly
+          Audit of the hard dependencies (Depends + Imports) against Sonatype
+          Guide's OSS Index compatibility endpoint, through
+          tests/testthat/test-security.R and the small client in
+          tests/testthat/helper-guide.R (SEOR-xrxmvpnd: oysteR 0.1.4 calls the
+          OSS Index endpoint Sonatype retires on 2026-12-31). Runs as fleet-ci's `security-audit` job on the weekly
           deep-check schedule, every RELEASE=1 pipeline and v* tags; needs the
           OSSINDEX_USER / OSSINDEX_TOKEN CI/CD variables and fails without
           them.
