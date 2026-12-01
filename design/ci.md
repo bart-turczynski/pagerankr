@@ -146,9 +146,10 @@ These live in GitLab's project settings, so a clone does not carry them:
 - **`OSSINDEX_USER` / `OSSINDEX_TOKEN`** (Settings > CI/CD > Variables;
   `OSSINDEX_TOKEN` masked; the user is the literal `x`, not the account
   email). `security-audit` sets `OSSINDEX_AUDIT_REQUIRED=true`, so without
-  them it fails rather than passing having audited nothing. oysteR 0.1.4
-  hardcodes the legacy OSS Index endpoint, which Sonatype sunsets on
-  2026-12-31; after that the job goes red on transport. `security-audit`
+  them it fails rather than passing having audited nothing. The audit calls
+  Sonatype Guide's OSS Index compatibility endpoint through
+  `helper-guide.R`'s client (SEOR-xrxmvpnd): oysteR 0.1.4 hardcodes the
+  legacy endpoint, which Sonatype sunsets on 2026-12-31. `security-audit`
   now also runs in `v*` tag pipelines. It gets the credentials there because
   both variables are unprotected, and `v*` tags are protected, so protecting
   the variables would still pass them to tag pipelines. Tag pipelines lose
@@ -220,10 +221,11 @@ These live in GitLab's project settings, so a clone does not carry them:
   `security-audit`.** `OSSINDEX_USER` and `OSSINDEX_TOKEN` are unprotected
   project variables, and project variables reach every job. With
   `NOT_CRAN=true`, `test-security.R`'s audit test finds the credentials and
-  calls OSS Index in `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`,
-  `t2-locale`, `t3-manual`, `x-rurl-floor` and `x-rurl-devel`. An OSS Index
-  outage, an HTTP 429, or the shutdown of the endpoint oysteR 0.1.4 calls
-  (2026-12-31) turns all of them red, and on a `v*` tag that blocks `pages`.
+  calls OSS Index (Sonatype Guide's compatibility endpoint) in
+  `t2-check-release`, `t2-check-oldrel`, `t2-check-devel`, `t2-locale`,
+  `t3-manual`, `x-rurl-floor` and `x-rurl-devel`. A Guide outage, an HTTP
+  429 or a new advisory turns all of them red, and on a `v*` tag that blocks
+  `pages`.
   Scoping the credentials to the audit job is a fleet follow-up (seor
   SEOR-yrsmlrvp).
 - **The oldrel and devel legs lost `--as-cran`.** The former `full-check` ran
