@@ -1,5 +1,5 @@
-# Under WHATWG parsing, rurl's host_encoding = "keep" gives the host as written
-# up to rurl 3.1.0, and the ASCII host in later versions (RURL-ofortppo). The
+# Under WHATWG parsing, rurl's host_encoding = "keep" leaves a Unicode host in
+# Unicode up to rurl 3.1.0, and gives the ASCII host later (RURL-ofortppo). The
 # tests hold for both, so they ask rurl which one is installed. The answer
 # comes from the output, not the version: development versions before and after
 # the change are all 3.1.0.9000.

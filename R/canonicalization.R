@@ -36,8 +36,8 @@
 #'     so no redirect or canonical can ever fold them -- the graph has to.
 #'     `host_encoding = "idna"` normalizes both to the punycode form.
 #'     Overriding it with `"keep"` asks for the host as `rurl` parses it. Up to
-#'     `rurl` 3.1.0 that is the host as written, so the two spellings stay two
-#'     nodes. Later versions return the ASCII host that WHATWG host parsing
+#'     `rurl` 3.1.0 a Unicode host stays in Unicode, so the two spellings stay
+#'     two nodes. Later versions return the ASCII host that WHATWG host parsing
 #'     gives, so they are one node, as under `"idna"`.
 #'
 #'   **Why `whatwg`, and why `path_encoding = "keep"`.** These two are the only

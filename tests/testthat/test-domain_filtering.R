@@ -176,8 +176,8 @@ describe("filter_links_by_domain report and edge cases", {
       from = c("http://münchen.de/a", "http://xn--mnchen-3ya.de/b"),
       to = c("http://xn--mnchen-3ya.de/b", "http://münchen.de/a")
     )
-    # keep: the host as rurl parses it. Up to rurl 3.1.0 that is the spelling
-    # as written, so a single-spelling keep_hosts cannot keep an edge whose
+    # keep: the host as rurl parses it. Up to rurl 3.1.0 a Unicode host stays
+    # in Unicode, so a single-spelling keep_hosts cannot keep an edge whose
     # other endpoint uses the alternate one. Later versions give the ASCII host
     # (RURL-ofortppo), so both edges match.
     expect_equal(

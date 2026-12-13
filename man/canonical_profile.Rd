@@ -49,8 +49,8 @@ http and \verb{:443} on https, which the standard makes redundant.
 so no redirect or canonical can ever fold them -- the graph has to.
 \code{host_encoding = "idna"} normalizes both to the punycode form.
 Overriding it with \code{"keep"} asks for the host as \code{rurl} parses it. Up to
-\code{rurl} 3.1.0 that is the host as written, so the two spellings stay two
-nodes. Later versions return the ASCII host that WHATWG host parsing
+\code{rurl} 3.1.0 a Unicode host stays in Unicode, so the two spellings stay
+two nodes. Later versions return the ASCII host that WHATWG host parsing
 gives, so they are one node, as under \code{"idna"}.
 }
 
