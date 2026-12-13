@@ -55,10 +55,11 @@ Affects domain-based (not host-based) keep/ignore matching; e.g. under
 pagerankr's profile per key, used when extracting hosts/domains from both
 the edge URLs and the keep/ignore values. Pass the \strong{same} profile used to
 clean the graph so the comparison keys are derived identically. The
-host-relevant knobs are \code{host_encoding} (\code{"keep"}/\code{"idna"}/\code{"unicode"} —
-IDN folding; e.g. \code{"idna"} makes \code{münchen.de} and \verb{xn--mnchen-3ya.de}
-match), \code{www_handling}, \code{subdomain_levels_to_keep}, \code{case_handling}, and
-\code{protocol_handling}. Registrable-domain matching is encoding-independent.
+host-relevant knobs are \code{host_encoding} (\code{"idna"}, the profile's value, or
+\code{"unicode"} makes \code{münchen.de} and \verb{xn--mnchen-3ya.de} match; for \code{"keep"}
+see \code{\link[=canonical_profile]{canonical_profile()}}), \code{www_handling}, \code{subdomain_levels_to_keep},
+\code{case_handling}, and \code{protocol_handling}. Registrable-domain matching is
+encoding-independent.
 When called from \code{\link[=pagerank]{pagerank()}}, this is forwarded automatically.}
 }
 \value{

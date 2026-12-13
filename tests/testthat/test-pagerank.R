@@ -948,13 +948,28 @@ describe("pagerank() host-level filtering", {
       keep_hosts = "münchen.de", rurl_params = list(host_encoding = "idna")
     )
     expect_equal(nrow(folded), 2)
-    # Without folding, the Punycode endpoint does not match -> dropped.
-    # host_encoding = "keep" must now be requested explicitly: the profile
-    # folds by default, because the two spellings are one request on the wire.
-    unfolded <- pagerank(
+    # "keep" takes the host as rurl parses it. Up to rurl 3.1.0 a Unicode host
+    # stays in Unicode, so the Punycode endpoint does not match -> dropped.
+    # Later versions give the ASCII host (RURL-ofortppo), as "idna" does.
+    kept <- pagerank(
       idn, keep_hosts = "münchen.de", rurl_params = list(host_encoding = "keep")
     )
-    expect_equal(nrow(unfolded), 0)
+    if (rurl_keep_folds_idn()) {
+      expect_equal(kept, folded)
+    } else {
+      expect_equal(nrow(kept), 0)
+    }
+  })
+
+  it("applies rurl_params overrides to the host filter", {
+    # The cleaned nodes lose "www.", so the filter value matches them only if
+    # the same override reaches the filtering step.
+    www <- data.frame(from = "http://www.ex.com/a", to = "http://www.ex.com/b")
+    pr <- pagerank(
+      www,
+      keep_hosts = "www.ex.com", rurl_params = list(www_handling = "strip")
+    )
+    expect_setequal(pr$node_name, c("http://ex.com/a", "http://ex.com/b"))
   })
 })
 
@@ -964,11 +979,26 @@ describe("pagerank() IDN host_encoding", {
     to = c("http://example.com/x", "http://example.com/y")
   )
 
-  it("keeps IDN spellings distinct under an explicit host_encoding = keep", {
+  it("follows rurl's reading of an explicit host_encoding = keep", {
     pr <- pagerank(edges, rurl_params = list(host_encoding = "keep"))
-    expect_true(all(c(
-      "http://münchen.de/a", "http://xn--mnchen-3ya.de/a"
-    ) %in% pr$node_name))
+    # Up to rurl 3.1.0 the spellings stay distinct; later versions give both
+    # the ASCII host (RURL-ofortppo).
+    hosts <- c(
+      if (!rurl_keep_folds_idn()) "http://münchen.de/a",
+      "http://xn--mnchen-3ya.de/a"
+    )
+    expect_setequal(
+      pr$node_name,
+      c(hosts, "http://example.com/x", "http://example.com/y")
+    )
+  })
+
+  it("folds IDN spellings to the Unicode node under host_encoding = unicode", {
+    pr <- pagerank(edges, rurl_params = list(host_encoding = "unicode"))
+    expect_setequal(
+      pr$node_name,
+      c("http://münchen.de/a", "http://example.com/x", "http://example.com/y")
+    )
   })
 
   it("folds IDN spellings to one node by default (host_encoding = idna)", {

@@ -45,10 +45,11 @@
 #'   pagerankr's profile per key, used when extracting hosts/domains from both
 #'   the edge URLs and the keep/ignore values. Pass the **same** profile used to
 #'   clean the graph so the comparison keys are derived identically. The
-#'   host-relevant knobs are `host_encoding` (`"keep"`/`"idna"`/`"unicode"` —
-#'   IDN folding; e.g. `"idna"` makes `münchen.de` and `xn--mnchen-3ya.de`
-#'   match), `www_handling`, `subdomain_levels_to_keep`, `case_handling`, and
-#'   `protocol_handling`. Registrable-domain matching is encoding-independent.
+#'   host-relevant knobs are `host_encoding` (`"idna"`, the profile's value, or
+#'   `"unicode"` makes `münchen.de` and `xn--mnchen-3ya.de` match; for `"keep"`
+#'   see [canonical_profile()]), `www_handling`, `subdomain_levels_to_keep`,
+#'   `case_handling`, and `protocol_handling`. Registrable-domain matching is
+#'   encoding-independent.
 #'   When called from [pagerank()], this is forwarded automatically.
 #'
 #' @return If `return_report = FALSE` (default), the filtered data frame

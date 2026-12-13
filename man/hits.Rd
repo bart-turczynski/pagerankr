@@ -59,8 +59,9 @@ list. Defaults to TRUE. Only effective if \code{redirects_df} is provided.}
 \item{rurl_params}{A list of parameters to pass to \code{rurl::clean_url}.
 Defaults to an empty list. \code{protocol_handling} defaults to \code{"keep"} and
 \code{case_handling} to \code{"lower_host"} for cross-project canonicalization
-consistency. If you set \code{host_encoding} (\code{"idna"} or \code{"unicode"}) to fold
-internationalized (IDN) hosts, that same value is also passed to the
+consistency. \code{host_encoding} defaults to \code{"idna"}, which folds the two
+spellings of an internationalized (IDN) host; for \code{"keep"} see
+\code{\link[=canonical_profile]{canonical_profile()}}. Whatever value you set is also passed to the
 domain-filtering step so its comparisons stay consistent with the cleaned
 node keys. (Registrable-domain matching is encoding-independent, so this
 only matters if host-level filtering is involved.)}
