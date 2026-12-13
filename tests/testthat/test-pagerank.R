@@ -948,13 +948,17 @@ describe("pagerank() host-level filtering", {
       keep_hosts = "münchen.de", rurl_params = list(host_encoding = "idna")
     )
     expect_equal(nrow(folded), 2)
-    # Without folding, the Punycode endpoint does not match -> dropped.
-    # host_encoding = "keep" must now be requested explicitly: the profile
-    # folds by default, because the two spellings are one request on the wire.
-    unfolded <- pagerank(
+    # "keep" takes the host as rurl parses it. Up to rurl 3.1.0 that is the
+    # spelling as written, so the Punycode endpoint does not match -> dropped.
+    # Later versions give the ASCII host (RURL-ofortppo), as "idna" does.
+    kept <- pagerank(
       idn, keep_hosts = "münchen.de", rurl_params = list(host_encoding = "keep")
     )
-    expect_equal(nrow(unfolded), 0)
+    if (rurl_keep_folds_idn()) {
+      expect_equal(kept, folded)
+    } else {
+      expect_equal(nrow(kept), 0)
+    }
   })
 })
 
@@ -964,11 +968,18 @@ describe("pagerank() IDN host_encoding", {
     to = c("http://example.com/x", "http://example.com/y")
   )
 
-  it("keeps IDN spellings distinct under an explicit host_encoding = keep", {
+  it("follows rurl's reading of an explicit host_encoding = keep", {
     pr <- pagerank(edges, rurl_params = list(host_encoding = "keep"))
-    expect_true(all(c(
-      "http://münchen.de/a", "http://xn--mnchen-3ya.de/a"
-    ) %in% pr$node_name))
+    # Up to rurl 3.1.0 the spellings stay distinct; later versions give both
+    # the ASCII host (RURL-ofortppo).
+    hosts <- c(
+      if (!rurl_keep_folds_idn()) "http://münchen.de/a",
+      "http://xn--mnchen-3ya.de/a"
+    )
+    expect_setequal(
+      pr$node_name,
+      c(hosts, "http://example.com/x", "http://example.com/y")
+    )
   })
 
   it("folds IDN spellings to one node by default (host_encoding = idna)", {

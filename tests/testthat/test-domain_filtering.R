@@ -176,15 +176,16 @@ describe("filter_links_by_domain report and edge cases", {
       from = c("http://münchen.de/a", "http://xn--mnchen-3ya.de/b"),
       to = c("http://xn--mnchen-3ya.de/b", "http://münchen.de/a")
     )
-    # keep: the two spellings are compared as written and differ, so a
-    # single-spelling keep_hosts cannot keep an edge whose other endpoint uses
-    # the alternate spelling. Must be requested explicitly now.
+    # keep: the host as rurl parses it. Up to rurl 3.1.0 that is the spelling
+    # as written, so a single-spelling keep_hosts cannot keep an edge whose
+    # other endpoint uses the alternate one. Later versions give the ASCII host
+    # (RURL-ofortppo), so both edges match.
     expect_equal(
       nrow(filter_links_by_domain(
         links,
         keep_hosts = "münchen.de", rurl_params = list(host_encoding = "keep")
       )),
-      0
+      if (rurl_keep_folds_idn()) 2 else 0
     )
     # idna (the profile default): both spellings (and the filter value) fold
     # to Punycode, so all edges match.

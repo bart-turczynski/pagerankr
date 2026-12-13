@@ -35,6 +35,10 @@
 #'   * An **IDN host and its punycode form are the same request on the wire**,
 #'     so no redirect or canonical can ever fold them -- the graph has to.
 #'     `host_encoding = "idna"` normalizes both to the punycode form.
+#'     Overriding it with `"keep"` asks for the host as `rurl` parses it. Up to
+#'     `rurl` 3.1.0 that is the host as written, so the two spellings stay two
+#'     nodes. Later versions return the ASCII host that WHATWG host parsing
+#'     gives, so they are one node, as under `"idna"`.
 #'
 #'   **Why `whatwg`, and why `path_encoding = "keep"`.** These two are the only
 #'   knobs here that do not simply mirror a `rurl` default, and they are the
