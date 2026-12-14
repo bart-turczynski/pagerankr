@@ -28,8 +28,8 @@ the exported functions by the same layers.
    priors and convergence controls.
 5. **Comparison and simulation.** `R/pagerank_grid.R`, `R/auto_grid.R`,
    `R/compare_pagerank.R`, `R/simulate_changes*.R` and the stability and
-   sensitivity reports. Cheap variants become `pagerank_grid()` columns, not
-   re-runs.
+   sensitivity reports. Use `pagerank_grid()` to compare parameter sets and
+   derive cheap metrics from the same scores.
 6. **Export and exploration.** `R/export_graph.R` and the optional Shiny
    explorer in `inst/shiny/` (`launch_explorer()`).
 
@@ -47,3 +47,34 @@ the exported functions by the same layers.
   [`design/`](https://gitlab.com/bart-turczynski/pagerankr/-/tree/main/design).
 - Measurements and modeling notes: `notes/` and the vignettes.
 - Release history: [`NEWS.md`](NEWS.md).
+
+## Following a score
+
+Start with the failing observable. The paths below describe the current code.
+
+| Symptom | Start here | Focused tests under `tests/testthat/` |
+| --- | --- | --- |
+| Missing node or unexpected sink | `R/pagerank.R` from `.pagerank_clean_inputs()` through `.build_vertex_set()` | `test-pagerank-scope.R`, `test-waste-sink.R` |
+| Wrong transition or retained mass | `.pagerank_apply_edge_policies()`, `.strip_internal_nodes()`, `.build_transition_audit()` in the same file | `test-mass-accounting.R`, `test-transition_audit.R` |
+| Wrong score or prior | `R/compute_pagerank.R` at `.build_pagerank_input()`, `.compute_personalization()`, `.run_page_rank()` | `test-compute_pagerank.R`, `test-pagerank-prior.R` |
+| Unexpected convergence flag | `.build_convergence_attr()` in that core, then `R/pagerank_convergence.R` | `test-pagerank-convergence.R` |
+| Different results across models | `R/pagerank_grid.R`, `R/damping_sensitivity.R` | `test-pagerank_grid.R`, `test-damping_sensitivity.R` |
+
+### Proposed internal boundaries
+
+1. **Prepare** the graph and ordered vertex identities after crawl policies.
+   Keep the information needed to reconstruct the audit and public rows.
+2. **Solve** with igraph using the effective walk and aligned teleport vector.
+3. **Diagnose** the full solution against that same walk.
+4. **Format** requested vertices, names, prior shares and metadata. The
+   outer wrapper accounts for hidden mass when removing internal nodes.
+
+Today `.finalize_pagerank()` formats scores before attaching diagnostics.
+Start with the [diagnostic cases](design/calculations.md). Extract the
+boundaries behind existing functions once those cases pass. Keep the
+[compatibility checks](design/invariants.md) alongside each extraction.
+HITS and SALSA already share `R/prepare_link_graph.R`. Their preparation
+omits PageRank-specific leak, prior and reverse handling.
+
+The grid stacks models by `model_id` and currently calls `pagerank()` per
+model. [Measure](design/performance.md) before introducing within-call reuse.
