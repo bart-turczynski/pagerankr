@@ -5,7 +5,7 @@ reports, Screaming Frog exports). On CRAN; lifecycle experimental.
 - Node identity is rurl's canonicalization profile, pinned in `canonical_profile()`. Changing
   it re-keys the graph and must stay in sync with the other rurl consumers.
 - Defaults are faithful: the untransformed choice shows the site as crawled; log priors, folds
-  and weighting are documented opt-ins. Cheap variants become `pagerank_grid()` columns, not re-runs.
+  and weighting are documented opt-ins. Derive cheap variants as columns from existing `pagerank_grid()` scores.
 - Crawl exports under `_scratch/crawls/` exceed 1 GB. Aggregate in Rscript with
   `data.table::fread(select = ...)`, print summaries only, and bound schema peeks with `head -c`.
 - `NEWS.md` lists only what a package user acts on or notices, each bullet one terse line (at
@@ -43,3 +43,16 @@ machine, roxygen2 and pandoc against the pins, so that a local
 If the gate is red on a tree you have not touched, say so and keep the
 evidence (`FLEET_GATE_KEEP=<dir>` keeps the container's output) rather than
 assuming your change caused it.
+
+## Working on scoring
+
+Start at [the calculation map](ARCHITECTURE.md#following-a-score). For a
+score change, compare by vertex name and check output order separately.
+For a diagnostic change, check the full walk before output filtering.
+See [calculation checks](design/calculations.md), [compatibility](design/invariants.md)
+and [measurement](design/performance.md).
+
+For a quick local check from the package root, run
+`Rscript --vanilla -e 'devtools::test(filter = "compute_pagerank|pagerank-convergence", stop_on_failure = TRUE)'`.
+For core changes include `trustrank|topic|reverse|damping|pagerank_grid`
+in the filter too. The quick check covers only part of the merge gate.
