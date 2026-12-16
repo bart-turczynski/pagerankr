@@ -46,7 +46,9 @@ See \code{\link[=validate_edge_weights]{validate_edge_weights()}}.}
 \item{scale}{Logical, passed to \code{igraph::hits_scores()}. When \code{TRUE}
 (default) each score vector is scaled so its maximum entry is \code{1}, the
 conventional HITS reporting convention. When \code{FALSE} the raw principal
-eigenvectors (unit Euclidean norm) are returned.}
+eigenvectors are returned, of unit Euclidean norm for a unique leading
+direction; on a nonunique leading eigenspace igraph may return a shorter
+hub.}
 
 \item{pr_node_col}{Name for the node column in the output. Default
 \code{"node_name"} (kept consistent with \code{\link[=compute_pagerank]{compute_pagerank()}}).}
@@ -61,7 +63,10 @@ the output. Defaults \code{"hub"} / \code{"authority"}.}
 A data frame with three columns: the node name (named by
 \code{pr_node_col}) and the hub and authority scores (named by \code{hub_col} /
 \code{authority_col}). Returns an empty (zero-row) data frame with those columns
-when the graph has no vertices.
+when the graph has no vertices. A graph with vertices but no edges (for
+example, only \code{vertices_df} supplied) is igraph's edgeless special case:
+every vertex scores \code{1} for hub and authority at either \code{scale}. Isolates
+score \code{0} only in a graph that has edges.
 }
 \description{
 Builds a directed graph from a processed edge list and computes

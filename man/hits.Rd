@@ -169,7 +169,8 @@ rules override keep rules. Default \code{NULL}.}
 
 \item{scale}{Logical, passed to \code{igraph::hits_scores()} via \code{\link[=compute_hits]{compute_hits()}}.
 \code{TRUE} (default) scales each score so its maximum is \code{1}; \code{FALSE} returns
-the unit-norm eigenvectors. See \code{\link[=compute_hits]{compute_hits()}}.}
+the raw eigenvectors, of unit norm for a unique leading direction. See
+\code{\link[=compute_hits]{compute_hits()}}.}
 
 \item{...}{Additional arguments forwarded to \code{\link[=compute_hits]{compute_hits()}} and then to
 \code{igraph::hits_scores()}.}
