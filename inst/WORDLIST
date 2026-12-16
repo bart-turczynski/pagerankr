@@ -109,9 +109,11 @@ dofollow
 dotless
 downweight
 downweighted
+edgeless
 edgelist
 eigenproblems
 eigensolver
+eigenspace
 emp
 enum
 eps
@@ -154,6 +156,7 @@ nav
 nofollow
 nofollowed
 noindex
+nonunique
 operationalization
 outedges
 outlink
