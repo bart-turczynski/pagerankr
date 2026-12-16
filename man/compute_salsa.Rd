@@ -72,20 +72,25 @@ Lempel & Moran (2001, Proposition 6) show the stationary distributions have a
 degree-based closed form, so \strong{no eigenvector iteration is needed}. On a
 single connected component the authority score of a node is
 \eqn{d_{in}(i) / W} and the hub score is \eqn{d_{out}(i) / W}, where \eqn{W}
-is the edge count. When the support graph splits into several weakly
+is the edge count. When the bipartite graph \eqn{\hat{G}} splits into several
 connected components, each component's scores are renormalized within the
 component and then reweighted by the component's share of the relevant side
-(Proposition 6):
+(Proposition 6). These are components of \eqn{\hat{G}}, not weakly connected
+components of the crawl graph: a node's hub and authority copies are not
+joined, so one weakly connected component can hold several of them (for
+\eqn{X \rightarrow Y}, \eqn{Y \rightarrow Z}, \eqn{X_h} and \eqn{Y_a} form
+one, \eqn{Y_h} and \eqn{Z_a} another):
 
 \deqn{\tilde{\pi}_j = \frac{|A_{c(j)}|}{|A|} \times
   \frac{d_{in}(j)}{W_{c(j)}}}
 
 for authorities (and symmetrically for hubs with \eqn{d_{out}} and
 \eqn{|H_c|}), where \eqn{A} is the set of all authorities (in-degree
-\eqn{> 0}), \eqn{A_{c(j)}} the authorities in \eqn{j}'s component, and
-\eqn{W_{c(j)}} the edges in that component. \strong{This component reweighting is
-required for correctness:} without it, cross-component score comparisons are
-invalid — a common failure mode on site crawls with orphan page clusters.
+\eqn{> 0}), \eqn{A_{c(j)}} the authorities in the component of \eqn{j_a},
+and \eqn{W_{c(j)}} the edges in that component. \strong{This component
+reweighting is required for correctness:} without it, cross-component score
+comparisons are invalid — a common failure mode on site crawls with orphan
+page clusters.
 Each side's scores sum to \code{1}.
 }
 
@@ -102,8 +107,11 @@ same graph — this is expected, not a bug.
 \subsection{Weighting}{
 
 v1 is \strong{unweighted}: the closed form assumes uniform edge weights, so scores
-are driven by in-/out-degree on the deduplicated simple graph. A weighted
-extension is deferred.
+are driven by in-/out-degree. \code{compute_salsa()} does not deduplicate: a link
+repeated in \code{edge_list_df} counts once per row, as a parallel edge of the
+walk. \code{\link[=salsa]{salsa()}} removes duplicates first under its default
+\code{duplicate_edge_policy = "collapse"}. A self-loop \eqn{u \rightarrow u} is
+an ordinary edge \eqn{u_h - u_a}. A weighted extension is deferred.
 }
 }
 \examples{

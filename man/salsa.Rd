@@ -200,7 +200,8 @@ the \code{reverse} flag. SALSA already computes both directions of authority flo
 Where \code{\link[=hits]{hits()}} takes the dominant eigenvectors of \eqn{A^\top A} and
 \eqn{A A^\top}, SALSA replaces the mutual-reinforcement iteration with two
 \emph{stochastic} Markov chains on the bipartite hub/authority graph; their
-stationary distributions are the scores, which on a connected graph reduce to
+stationary distributions are the scores, which, when the bipartite
+hub/authority graph is connected, reduce to
 a simple in-/out-degree closed form (see \code{\link[=compute_salsa]{compute_salsa()}}). Because the
 chains are stochastic, SALSA is far less prone than HITS to the
 "tightly-knit community" effect, where a dense cluster of mutually linking

@@ -1,3 +1,187 @@
+# Independent SALSA oracle: builds the dense two-step walk matrices from the
+# edge list (duplicated links count with multiplicity), finds each irreducible
+# class by transitive closure, solves for its stationary vector and weights the
+# class by its share of the side (Lempel & Moran 2001, Proposition 6). Shares
+# no code with .compute_salsa_closed_form().
+salsa_walk_side <- function(fwd, deg_here, deg_there) {
+  nodes <- rownames(fwd)
+  keep <- deg_here > 0
+  out <- stats::setNames(rep(NA_real_, length(nodes)), nodes)
+  if (!any(keep)) {
+    return(out)
+  }
+  # Step back along a uniformly chosen edge into this node, then forward along
+  # a uniformly chosen edge out of the node reached.
+  back <- t(fwd) / ifelse(keep, deg_here, 1)
+  forth <- fwd / ifelse(deg_there > 0, deg_there, 1)
+  p <- (back %*% forth)[keep, keep, drop = FALSE]
+  reach <- p > 0
+  repeat {
+    nxt <- reach | (reach %*% reach) > 0
+    if (identical(nxt, reach)) break
+    reach <- nxt
+  }
+  labels <- apply(reach, 1, function(r) paste(which(r), collapse = ","))
+  kept <- nodes[keep]
+  for (lab in unique(labels)) {
+    idx <- which(labels == lab)
+    k <- length(idx)
+    lhs <- rbind(t(p[idx, idx, drop = FALSE]) - diag(k), rep(1, k))
+    pi_c <- qr.solve(lhs, c(rep(0, k), 1))
+    out[kept[idx]] <- pi_c * k / length(kept)
+  }
+  out
+}
+
+salsa_walk_oracle <- function(from, to, nodes = NULL) {
+  nodes <- unique(c(nodes, from, to))
+  m <- matrix(0, length(nodes), length(nodes), dimnames = list(nodes, nodes))
+  for (k in seq_along(from)) {
+    m[from[k], to[k]] <- m[from[k], to[k]] + 1
+  }
+  list(
+    authority = salsa_walk_side(m, colSums(m), rowSums(m)),
+    hub = salsa_walk_side(t(m), rowSums(m), colSums(m))
+  )
+}
+
+expect_salsa_matches_oracle <- function(edges, verts = NULL) {
+  res <- compute_salsa(edges, vertices_df = verts)
+  oracle <- salsa_walk_oracle(
+    as.character(edges$from), as.character(edges$to),
+    nodes = verts$node_name
+  )
+  auth <- stats::setNames(res$authority, res$node_name)
+  hub <- stats::setNames(res$hub, res$node_name)
+  expect_setequal(res$node_name, names(oracle$authority))
+  expect_equal(
+    auth[names(oracle$authority)], oracle$authority,
+    tolerance = 1e-9
+  )
+  expect_equal(hub[names(oracle$hub)], oracle$hub, tolerance = 1e-9)
+}
+
+describe("compute_salsa against an independent two-step walk", {
+  it("agrees on a single bipartite component", {
+    expect_salsa_matches_oracle(
+      data.frame(from = c("A", "A", "B"), to = c("B", "C", "C"))
+    )
+  })
+
+  it("agrees on two weak components that are two bipartite ones", {
+    expect_salsa_matches_oracle(
+      data.frame(from = c("A", "C", "C"), to = c("B", "D", "E"))
+    )
+  })
+
+  it("counts duplicated links with multiplicity (multigraph walk)", {
+    edges <- data.frame(
+      from = c("A", "A", "A", "C"),
+      to = c("B", "B", "C", "B")
+    )
+    expect_salsa_matches_oracle(edges)
+    res <- compute_salsa(edges)
+    auth <- stats::setNames(res$authority, res$node_name)
+    # d_in: B = 3 (two parallel A->B links), C = 1; one component, W = 4.
+    expect_equal(auth[["B"]], 3 / 4, tolerance = 1e-9)
+    expect_equal(auth[["C"]], 1 / 4, tolerance = 1e-9)
+  })
+
+  it("treats a self-loop as an ordinary hub-authority edge", {
+    edges <- data.frame(from = c("A", "A"), to = c("A", "B"))
+    expect_salsa_matches_oracle(edges)
+    res <- compute_salsa(edges)
+    auth <- stats::setNames(res$authority, res$node_name)
+    hub <- stats::setNames(res$hub, res$node_name)
+    expect_equal(auth[["A"]], 1 / 2, tolerance = 1e-9)
+    expect_equal(auth[["B"]], 1 / 2, tolerance = 1e-9)
+    expect_equal(hub[["A"]], 1, tolerance = 1e-9)
+    expect_true(is.na(hub[["B"]]))
+  })
+
+  it("agrees with role-specific NA and vertices_df isolates", {
+    expect_salsa_matches_oracle(
+      data.frame(from = c("A", "B"), to = c("B", "C")),
+      verts = data.frame(node_name = c("A", "B", "C", "D"))
+    )
+  })
+})
+
+describe("compute_salsa components on a weak component that splits", {
+  # X->Y, Y->Z, Y->W, V->W is one weakly connected component, but its SALSA
+  # bipartite graph has two components: {X_h, Y_a} and {Y_h, V_h, Z_a, W_a}.
+  edges <- data.frame(
+    from = c("X", "Y", "Y", "V"),
+    to = c("Y", "Z", "W", "W")
+  )
+
+  it("weights each bipartite component by its share of the side", {
+    res <- compute_salsa(edges)
+    auth <- stats::setNames(res$authority, res$node_name)
+    hub <- stats::setNames(res$hub, res$node_name)
+    # Authorities {Y} (1 of 3, 1 edge) and {Z, W} (2 of 3, 3 edges).
+    expect_equal(
+      auth[c("Y", "Z", "W")],
+      c(Y = 1 / 3, Z = (2 / 3) * (1 / 3), W = (2 / 3) * (2 / 3))
+    )
+    # Hubs {X} (1 of 3, 1 edge) and {Y, V} (2 of 3, 3 edges).
+    expect_equal(
+      hub[c("X", "Y", "V")],
+      c(X = 1 / 3, Y = (2 / 3) * (2 / 3), V = (2 / 3) * (1 / 3))
+    )
+    expect_equal(sum(res$authority, na.rm = TRUE), 1)
+    expect_equal(sum(res$hub, na.rm = TRUE), 1)
+  })
+
+  it("agrees with the two-step walk oracle", {
+    expect_salsa_matches_oracle(edges)
+  })
+
+  it("splits a cycle with a chord into two bipartite components", {
+    # A->B, A->C, B->C, C->A: bipartite components {A_h, B_h, B_a, C_a} and
+    # {C_h, A_a}.
+    cyc <- data.frame(from = c("A", "A", "B", "C"), to = c("B", "C", "C", "A"))
+    expect_salsa_matches_oracle(cyc)
+    res <- compute_salsa(cyc)
+    auth <- stats::setNames(res$authority, res$node_name)
+    hub <- stats::setNames(res$hub, res$node_name)
+    expect_equal(auth[c("A", "B", "C")], c(A = 1 / 3, B = 2 / 9, C = 4 / 9))
+    expect_equal(hub[c("A", "B", "C")], c(A = 4 / 9, B = 2 / 9, C = 1 / 3))
+  })
+
+  it("agrees with the oracle on uneven components, loops and isolates", {
+    expect_salsa_matches_oracle(
+      data.frame(
+        from = c("P", "Q", "Q", "R", "R", "S", "T", "T"),
+        to = c("Q", "R", "S", "S", "R", "T", "U", "U")
+      ),
+      verts = data.frame(node_name = c("P", "Q", "R", "S", "T", "U", "Z"))
+    )
+  })
+
+  it("returns rows in V(g) order, here the vertices_df order", {
+    res <- compute_salsa(
+      edges,
+      vertices_df = data.frame(node_name = c("W", "V", "Z", "Y", "X", "I"))
+    )
+    expect_identical(res$node_name, c("W", "V", "Z", "Y", "X", "I"))
+    expect_true(is.na(res$hub[res$node_name == "I"]))
+    expect_true(is.na(res$authority[res$node_name == "I"]))
+  })
+})
+
+describe("compute_salsa degenerate inputs", {
+  it("returns all-NA scores when every vertex is isolated", {
+    res <- compute_salsa(
+      data.frame(from = character(0), to = character(0)),
+      vertices_df = data.frame(node_name = c("A", "B"))
+    )
+    expect_identical(res$node_name, c("A", "B"))
+    expect_true(all(is.na(res$hub)))
+    expect_true(all(is.na(res$authority)))
+  })
+})
+
 describe("compute_salsa", {
   it("returns node_name, hub and authority columns", {
     edges <- data.frame(from = c("A", "B"), to = c("B", "C"))
@@ -7,7 +191,7 @@ describe("compute_salsa", {
   })
 
   it("matches the connected-graph closed form d_in/W and d_out/W", {
-    # Single weakly connected component: authority = d_in / W, hub = d_out / W.
+    # One bipartite component: authority = d_in / W, hub = d_out / W.
     edges <- data.frame(
       from = c("A", "A", "B"),
       to = c("B", "C", "C")
