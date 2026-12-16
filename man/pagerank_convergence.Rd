@@ -35,15 +35,18 @@ that map onto the ARPACK \code{options$tol} / \code{options$maxiter} controls.
 \subsection{The residual is solver-independent}{
 
 Regardless of back-end, \code{residual} is computed here directly from the
-returned vector as the L1 norm of one PageRank operator application,
+full score vector as the L1 norm of one PageRank operator application,
 \eqn{\|G x - x\|_1}, where \eqn{G} is the Google operator implied by the
-scored graph, the damping factor, and the teleport vector (uniform, or the
-supplied TIPR prior). This is the standard Kamvar, Haveliwala & Golub (2004)
-stopping criterion, evaluated \emph{post hoc} so it is a genuine, comparable
-quality check across both solvers (a converged solution sits near machine
-precision). \code{tol_met} reports whether \code{residual} is at or below \code{tol} (the
-supplied \code{eps}, or the conventional default of \code{1e-3} when \code{eps} is \code{NULL}),
-additionally requiring \code{info == 0} for the ARPACK back-end.
+walk igraph scored (including \code{directed}, \code{weights} and \code{personalized}
+passed through \code{...}, abbreviated or not), the damping factor, and the
+teleport vector (uniform, the supplied TIPR prior, or \code{personalized}).
+With \code{vids}, the residual covers every vertex, not
+only the selected ones. This is the standard Kamvar, Haveliwala & Golub
+(2004) stopping criterion, evaluated \emph{post hoc} so it is a genuine,
+comparable quality check across both solvers (a converged solution sits
+near machine precision). \code{tol_met} reports whether \code{residual} is at or
+below \code{tol} (the supplied \code{eps}, or the conventional default of \code{1e-3} when
+\code{eps} is \code{NULL}), additionally requiring \code{info == 0} for the ARPACK back-end.
 }
 
 \subsection{Iteration-count rule of thumb}{
