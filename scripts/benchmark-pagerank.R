@@ -41,7 +41,7 @@ bench_input <- function() {
   )
 }
 bench_grid <- stats::setNames(
-  lapply(c(.7, .8, .85, .9, .95), function(d) list(damping = d)),
+  lapply(c(0.7, 0.8, 0.85, 0.9, 0.95), function(d) list(damping = d)),
   letters[1:5]
 )
 run_grid <- function(edges) {
