@@ -416,6 +416,35 @@ test_that("vids keep igraph's order, duplicates and subset mass", {
   }
 })
 
+test_that("negative vids drop vertices as igraph does", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  for (vids in list(-1, c(-1, -4), -5, -1.5, c(-0.2, -1))) {
+    res <- compute_pagerank(edges, vids = vids)
+    ref <- igraph::page_rank(g, vids = vids)$vector
+    expect_identical(res$node_name, names(ref))
+    expect_equal(res$pagerank, unname(ref), tolerance = 1e-12)
+    expect_true(attr(res, "convergence")$tol_met)
+  }
+})
+
+test_that("non-numeric teleport and weights igraph accepts are read", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  for (opts in list(
+    list(personalized = list(1, 0, 3)), list(personalized = c("1", "0", "3")),
+    list(weights = c("9", "1", "1"))
+  )) {
+    res <- do.call(compute_pagerank, c(list(edges), opts))
+    ref <- do.call(igraph::page_rank, c(list(g), opts))$vector
+    expect_identical(res$node_name, names(ref))
+    expect_equal(res$pagerank, unname(ref), tolerance = 1e-12)
+    conv <- attr(res, "convergence")
+    expect_lt(conv$residual, oracle_residual_tol)
+    expect_true(conv$tol_met)
+  }
+})
+
 test_that("an invalid vid keeps the solver-failure warning", {
   edges <- oracle_example_edges()
   for (vids in list("Z", 9, 1.5)) {
