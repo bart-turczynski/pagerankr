@@ -144,3 +144,329 @@ test_that("print.pagerank_convergence is informative", {
   expect_match(out, "Residual")
   expect_match(out, "prpack")
 })
+
+# ---------------------------------------------------------------------------
+# design/calculations.md: the effective walk, checked against a dense oracle
+# (helper-pagerank-oracle.R) and against igraph.
+# ---------------------------------------------------------------------------
+
+test_that("the oracle builds the documented transition rows", {
+  # Example graph with p = (0.6, 0.3, 0.1): C has zero outgoing strength.
+  p <- c(0.6, 0.3, 0.1)
+  ex <- oracle_example_edges()
+  trans <- oracle_transition(c("A", "B", "C"), ex$from, ex$to, teleport = p)
+  expect_equal(unname(trans[1, ]), c(0, 0.5, 0.5))
+  expect_equal(unname(trans[2, ]), c(0, 0, 1))
+  expect_equal(unname(trans[3, ]), p)
+
+  # Reciprocal edges with a parallel copy accumulate their weights.
+  trans <- oracle_transition(
+    c("A", "B"), c("A", "B", "A"), c("B", "A", "B"),
+    weights = c(1, 1, 2)
+  )
+  expect_equal(unname(trans[1, ]), c(0, 1))
+  expect_equal(unname(trans[2, ]), c(1, 0))
+
+  # An undirected loop is walked both ways: it adds twice to the diagonal.
+  trans <- oracle_transition(
+    c("A", "B", "C"), c("A", "B", "A"), c("B", "C", "A"),
+    directed = FALSE
+  )
+  expect_equal(unname(trans[1, ]), c(2 / 3, 1 / 3, 0))
+  expect_equal(unname(trans[2, ]), c(0.5, 0, 0.5))
+  expect_equal(unname(trans[3, ]), c(0, 1, 0))
+
+  # A directed loop counts once.
+  trans <- oracle_transition(
+    c("A", "B", "C"), c("A", "B", "A"), c("B", "C", "A")
+  )
+  expect_equal(unname(trans[1, ]), c(0.5, 0.5, 0))
+})
+
+# Tiny directed fixtures: loops, reciprocal edges, dangling nodes, isolates.
+convergence_fixtures <- function() {
+  list(
+    loop = list(
+      edges = data.frame(from = c("A", "B", "A"), to = c("B", "C", "A")),
+      nodes = c("A", "B", "C")
+    ),
+    reciprocal = list(
+      edges = data.frame(
+        from = c("A", "B", "B", "C", "A"),
+        to = c("B", "A", "C", "B", "B")
+      ),
+      nodes = c("A", "B", "C")
+    ),
+    isolates = list(
+      edges = data.frame(from = c("A", "B"), to = c("B", "A")),
+      nodes = c("A", "B", "Z"),
+      vertices = data.frame(node_name = c("A", "B", "Z"))
+    )
+  )
+}
+
+test_that("igraph and the residual agree with the oracle on both solvers", {
+  for (fx in convergence_fixtures()) {
+    trans <- oracle_transition(fx$nodes, fx$edges$from, fx$edges$to)
+    expected <- oracle_pagerank(trans, 0.85)
+    for (algo in c("prpack", "arpack")) {
+      res <- compute_pagerank(fx$edges, vertices_df = fx$vertices, algo = algo)
+      got <- stats::setNames(res$pagerank, res$node_name)
+      expect_equal(got[fx$nodes], expected, tolerance = oracle_score_tol)
+      conv <- attr(res, "convergence")
+      expect_lt(conv$residual, oracle_residual_tol)
+      expect_lt(
+        oracle_residual(trans, expected, 0.85), oracle_residual_tol
+      )
+      expect_true(conv$tol_met)
+    }
+  }
+})
+
+test_that("a personalized teleport with dangling nodes matches the oracle", {
+  edges <- oracle_example_edges()
+  prior <- data.frame(url = c("A", "B", "C"), weight = c(6, 3, 1))
+  p <- c(0.6, 0.3, 0.1)
+  trans <- oracle_transition(c("A", "B", "C"), edges$from, edges$to,
+    teleport = p
+  )
+  expected <- oracle_pagerank(trans, 0.85, teleport = p)
+  for (algo in c("prpack", "arpack")) {
+    res <- compute_pagerank(edges,
+      algo = algo, prior_df = prior,
+      prior_verbose = FALSE
+    )
+    got <- stats::setNames(res$pagerank, res$node_name)
+    expect_equal(got[c("A", "B", "C")], expected, tolerance = oracle_score_tol)
+    expect_equal(res$prior_weight, p)
+    conv <- attr(res, "convergence")
+    expect_lt(conv$residual, oracle_residual_tol)
+    expect_true(conv$tol_met)
+  }
+})
+
+test_that("igraph's undirected walk matches the oracle", {
+  edges <- data.frame(from = c("A", "B", "A"), to = c("B", "C", "A"))
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  trans <- oracle_transition(c("A", "B", "C"), edges$from, edges$to,
+    directed = FALSE
+  )
+  expected <- oracle_pagerank(trans, 0.85)
+  for (algo in c("prpack", "arpack")) {
+    got <- igraph::page_rank(g, algo = algo, directed = FALSE)$vector
+    expect_equal(got[c("A", "B", "C")], expected, tolerance = oracle_score_tol)
+    res <- compute_pagerank(edges, algo = algo, directed = FALSE)
+    got <- stats::setNames(res$pagerank, res$node_name)
+    expect_equal(got[c("A", "B", "C")], expected, tolerance = oracle_score_tol)
+  }
+})
+
+test_that("a perturbed vector fails the residual check", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  trans <- oracle_transition(c("A", "B", "C"), edges$from, edges$to)
+  x <- oracle_pagerank(trans, 0.85)
+  bad <- oracle_perturb(x, "C", "A")
+
+  expect_lt(.pagerank_l1_residual(g, x, 0.85), oracle_residual_tol)
+  expect_gt(oracle_residual(trans, bad, 0.85), oracle_perturb_floor)
+  expect_gt(.pagerank_l1_residual(g, bad, 0.85), oracle_perturb_floor)
+  expect_equal(
+    .pagerank_l1_residual(g, bad, 0.85),
+    oracle_residual(trans, bad, 0.85),
+    tolerance = 1e-12
+  )
+
+  conv <- .build_convergence_attr(
+    g, bad, "prpack", 0.85, NULL,
+    eps = 1e-6, niter = NULL, arpack_options = NULL
+  )
+  expect_false(conv$tol_met)
+  conv <- .build_convergence_attr(
+    g, x, "prpack", 0.85, NULL,
+    eps = 1e-6, niter = NULL, arpack_options = NULL
+  )
+  expect_true(conv$tol_met)
+})
+
+test_that("ARPACK solver status stays separate from the residual", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  trans <- oracle_transition(c("A", "B", "C"), edges$from, edges$to)
+  x <- oracle_pagerank(trans, 0.85)
+  conv <- .build_convergence_attr(
+    g, x, "arpack", 0.85, NULL,
+    eps = NULL, niter = NULL, arpack_options = list(iter = 7, info = 1)
+  )
+  expect_lt(conv$residual, oracle_residual_tol)
+  expect_identical(conv$info, 1L)
+  expect_identical(conv$iters, 7L)
+  expect_false(conv$tol_met)
+})
+
+test_that("the calculations.md cases return igraph's scores by name", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  w <- c(9, 1, 1)
+  cases <- list(
+    list(), list(directed = FALSE), list(vids = c("C", "B", "A")),
+    list(vids = "B"), list(weights = w)
+  )
+  for (opts in cases) {
+    res <- do.call(compute_pagerank, c(list(edges), opts))
+    ref <- do.call(igraph::page_rank, c(list(g), opts))$vector
+    expect_identical(res$node_name, names(ref))
+    expect_equal(res$pagerank, unname(ref), tolerance = 1e-10)
+  }
+})
+
+test_that("today's diagnostic misreads the effective walk (pinned)", {
+  edges <- oracle_example_edges()
+  w <- c(9, 1, 1)
+  conv <- function(...) attr(compute_pagerank(edges, ...), "convergence")
+  expect_true(conv()$tol_met)
+  expect_false(conv(directed = FALSE)$tol_met)
+  expect_false(conv(vids = c("C", "B", "A"))$tol_met)
+  expect_true(is.na(conv(vids = "B")$residual))
+  expect_false(conv(weights = w)$tol_met)
+})
+
+test_that("vids keep igraph's order, duplicates and subset mass", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  full <- igraph::page_rank(g)$vector
+  for (vids in list(c("B", "B", "A"), c(3, 1), c(TRUE, FALSE, TRUE), "B")) {
+    res <- compute_pagerank(edges, vids = vids)
+    ref <- igraph::page_rank(g, vids = vids)$vector
+    expect_identical(res$node_name, names(ref))
+    expect_equal(res$pagerank, unname(ref), tolerance = 1e-12)
+    # No renormalization: each score is its full-graph score.
+    expect_equal(res$pagerank, unname(full[res$node_name]), tolerance = 1e-12)
+  }
+})
+
+test_that("an invalid vid keeps the solver-failure warning", {
+  edges <- oracle_example_edges()
+  for (vids in list("Z", 9, 1.5)) {
+    expect_warning(
+      res <- compute_pagerank(edges, vids = vids),
+      "igraph::page_rank computation failed"
+    )
+    expect_identical(nrow(res), 0L)
+    expect_null(attr(res, "convergence"))
+  }
+})
+
+test_that("an empty vids selection gives the empty result", {
+  edges <- oracle_example_edges()
+  res <- compute_pagerank(edges, vids = character(0))
+  expect_identical(nrow(res), 0L)
+  expect_null(attr(res, "convergence"))
+})
+
+test_that("weights via ... match the weight_col control", {
+  edges <- oracle_example_edges()
+  w <- c(9, 1, 1)
+  via_dots <- compute_pagerank(edges, weights = w)
+  via_col <- compute_pagerank(transform(edges, w = w), weight_col = "w")
+  expect_identical(via_dots$node_name, via_col$node_name)
+  expect_equal(via_dots$pagerank, via_col$pagerank, tolerance = 1e-12)
+  expect_lt(attr(via_col, "convergence")$residual, oracle_residual_tol)
+
+  # weights = NA overrides weight_col: the unweighted walk.
+  unweighted <- compute_pagerank(edges)
+  na_w <- compute_pagerank(transform(edges, w = w),
+    weight_col = "w", weights = NA
+  )
+  expect_equal(na_w$pagerank, unweighted$pagerank, tolerance = 1e-12)
+})
+
+test_that("invalid weights via ... keep the solver-failure warning", {
+  edges <- oracle_example_edges()
+  expect_warning(
+    res <- compute_pagerank(edges, weights = c(-1, 1, 1)),
+    "igraph::page_rank computation failed"
+  )
+  expect_identical(nrow(res), 0L)
+  expect_null(attr(res, "convergence"))
+})
+
+test_that("zero outgoing strength follows each weight_validation mode", {
+  edges <- data.frame(
+    from = c("A", "A", "B"), to = c("B", "C", "C"), w = c(0, 0, 1)
+  )
+  expect_error(
+    compute_pagerank(edges, weight_col = "w"),
+    "all-zero outgoing weights"
+  )
+  # A's outgoing weights are all zero: its row is the teleport row.
+  trans <- oracle_transition(c("A", "B", "C"), edges$from, edges$to,
+    weights = edges$w
+  )
+  expect_equal(unname(trans[1, ]), rep(1 / 3, 3))
+  expected <- oracle_pagerank(trans, 0.85)
+  expect_warning(
+    res_warn <- compute_pagerank(edges,
+      weight_col = "w",
+      weight_validation = "warning"
+    ),
+    "all-zero outgoing weights"
+  )
+  res_none <- compute_pagerank(edges,
+    weight_col = "w",
+    weight_validation = "none"
+  )
+  for (res in list(res_warn, res_none)) {
+    got <- stats::setNames(res$pagerank, res$node_name)
+    expect_equal(got[c("A", "B", "C")], expected, tolerance = oracle_score_tol)
+    expect_lt(attr(res, "convergence")$residual, oracle_residual_tol)
+  }
+})
+
+test_that("permuting input rows keeps each vertex's score and prior", {
+  edges <- data.frame(
+    from = c("A", "B", "C", "A", "D"),
+    to = c("B", "C", "A", "C", "A")
+  )
+  prior <- data.frame(url = c("A", "C", "D"), weight = c(10, 5, 1))
+  base <- compute_pagerank(edges, prior_df = prior, prior_verbose = FALSE)
+  perm <- compute_pagerank(edges[c(5, 3, 1, 4, 2), ],
+    prior_df = prior[c(3, 1, 2), ], prior_verbose = FALSE
+  )
+  key <- function(df, col) stats::setNames(df[[col]], df$node_name)
+  nodes <- base$node_name
+  expect_equal(key(perm, "pagerank")[nodes], key(base, "pagerank")[nodes],
+    tolerance = 1e-12
+  )
+  expect_equal(key(perm, "prior_weight")[nodes],
+    key(base, "prior_weight")[nodes],
+    tolerance = 1e-12
+  )
+  expect_lt(attr(perm, "convergence")$residual, oracle_residual_tol)
+})
+
+test_that("damping near and at one is checked separately", {
+  edges <- oracle_example_edges()
+  trans <- oracle_transition(c("A", "B", "C"), edges$from, edges$to)
+  res <- compute_pagerank(edges, damping = 0.999)
+  got <- stats::setNames(res$pagerank, res$node_name)
+  # For d < 1 the L1 score error is bounded by residual / (1 - d).
+  expect_equal(got[c("A", "B", "C")], oracle_pagerank(trans, 0.999),
+    tolerance = 1e-8
+  )
+  expect_lt(attr(res, "convergence")$residual, oracle_residual_tol)
+
+  # d = 1 on a strongly connected graph: ARPACK finds the stationary
+  # distribution; PRPACK returns NaN, which the diagnostic must not pass.
+  cyc <- data.frame(from = c("A", "B", "C", "A"), to = c("B", "C", "A", "C"))
+  ar <- compute_pagerank(cyc, damping = 1, algo = "arpack")
+  expect_equal(ar$pagerank, c(0.4, 0.2, 0.4), tolerance = 1e-9)
+  expect_true(attr(ar, "convergence")$tol_met)
+  expect_warning(
+    pr <- compute_pagerank(cyc, damping = 1),
+    "Damping factor is 1"
+  )
+  expect_true(all(is.nan(pr$pagerank)))
+  expect_true(is.na(attr(pr, "convergence")$residual))
+  expect_false(attr(pr, "convergence")$tol_met)
+})
