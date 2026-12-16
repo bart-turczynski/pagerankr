@@ -424,11 +424,12 @@ edges <- data.frame(
 salsa(edges, clean_edge_urls = FALSE)
 ```
 
-Each side is a probability distribution that sums to `1`. When the graph splits
-into several weakly connected components, each component's scores are
-renormalized within the component and then reweighted by that component's share
-of the side (Lempel & Moran 2001, Proposition 6) — required so scores stay
-comparable across orphan page clusters.
+Each side is a probability distribution that sums to `1`. When the bipartite
+hub/authority graph splits into several connected components, each component's
+scores are renormalized within the component and then reweighted by that
+component's share of the side (Lempel & Moran 2001, Proposition 6) — required so
+scores stay comparable across orphan page clusters. A single weakly connected
+cluster of pages can already hold several such components.
 
 **Coverage differs from PageRank.** The hub side holds only pages with outlinks
 and the authority side only pages with inlinks, so `hub` is `NA` for a pure

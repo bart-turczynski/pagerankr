@@ -115,24 +115,70 @@ describe("compute_salsa components on a weak component that splits", {
     to = c("Y", "Z", "W", "W")
   )
 
-  it("pins today's weak-component scores", {
+  it("weights each bipartite component by its share of the side", {
     res <- compute_salsa(edges)
     auth <- stats::setNames(res$authority, res$node_name)
     hub <- stats::setNames(res$hub, res$node_name)
-    expect_equal(auth[c("Y", "Z", "W")], c(Y = 1 / 4, Z = 1 / 4, W = 1 / 2))
-    expect_equal(hub[c("X", "Y", "V")], c(X = 1 / 4, Y = 1 / 2, V = 1 / 4))
+    # Authorities {Y} (1 of 3, 1 edge) and {Z, W} (2 of 3, 3 edges).
+    expect_equal(
+      auth[c("Y", "Z", "W")],
+      c(Y = 1 / 3, Z = (2 / 3) * (1 / 3), W = (2 / 3) * (2 / 3))
+    )
+    # Hubs {X} (1 of 3, 1 edge) and {Y, V} (2 of 3, 3 edges).
+    expect_equal(
+      hub[c("X", "Y", "V")],
+      c(X = 1 / 3, Y = (2 / 3) * (2 / 3), V = (2 / 3) * (1 / 3))
+    )
+    expect_equal(sum(res$authority, na.rm = TRUE), 1)
+    expect_equal(sum(res$hub, na.rm = TRUE), 1)
   })
 
-  it("pins today's scores on a cycle with a chord", {
+  it("agrees with the two-step walk oracle", {
+    expect_salsa_matches_oracle(edges)
+  })
+
+  it("splits a cycle with a chord into two bipartite components", {
     # A->B, A->C, B->C, C->A: bipartite components {A_h, B_h, B_a, C_a} and
     # {C_h, A_a}.
-    res <- compute_salsa(
-      data.frame(from = c("A", "A", "B", "C"), to = c("B", "C", "C", "A"))
-    )
+    cyc <- data.frame(from = c("A", "A", "B", "C"), to = c("B", "C", "C", "A"))
+    expect_salsa_matches_oracle(cyc)
+    res <- compute_salsa(cyc)
     auth <- stats::setNames(res$authority, res$node_name)
     hub <- stats::setNames(res$hub, res$node_name)
-    expect_equal(auth[c("A", "B", "C")], c(A = 1 / 4, B = 1 / 4, C = 1 / 2))
-    expect_equal(hub[c("A", "B", "C")], c(A = 1 / 2, B = 1 / 4, C = 1 / 4))
+    expect_equal(auth[c("A", "B", "C")], c(A = 1 / 3, B = 2 / 9, C = 4 / 9))
+    expect_equal(hub[c("A", "B", "C")], c(A = 4 / 9, B = 2 / 9, C = 1 / 3))
+  })
+
+  it("agrees with the oracle on uneven components, loops and isolates", {
+    expect_salsa_matches_oracle(
+      data.frame(
+        from = c("P", "Q", "Q", "R", "R", "S", "T", "T"),
+        to = c("Q", "R", "S", "S", "R", "T", "U", "U")
+      ),
+      verts = data.frame(node_name = c("P", "Q", "R", "S", "T", "U", "Z"))
+    )
+  })
+
+  it("returns rows in V(g) order, here the vertices_df order", {
+    res <- compute_salsa(
+      edges,
+      vertices_df = data.frame(node_name = c("W", "V", "Z", "Y", "X", "I"))
+    )
+    expect_identical(res$node_name, c("W", "V", "Z", "Y", "X", "I"))
+    expect_true(is.na(res$hub[res$node_name == "I"]))
+    expect_true(is.na(res$authority[res$node_name == "I"]))
+  })
+})
+
+describe("compute_salsa degenerate inputs", {
+  it("returns all-NA scores when every vertex is isolated", {
+    res <- compute_salsa(
+      data.frame(from = character(0), to = character(0)),
+      vertices_df = data.frame(node_name = c("A", "B"))
+    )
+    expect_identical(res$node_name, c("A", "B"))
+    expect_true(all(is.na(res$hub)))
+    expect_true(all(is.na(res$authority)))
   })
 })
 
@@ -145,7 +191,7 @@ describe("compute_salsa", {
   })
 
   it("matches the connected-graph closed form d_in/W and d_out/W", {
-    # Single weakly connected component: authority = d_in / W, hub = d_out / W.
+    # One bipartite component: authority = d_in / W, hub = d_out / W.
     edges <- data.frame(
       from = c("A", "A", "B"),
       to = c("B", "C", "C")
