@@ -130,7 +130,8 @@ vertices it does not name (empty vector => plain uniform teleport).}
 \item{...}{Additional arguments passed to \code{igraph::page_rank()}. With
 \code{vids}, the full graph is scored and the selected scores are returned
 in \code{vids} order, without rescaling; the \code{"convergence"} residual
-covers the full vector and the walk set by \code{directed} and \code{weights}.}
+covers the full vector and the walk set by \code{directed}, \code{weights} and
+\code{personalized}, abbreviated or not.}
 }
 \value{
 A data frame with two columns: one for node names (named by

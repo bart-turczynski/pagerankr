@@ -37,9 +37,10 @@ that map onto the ARPACK \code{options$tol} / \code{options$maxiter} controls.
 Regardless of back-end, \code{residual} is computed here directly from the
 full score vector as the L1 norm of one PageRank operator application,
 \eqn{\|G x - x\|_1}, where \eqn{G} is the Google operator implied by the
-walk igraph scored (including \code{directed} and \code{weights} passed through
-\code{...}), the damping factor, and the teleport vector (uniform, or the
-supplied TIPR prior). With \code{vids}, the residual covers every vertex, not
+walk igraph scored (including \code{directed}, \code{weights} and \code{personalized}
+passed through \code{...}, abbreviated or not), the damping factor, and the
+teleport vector (uniform, the supplied TIPR prior, or \code{personalized}).
+With \code{vids}, the residual covers every vertex, not
 only the selected ones. This is the standard Kamvar, Haveliwala & Golub
 (2004) stopping criterion, evaluated \emph{post hoc} so it is a genuine,
 comparable quality check across both solvers (a converged solution sits

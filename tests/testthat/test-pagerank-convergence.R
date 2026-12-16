@@ -466,6 +466,140 @@ test_that("invalid weights via ... keep the solver-failure warning", {
   expect_null(attr(res, "convergence"))
 })
 
+test_that("abbreviated `...` names are read as igraph matches them", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  cases <- list(
+    list(dir = FALSE), list(di = "F"), list(vid = "B"),
+    list(vid = c("C", "A")), list(pe = c(1, 0, 3))
+  )
+  for (algo in c("prpack", "arpack")) {
+    for (opts in cases) {
+      res <- do.call(compute_pagerank, c(list(edges, algo = algo), opts))
+      ref <- do.call(igraph::page_rank, c(list(g, algo = algo), opts))$vector
+      expect_identical(res$node_name, names(ref))
+      expect_equal(res$pagerank, unname(ref), tolerance = 1e-9)
+      conv <- attr(res, "convergence")
+      expect_lt(conv$residual, oracle_residual_tol)
+      expect_true(conv$tol_met)
+    }
+  }
+  # `weights` abbreviations stop at compute_pagerank's own `weight_*`
+  # arguments, so read them at the reader.
+  w <- c(9, 1, 1)
+  read <- function(taken, ...) {
+    .read_pagerank_walk(..., personalized_taken = taken)
+  }
+  expect_identical(read(FALSE, wei = w)$weights, w)
+  expect_identical(read(FALSE, d = 0)$directed, 0)
+  expect_identical(read(FALSE, pe = 2)$personalized, 2)
+  # A name igraph would reject is left for igraph to reject.
+  expect_false(read(TRUE, pe = 1)$matched)
+})
+
+test_that("`...` igraph rejects keeps the solver-failure warning", {
+  edges <- oracle_example_edges()
+  for (opts in list(
+    list(foo = 1), list(vids = "A", vid = "B"), list(g = 1), list(em = 1),
+    list(prior_exclude_nodes = "A", pe = c(1, 1, 1))
+  )) {
+    expect_warning(
+      res <- do.call(compute_pagerank, c(list(edges), opts)),
+      "igraph::page_rank computation failed: unused argument"
+    )
+    expect_identical(nrow(res), 0L)
+  }
+})
+
+test_that("`directed` is read the way igraph reads it", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  for (directed in list(NA, "abc", 2, "FALSE", 0, "F")) {
+    res <- compute_pagerank(edges, directed = directed)
+    ref <- igraph::page_rank(g, directed = directed)$vector
+    expect_equal(res$pagerank, unname(ref), tolerance = 1e-12)
+    conv <- attr(res, "convergence")
+    expect_lt(conv$residual, oracle_residual_tol)
+    expect_true(conv$tol_met)
+  }
+})
+
+test_that("vids igraph rejects give the warning and the empty result", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  other <- igraph::V(igraph::make_ring(3))[2]
+  cases <- list(
+    list(vids = other, msg = "vertex sequence from another graph"),
+    list(vids = c(1, NA), msg = "Invalid vertex name\\(s\\)"),
+    list(vids = c(TRUE, NA, TRUE), msg = "Invalid vertex name\\(s\\)"),
+    list(vids = 0, msg = "Invalid vertex ID"),
+    list(vids = c(0, 2), msg = "Invalid vertex ID")
+  )
+  for (case in cases) {
+    expect_error(igraph::page_rank(g, vids = case$vids))
+    expect_warning(
+      res <- compute_pagerank(edges, vids = case$vids),
+      paste0("igraph::page_rank computation failed: .*", case$msg)
+    )
+    expect_identical(nrow(res), 0L)
+    expect_null(attr(res, "convergence"))
+  }
+})
+
+test_that("vids errors come before or after the solve, as in igraph", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  bad_w <- c(-1, 1, 1)
+  warnings_of <- function(vids) {
+    seen <- new.env()
+    seen$messages <- character(0)
+    res <- withCallingHandlers(
+      compute_pagerank(edges, vids = vids, weights = bad_w),
+      warning = function(w) {
+        seen$messages <- c(seen$messages, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    expect_identical(nrow(res), 0L)
+    seen$messages
+  }
+  # Names, NA and whole numbers are checked first; the range after the
+  # weights. One warning each time.
+  for (case in list(
+    list(vids = "Z", first = "vertex name"),
+    list(vids = c(1, NA), first = "vertex name"),
+    list(vids = 1.5, first = "integer"), list(vids = Inf, first = "integer"),
+    list(vids = 9, first = "weights"), list(vids = 0, first = "weights")
+  )) {
+    ref <- tryCatch(
+      igraph::page_rank(g, vids = case$vids, weights = bad_w),
+      error = conditionMessage
+    )
+    expect_match(ref, case$first, ignore.case = TRUE)
+    seen <- warnings_of(case$vids)
+    expect_length(seen, 1L)
+    if (case$first == "weights") {
+      expect_match(seen, "weights must not be negative")
+    } else {
+      expect_no_match(seen, "weights")
+    }
+  }
+})
+
+test_that("an error in a `...` value keeps the solver-failure warning", {
+  edges <- oracle_example_edges()
+  for (opts in list(
+    list(weights = quote(stop("boom"))), list(vids = quote(stop("boom")))
+  )) {
+    expect_warning(
+      res <- do.call(compute_pagerank, c(list(edges), opts)),
+      "igraph::page_rank computation failed: boom"
+    )
+    expect_identical(nrow(res), 0L)
+    expect_null(attr(res, "convergence"))
+  }
+})
+
 test_that("zero outgoing strength follows each weight_validation mode", {
   edges <- data.frame(
     from = c("A", "A", "B"), to = c("B", "C", "C"), w = c(0, 0, 1)

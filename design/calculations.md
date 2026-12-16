@@ -24,9 +24,13 @@ Before PAGE-toknegdm, with igraph 2.3.4, the default passed and the other
 four returned matching scores but reported failed convergence. Corrected:
 all five now report convergence. `compute_pagerank()` holds `vids` back,
 scores the full graph, computes the residual on the full vector with the
-effective `directed` and `weights`, then projects `vids` in igraph's order
-without renormalization. tests/testthat/test-pagerank-convergence.R pins
-the five cases. As a control, pass the same weights via
+effective `directed`, `weights` and `personalized`, then projects `vids` in
+igraph's order without renormalization. It matches `...` names as igraph
+does, abbreviations included (`dir = FALSE`, `vid = "B"`), reads
+`directed` as igraph does (`NA` stays directed), and checks `vids` in
+igraph's two steps: names, `NA` and whole numbers before the solve, the
+range after it. tests/testthat/test-pagerank-convergence.R pins the five
+cases and each of these. As a control, pass the same weights via
 `compute_pagerank(transform(edges, w = w), weight_col = "w")`.
 
 The positional vector follows the effective edge order. Prefer the
