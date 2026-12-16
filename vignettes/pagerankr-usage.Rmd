@@ -410,7 +410,8 @@ the *same* identity pipeline as `pagerank()` and `hits()`, so all three join on
 `node_name`. SALSA is the **stochastic** cousin of HITS: it replaces the
 mutual-reinforcement iteration with two random walks on the bipartite
 hub/authority graph, so the scores are stationary distributions rather than the
-dominant eigenvectors HITS returns. On a connected graph this collapses to a
+dominant eigenvectors HITS returns. When that bipartite graph is connected, this
+collapses to a
 degree-based closed form — authority `= d_in / W`, hub `= d_out / W`, where `W`
 is the edge count — so no eigenvector iteration is needed.
 

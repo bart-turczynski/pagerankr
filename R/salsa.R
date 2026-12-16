@@ -347,7 +347,8 @@ compute_salsa <- function(edge_list_df,
 #' Where [hits()] takes the dominant eigenvectors of \eqn{A^\top A} and
 #' \eqn{A A^\top}, SALSA replaces the mutual-reinforcement iteration with two
 #' *stochastic* Markov chains on the bipartite hub/authority graph; their
-#' stationary distributions are the scores, which on a connected graph reduce to
+#' stationary distributions are the scores, which, when the bipartite
+#' hub/authority graph is connected, reduce to
 #' a simple in-/out-degree closed form (see [compute_salsa()]). Because the
 #' chains are stochastic, SALSA is far less prone than HITS to the
 #' "tightly-knit community" effect, where a dense cluster of mutually linking
