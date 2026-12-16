@@ -653,34 +653,49 @@ describe("compute_hits under invalid edge weights", {
     expect_true(all(is.na(out_n$value$authority)))
   })
 
-  it("returns an empty result for infinite weights in both modes", {
+  it("follows igraph for infinite weights in both modes", {
     edges <- hits_fixture_weighted(c(5, Inf, 1))
     expect_error(
       compute_hits(edges, weight_col = "w"),
       "0 NA, 0 NaN, 1 Inf",
       fixed = TRUE
     )
+    # Whether igraph::hits_scores() fails on an Inf weight depends on the
+    # platform's eigensolver, so the expectation follows igraph itself.
+    g <- igraph::graph_from_data_frame(edges[, 1:2], directed = TRUE)
+    igraph_fails <- inherits(
+      tryCatch(igraph::hits_scores(g, weights = edges$w), error = identity),
+      "error"
+    )
     out_w <- hits_collect(
       compute_hits(edges, weight_col = "w", weight_validation = "warning")
-    )
-    expect_length(out_w$warnings, 2)
-    expect_match(
-      out_w$warnings[[2]],
-      "igraph::hits_scores computation failed",
-      fixed = TRUE
     )
     out_n <- hits_collect(
       compute_hits(edges, weight_col = "w", weight_validation = "none")
     )
-    expect_length(out_n$warnings, 1)
-    expect_match(
-      out_n$warnings[[1]],
-      "igraph::hits_scores computation failed",
-      fixed = TRUE
-    )
-    for (res in list(out_w$value, out_n$value)) {
-      expect_identical(nrow(res), 0L)
-      expect_named(res, c("node_name", "hub", "authority"))
+    expect_match(out_w$warnings[[1]], "1 Inf", fixed = TRUE)
+    if (igraph_fails) {
+      expect_length(out_w$warnings, 2)
+      expect_match(
+        out_w$warnings[[2]],
+        "igraph::hits_scores computation failed",
+        fixed = TRUE
+      )
+      expect_length(out_n$warnings, 1)
+      expect_match(
+        out_n$warnings[[1]],
+        "igraph::hits_scores computation failed",
+        fixed = TRUE
+      )
+      for (res in list(out_w$value, out_n$value)) {
+        expect_identical(nrow(res), 0L)
+        expect_named(res, c("node_name", "hub", "authority"))
+      }
+    } else {
+      expect_length(out_w$warnings, 1)
+      expect_length(out_n$warnings, 0)
+      expect_hits_matches_graph(out_w$value, g, weights = edges$w)
+      expect_hits_matches_graph(out_n$value, g, weights = edges$w)
     }
   })
 
