@@ -320,15 +320,86 @@ test_that("the calculations.md cases return igraph's scores by name", {
   }
 })
 
-test_that("today's diagnostic misreads the effective walk (pinned)", {
+test_that("the diagnostic follows the effective walk", {
   edges <- oracle_example_edges()
   w <- c(9, 1, 1)
   conv <- function(...) attr(compute_pagerank(edges, ...), "convergence")
-  expect_true(conv()$tol_met)
-  expect_false(conv(directed = FALSE)$tol_met)
-  expect_false(conv(vids = c("C", "B", "A"))$tol_met)
-  expect_true(is.na(conv(vids = "B")$residual))
-  expect_false(conv(weights = w)$tol_met)
+  for (algo in c("prpack", "arpack")) {
+    full <- conv(algo = algo)
+    expect_true(full$tol_met)
+    for (opts in list(
+      list(directed = FALSE), list(vids = c("C", "B", "A")),
+      list(vids = "B"), list(weights = w)
+    )) {
+      got <- do.call(conv, c(list(algo = algo), opts))
+      expect_lt(got$residual, oracle_residual_tol)
+      expect_true(got$tol_met)
+    }
+    # A reordered or partial selection keeps the full-graph residual (up to
+    # ARPACK's run-to-run rounding).
+    for (vids in list(c("C", "B", "A"), "B")) {
+      got <- conv(algo = algo, vids = vids)$residual
+      expect_lt(abs(got - full$residual), 1e-15)
+    }
+  }
+})
+
+test_that("the residual uses the undirected walk under directed = FALSE", {
+  edges <- data.frame(from = c("A", "B", "A"), to = c("B", "C", "A"))
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  trans <- oracle_transition(c("A", "B", "C"), edges$from, edges$to,
+    directed = FALSE
+  )
+  x <- oracle_pagerank(trans, 0.85)
+  bad <- oracle_perturb(x, "A", "C")
+  expect_lt(
+    .pagerank_l1_residual(g, x, 0.85, directed = FALSE), oracle_residual_tol
+  )
+  expect_equal(
+    .pagerank_l1_residual(g, bad, 0.85, directed = FALSE),
+    oracle_residual(trans, bad, 0.85),
+    tolerance = 1e-12
+  )
+  for (algo in c("prpack", "arpack")) {
+    conv <- attr(
+      compute_pagerank(edges, algo = algo, directed = FALSE), "convergence"
+    )
+    expect_lt(conv$residual, oracle_residual_tol)
+    expect_true(conv$tol_met)
+  }
+})
+
+test_that("the residual uses the weights igraph takes", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  w <- c(9, 1, 1)
+  trans <- oracle_transition(c("A", "B", "C"), edges$from, edges$to,
+    weights = w
+  )
+  x <- oracle_pagerank(trans, 0.85)
+  expect_lt(.pagerank_l1_residual(g, x, 0.85, weights = w), oracle_residual_tol)
+  bad <- oracle_perturb(x, "C", "B")
+  expect_equal(
+    .pagerank_l1_residual(g, bad, 0.85, weights = w),
+    oracle_residual(trans, bad, 0.85),
+    tolerance = 1e-12
+  )
+  # Explicit weights win over E(g)$weight; NA means unweighted.
+  igraph::E(g)$weight <- c(1, 5, 2)
+  expect_lt(.pagerank_l1_residual(g, x, 0.85, weights = w), oracle_residual_tol)
+  plain <- oracle_transition(c("A", "B", "C"), edges$from, edges$to)
+  expect_lt(
+    .pagerank_l1_residual(g, oracle_pagerank(plain, 0.85), 0.85,
+      weights = NA
+    ),
+    oracle_residual_tol
+  )
+  # A perturbed vector fails through the full diagnostic too.
+  conv <- .build_convergence_attr(
+    g, bad, "prpack", 0.85, NULL,
+    eps = 1e-6, niter = NULL, arpack_options = NULL, weights = w
+  )
+  expect_false(conv$tol_met)
 })
 
 test_that("vids keep igraph's order, duplicates and subset mass", {
@@ -372,6 +443,8 @@ test_that("weights via ... match the weight_col control", {
   expect_identical(via_dots$node_name, via_col$node_name)
   expect_equal(via_dots$pagerank, via_col$pagerank, tolerance = 1e-12)
   expect_lt(attr(via_col, "convergence")$residual, oracle_residual_tol)
+  expect_lt(attr(via_dots, "convergence")$residual, oracle_residual_tol)
+  expect_true(attr(via_dots, "convergence")$tol_met)
 
   # weights = NA overrides weight_col: the unweighted walk.
   unweighted <- compute_pagerank(edges)
@@ -379,6 +452,8 @@ test_that("weights via ... match the weight_col control", {
     weight_col = "w", weights = NA
   )
   expect_equal(na_w$pagerank, unweighted$pagerank, tolerance = 1e-12)
+  expect_lt(attr(na_w, "convergence")$residual, oracle_residual_tol)
+  expect_true(attr(na_w, "convergence")$tol_met)
 })
 
 test_that("invalid weights via ... keep the solver-failure warning", {

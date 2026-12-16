@@ -30,15 +30,17 @@
 #' ## The residual is solver-independent
 #'
 #' Regardless of back-end, `residual` is computed here directly from the
-#' returned vector as the L1 norm of one PageRank operator application,
+#' full score vector as the L1 norm of one PageRank operator application,
 #' \eqn{\|G x - x\|_1}, where \eqn{G} is the Google operator implied by the
-#' scored graph, the damping factor, and the teleport vector (uniform, or the
-#' supplied TIPR prior). This is the standard Kamvar, Haveliwala & Golub (2004)
-#' stopping criterion, evaluated *post hoc* so it is a genuine, comparable
-#' quality check across both solvers (a converged solution sits near machine
-#' precision). `tol_met` reports whether `residual` is at or below `tol` (the
-#' supplied `eps`, or the conventional default of `1e-3` when `eps` is `NULL`),
-#' additionally requiring `info == 0` for the ARPACK back-end.
+#' walk igraph scored (including `directed` and `weights` passed through
+#' `...`), the damping factor, and the teleport vector (uniform, or the
+#' supplied TIPR prior). With `vids`, the residual covers every vertex, not
+#' only the selected ones. This is the standard Kamvar, Haveliwala & Golub
+#' (2004) stopping criterion, evaluated *post hoc* so it is a genuine,
+#' comparable quality check across both solvers (a converged solution sits
+#' near machine precision). `tol_met` reports whether `residual` is at or
+#' below `tol` (the supplied `eps`, or the conventional default of `1e-3` when
+#' `eps` is `NULL`), additionally requiring `info == 0` for the ARPACK back-end.
 #'
 #' ## Iteration-count rule of thumb
 #'

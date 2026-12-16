@@ -78,7 +78,10 @@
 #'   `verbose`. See that function for semantics. When `prior_df` is `NULL`,
 #'   `prior_exclude_nodes` still applies: the teleport is uniform over the
 #'   vertices it does not name (empty vector => plain uniform teleport).
-#' @param ... Additional arguments passed to `igraph::page_rank()`.
+#' @param ... Additional arguments passed to `igraph::page_rank()`. With
+#'   `vids`, the full graph is scored and the selected scores are returned
+#'   in `vids` order, without rescaling; the `"convergence"` residual
+#'   covers the full vector and the walk set by `directed` and `weights`.
 #'
 #' @return A data frame with two columns: one for node names (named by
 #'   `pr_node_col`)
@@ -278,12 +281,28 @@ compute_pagerank <- function(edge_list_df,
     prior_transform, prior_alpha, prior_exclude_nodes, prior_verbose
   )
 
-  pr_igraph_output <- .run_page_rank(
+  # Resolve the effective walk once. `vids` is held back so igraph scores
+  # the full graph: the residual needs the full vector, and the selection
+  # is projected afterwards without renormalization. `directed` and
+  # `weights` still reach igraph, and the residual uses the same values.
+  walk <- .split_pagerank_dots(list(...))
+
+  pr_igraph_output <- .run_page_rank_full(
     graph, algo, damping, personalized_vec, eps, niter, ...
   )
+  if (.is_empty_pagerank_output(pr_igraph_output)) {
+    return(empty_pr_result)
+  }
+  full_vector <- pr_igraph_output$vector
 
-  # A NULL output (page_rank errored) or an empty score vector cannot be
-  # formatted; return the empty result.
+  if (walk$has_vids) {
+    pr_igraph_output$vector <- .project_pagerank_vids(
+      graph, full_vector, walk$vids
+    )
+  }
+
+  # A NULL output (page_rank or the vids selection errored) or an empty
+  # score vector cannot be formatted; return the empty result.
   if (.is_empty_pagerank_output(pr_igraph_output)) {
     return(empty_pr_result)
   }
@@ -294,11 +313,102 @@ compute_pagerank <- function(edge_list_df,
   )
 
   attr(pagerank_df, "convergence") <- .build_convergence_attr(
-    graph, pr_igraph_output$vector, algo, damping, personalized_vec,
-    eps, niter, pr_igraph_output$options
+    graph, full_vector, algo, damping, personalized_vec,
+    eps, niter, pr_igraph_output$options,
+    directed = walk$directed, weights = walk$weights
   )
 
   pagerank_df
+}
+
+#' Run `.run_page_rank()` on the full graph, holding back a `vids` argument.
+#'
+#' `vids` sits after `...` so only an exact `vids =` is captured; every other
+#' argument reaches igraph unchanged. (Arguments are forwarded as promises,
+#' not inlined by `do.call()`: igraph must not be re-entered while it runs,
+#' and a backtrace that formats an inlined graph would do that.)
+#' @keywords internal
+#' @noRd
+.run_page_rank_full <- function(graph, algo, damping, personalized_vec, eps,
+                                niter, ..., vids = NULL) {
+  .run_page_rank(graph, algo, damping, personalized_vec, eps, niter, ...)
+}
+
+#' Read the walk settings from the `...` forwarded to `igraph::page_rank()`.
+#'
+#' Reports an exact `vids` (scored afterwards by projection) and the
+#' effective `directed` (default `TRUE`) and `weights` (default `NULL`, so
+#' `E(graph)$weight` applies, as in igraph).
+#' @return A list with `has_vids`, `vids`, `directed`, `weights`.
+#' @keywords internal
+#' @noRd
+.split_pagerank_dots <- function(dots) {
+  nms <- names(dots)
+  if (is.null(nms)) nms <- rep("", length(dots))
+  has_vids <- "vids" %in% nms
+  vids <- if (has_vids) dots[[which(nms == "vids")[1]]] else NULL
+  directed <- TRUE
+  if ("directed" %in% nms) {
+    directed <- as.logical(dots[[which(nms == "directed")[1]]])
+  }
+  weights <- NULL
+  if ("weights" %in% nms) {
+    weights <- dots[[which(nms == "weights")[1]]]
+  }
+  list(
+    has_vids = has_vids,
+    vids = vids,
+    directed = directed,
+    weights = weights
+  )
+}
+
+#' Project a full PageRank vector onto igraph's `vids` selection.
+#'
+#' Mirrors igraph's vertex selection: names, positive or negative indices,
+#' logical masks and `NULL` (nothing). Order and duplicates follow `vids`;
+#' scores are not renormalized. An invalid selection raises the same
+#' "igraph::page_rank computation failed" warning as a solver error and
+#' returns `NULL`.
+#' @return The named projected vector, or `NULL`.
+#' @keywords internal
+#' @noRd
+.project_pagerank_vids <- function(graph, x, vids) {
+  tryCatch(
+    x[.resolve_pagerank_vids(graph, vids)],
+    error = function(e) {
+      warning("igraph::page_rank computation failed: ", conditionMessage(e),
+        call. = FALSE
+      )
+      NULL
+    }
+  )
+}
+
+#' Resolve a `vids` value to 1-based vertex positions, as igraph does.
+#' @keywords internal
+#' @noRd
+.resolve_pagerank_vids <- function(graph, vids) {
+  n <- igraph::vcount(graph)
+  if (inherits(vids, "igraph.vs")) {
+    stop("Cannot use a vertex sequence from another graph.", call. = FALSE)
+  }
+  if (is.character(vids)) {
+    idx <- match(vids, igraph::V(graph)$name)
+    if (anyNA(idx)) stop("Invalid vertex names", call. = FALSE)
+    return(idx)
+  }
+  negative <- is.numeric(vids) && any(vids < 0, na.rm = TRUE)
+  idx <- if (is.logical(vids) || negative) {
+    seq_len(n)[vids]
+  } else {
+    as.numeric(vids)
+  }
+  if (anyNA(idx)) stop("Invalid vertex name(s)", call. = FALSE)
+  if (any(idx < 1 | idx > n | idx != round(idx))) {
+    stop("Invalid vertex ID", call. = FALSE)
+  }
+  as.integer(idx)
 }
 
 #' L1 residual of a PageRank vector
@@ -310,21 +420,39 @@ compute_pagerank <- function(edge_list_df,
 #'
 #' @param graph The igraph object actually scored (already transposed when
 #'   `reverse = TRUE`, so out-edges here are the walk direction).
-#' @param x The returned PageRank vector, in `V(graph)` order.
+#' @param x The full returned PageRank vector, in `V(graph)` order (before
+#'   any `vids` projection).
 #' @param damping The damping factor used.
 #' @param teleport The personalization/teleport vector in `V(graph)` order, or
 #'   `NULL` for the uniform `1/n` teleport.
-#' @return The L1 residual (numeric scalar), or `NA_real_` for an empty graph.
+#' @param directed `FALSE` for the undirected walk igraph takes under
+#'   `directed = FALSE`: each edge is walked both ways, so a loop counts
+#'   twice.
+#' @param weights The `weights` given to `igraph::page_rank()`, resolved as
+#'   igraph does: `NULL` uses `E(graph)$weight` when present; all-`NA` means
+#'   unweighted.
+#' @return The L1 residual (numeric scalar), or `NA_real_` for an empty graph
+#'   or a vector that does not cover every vertex.
 #' @keywords internal
 #' @noRd
-.pagerank_l1_residual <- function(graph, x, damping, teleport = NULL) {
+.pagerank_l1_residual <- function(graph, x, damping, teleport = NULL,
+                                  directed = TRUE, weights = NULL) {
   n <- igraph::vcount(graph)
   if (n == 0 || length(x) != n) {
     return(NA_real_)
   }
-  w <- igraph::E(graph)$weight
-  if (is.null(w)) w <- rep(1, igraph::ecount(graph))
-  out_strength <- igraph::strength(graph, mode = "out", weights = w)
+  x <- unname(x)
+  w <- .effective_pagerank_weights(graph, weights)
+  el <- igraph::as_edgelist(graph, names = FALSE)
+  if (!isTRUE(directed)) {
+    el <- rbind(el, el[, c(2, 1), drop = FALSE])
+    w <- c(w, w)
+  }
+  out_strength <- numeric(n)
+  if (nrow(el) > 0) {
+    agg <- rowsum(w, el[, 1])
+    out_strength[as.integer(rownames(agg))] <- agg[, 1]
+  }
   teleport_vec <- if (is.null(teleport)) {
     rep(1 / n, n)
   } else {
@@ -334,7 +462,6 @@ compute_pagerank <- function(edge_list_df,
   dangling_mass <- sum(x[dangling])
   # Per-source outgoing share; dangling sources contribute via teleport only.
   share <- ifelse(dangling, 0, x / out_strength)
-  el <- igraph::as_edgelist(graph, names = FALSE)
   inflow <- numeric(n)
   if (nrow(el) > 0) {
     agg <- rowsum(share[el[, 1]] * w, el[, 2])
@@ -343,6 +470,17 @@ compute_pagerank <- function(edge_list_df,
   x_new <- damping * inflow +
     (damping * dangling_mass + (1 - damping)) * teleport_vec
   sum(abs(x_new - x))
+}
+
+#' Edge weights `igraph::page_rank()` uses for a given `weights` argument.
+#' @keywords internal
+#' @noRd
+.effective_pagerank_weights <- function(graph, weights = NULL) {
+  if (is.null(weights)) weights <- igraph::E(graph)$weight
+  if (is.null(weights) || all(is.na(weights))) {
+    return(rep(1, igraph::ecount(graph)))
+  }
+  as.numeric(weights)
 }
 
 #' Validate the convergence controls and pick the solver back-end.
@@ -754,10 +892,11 @@ compute_pagerank <- function(edge_list_df,
 
 #' Build the [pagerank_convergence] attribute for a computed result.
 #'
-#' The L1 residual is computed post hoc from the returned vector and is
-#' solver-independent (PRPACK exposes no iteration count, but its direct
-#' solution still has a measurable residual). ARPACK iterations / info are read
-#' from `arpack_options` when available.
+#' The L1 residual is computed post hoc from the full returned vector (before
+#' any `vids` projection), on the walk igraph scored (`directed`, `weights`),
+#' and is solver-independent (PRPACK exposes no iteration count, but its
+#' direct solution still has a measurable residual). ARPACK iterations / info
+#' are read from `arpack_options` when available.
 #' @return A `pagerank_convergence` object.
 #' @keywords internal
 #' @noRd
@@ -768,12 +907,16 @@ compute_pagerank <- function(edge_list_df,
                                     personalized_vec,
                                     eps,
                                     niter,
-                                    arpack_options) {
+                                    arpack_options,
+                                    directed = TRUE,
+                                    weights = NULL) {
   residual <- .pagerank_l1_residual(
     graph = graph,
     x = x,
     damping = damping,
-    teleport = personalized_vec
+    teleport = personalized_vec,
+    directed = directed,
+    weights = weights
   )
   tol <- if (!is.null(eps)) eps else 1e-3
   arpack_iters <- NA_integer_

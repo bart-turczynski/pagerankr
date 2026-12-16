@@ -20,9 +20,13 @@ for (opts in cases) {
 }
 ```
 
-With igraph 2.3.4 the default passes. The other four return matching scores
-but report failed convergence. The subset has no full residual available
-from the returned scores alone. As a control, pass the same weights via
+Before PAGE-toknegdm, with igraph 2.3.4, the default passed and the other
+four returned matching scores but reported failed convergence. Corrected:
+all five now report convergence. `compute_pagerank()` holds `vids` back,
+scores the full graph, computes the residual on the full vector with the
+effective `directed` and `weights`, then projects `vids` in igraph's order
+without renormalization. tests/testthat/test-pagerank-convergence.R pins
+the five cases. As a control, pass the same weights via
 `compute_pagerank(transform(edges, w = w), weight_col = "w")`.
 
 The positional vector follows the effective edge order. Prefer the
@@ -30,6 +34,15 @@ column control when rows can be filtered. The example tolerance applies
 to these tiny default-solver fixtures only.
 
 ## Proposed numerical contract
+
+Implemented for `compute_pagerank()` by PAGE-toknegdm: the oracle is
+tests/testthat/helper-pagerank-oracle.R, with its fixture tolerances.
+Under `directed = FALSE` igraph walks each edge both ways, so an
+undirected loop adds its weight twice to its row (pinned against igraph).
+At d = 1, PRPACK on a strongly connected graph returns NaN scores and the
+diagnostic reports a missing residual and no convergence; ARPACK returns
+the stationary distribution. The full-pipeline checks (synthetic nodes,
+`.strip_internal_nodes()`) stay open.
 
 For small fixtures build a transition matrix independently in base R.
 Use one row per source and one column per destination in graph order.
