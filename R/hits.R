@@ -28,8 +28,10 @@
 #'   (default) each score vector is scaled so its maximum entry is `1`, the
 #'   conventional HITS reporting convention. When `FALSE` the raw principal
 #'   eigenvectors are returned, of unit Euclidean norm for a unique leading
-#'   direction; on a nonunique leading eigenspace igraph may return a shorter
-#'   hub.
+#'   direction. On a nonunique leading eigenspace igraph returns one vector
+#'   from that space, chosen by its random start: which vertices score, and
+#'   the hub's norm, depend on R's random-number state. Call [set.seed()]
+#'   first for reproducible scores.
 #' @param pr_node_col Name for the node column in the output. Default
 #'   `"node_name"` (kept consistent with [compute_pagerank()]).
 #' @param hub_col,authority_col Names for the hub and authority score columns in
@@ -60,8 +62,10 @@
 #'   `authority_col`). Returns an empty (zero-row) data frame with those columns
 #'   when the graph has no vertices. A graph with vertices but no edges (for
 #'   example, only `vertices_df` supplied) is igraph's edgeless special case:
-#'   every vertex scores `1` for hub and authority at either `scale`. Isolates
-#'   score `0` only in a graph that has edges.
+#'   every vertex scores `1` for hub and authority at either `scale`. So does a
+#'   graph whose edge weights are all `0` (reachable only with
+#'   `weight_validation = "warning"` or `"none"`). Otherwise isolates score
+#'   `0`.
 #' @export
 #' @seealso [hits()] for the full identity pipeline; [compute_pagerank()] for
 #'   the PageRank analog.
@@ -269,9 +273,8 @@ compute_hits <- function(edge_list_df,
 #' @noRd
 .run_hits_scores <- function(current_graph, scale, weight_vector,
                              node_cols, empty_result, ...) {
-  # hits_scores() returns hub and authority in one pass; pass weights
-  # explicitly (it does not auto-detect the edge weight attribute the way
-  # page_rank() does).
+  # hits_scores() returns hub and authority in one pass. Weights are passed
+  # explicitly; igraph would also read E(graph)$weight when weights is NULL.
   hits_out <- tryCatch(
     igraph::hits_scores(
       graph = current_graph,
