@@ -26,7 +26,9 @@ all five now report convergence. `compute_pagerank()` holds `vids` back,
 scores the full graph, computes the residual on the full vector with the
 effective `directed`, `weights` and `personalized`, then projects `vids` in
 igraph's order without renormalization. It matches `...` names as igraph
-does, abbreviations included (`dir = FALSE`, `vid = "B"`), reads
+does, abbreviations and positions included (`dir = FALSE`, `vid = "B"`),
+forwards each under the igraph argument it fills, treats an empty one
+(`directed = `) as absent, reads
 `directed` as igraph does (`NA` stays directed), and checks `vids` in
 igraph's two steps: names, `NA` and whole numbers before the solve, the
 range after it. tests/testthat/test-pagerank-convergence.R pins the five

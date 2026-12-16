@@ -14,7 +14,7 @@
 * Case-insensitive matching of Screaming Frog headers, XPath regions, placement labels and hosts no longer depends on the locale (`PAGE-vzetnwuu`).
 * Help pages render their Markdown formatting instead of showing it as literal text (`PAGE-iyfuhqyz`).
 * `salsa()` and `compute_salsa()` now weight scores by components of the bipartite hub/authority graph, not weakly connected components, which gave wrong scores when one split (`PAGE-bboqnfll`).
-* The PageRank convergence check no longer reports a converged result as failed when `directed`, `vids`, `weights` or `personalized` reach `igraph::page_rank()`, abbreviated or not (`PAGE-toknegdm`).
+* The PageRank convergence check no longer reports converged results as failed under `directed`, `vids`, `weights` or `personalized` in `...`, abbreviated or not; `personalized` there no longer gives an empty result (`PAGE-toknegdm`).
 
 # pagerankr 0.1.1
 

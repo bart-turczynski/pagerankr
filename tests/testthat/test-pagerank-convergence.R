@@ -416,6 +416,74 @@ test_that("vids keep igraph's order, duplicates and subset mass", {
   }
 })
 
+test_that("positional `...` fill the igraph arguments they fill in igraph", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  # Name every compute_pagerank() argument, so that unnamed values go to
+  # `...` and reach igraph by position.
+  own <- setdiff(names(formals(compute_pagerank)), c("...", "edge_list_df"))
+  args <- lapply(own, function(nm) eval(formals(compute_pagerank)[[nm]]))
+  names(args) <- own
+  args <- c(list(edge_list_df = edges), args)
+  cases <- list(
+    list(ours = list(c("C", "A"), FALSE),
+         ref = list(g, "prpack", c("C", "A"), FALSE)),
+    list(ours = list(vids = c("C", "A"), FALSE),
+         ref = list(g, algo = "prpack", vids = c("C", "A"), FALSE))
+  )
+  for (case in cases) {
+    res <- do.call(compute_pagerank, c(args, case$ours))
+    ref <- do.call(igraph::page_rank, case$ref)$vector
+    expect_identical(res$node_name, c("C", "A"))
+    expect_identical(res$node_name, names(ref))
+    expect_equal(res$pagerank, unname(ref), tolerance = 1e-12)
+    conv <- attr(res, "convergence")
+    expect_lt(conv$residual, oracle_residual_tol)
+    expect_true(conv$tol_met)
+  }
+})
+
+# The empty arguments below are the behavior under test.
+# nolint start: missing_argument_linter.
+test_that("an empty `...` argument takes igraph's default", {
+  edges <- oracle_example_edges()
+  g <- igraph::graph_from_data_frame(edges, directed = TRUE)
+  ref <- igraph::page_rank(g, directed = )$vector
+  for (res in list(
+    compute_pagerank(edges, directed = ), compute_pagerank(edges, weights = ),
+    compute_pagerank(edges, vids = ), compute_pagerank(edges, pe = )
+  )) {
+    expect_identical(res$node_name, names(ref))
+    expect_equal(res$pagerank, unname(ref), tolerance = 1e-12)
+    conv <- attr(res, "convergence")
+    expect_lt(conv$residual, oracle_residual_tol)
+    expect_true(conv$tol_met)
+  }
+  # An empty argument igraph rejects is rejected as igraph rejects it.
+  expect_error(igraph::page_rank(g, foo = ), "unused argument")
+  expect_warning(
+    res <- compute_pagerank(edges, foo = ),
+    "computation failed: unused argument"
+  )
+  expect_identical(nrow(res), 0L)
+})
+# nolint end
+
+test_that("`...` naming an internal argument gives the warning", {
+  edges <- oracle_example_edges()
+  for (nm in c(
+    "graph", "empty_pr_result", "personalized_vec", "personalized_taken"
+  )) {
+    opts <- stats::setNames(list(1), nm)
+    expect_warning(
+      res <- do.call(compute_pagerank, c(list(edges), opts)),
+      paste0("computation failed: .*internal argument `", nm, "`")
+    )
+    expect_identical(nrow(res), 0L)
+    expect_null(attr(res, "convergence"))
+  }
+})
+
 test_that("negative vids drop vertices as igraph does", {
   edges <- oracle_example_edges()
   g <- igraph::graph_from_data_frame(edges, directed = TRUE)

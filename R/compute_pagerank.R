@@ -197,6 +197,17 @@ compute_pagerank <- function(edge_list_df,
     return(empty_pr_result)
   }
 
+  # A `...` name that is also an internal argument on the way to igraph
+  # would collide with it; reject it as igraph rejects an unusable name.
+  reserved <- intersect(...names(), .pagerank_reserved_dots)
+  if (length(reserved) > 0) {
+    warning("igraph::page_rank computation failed: `...` must not name ",
+      "the internal argument `", reserved[1], "`",
+      call. = FALSE
+    )
+    return(empty_pr_result)
+  }
+
   # --- Personalization, PageRank, formatting, convergence attribute ---
   .finalize_pagerank(
     ...,
@@ -208,6 +219,15 @@ compute_pagerank <- function(edge_list_df,
     prior_exclude_nodes = prior_exclude_nodes, prior_verbose = prior_verbose
   )
 }
+
+#' Internal arguments between `compute_pagerank()` and `igraph::page_rank()`
+#' that compute_pagerank()'s own arguments do not cover: a `...` element of
+#' that exact name would match them twice.
+#' @keywords internal
+#' @noRd
+.pagerank_reserved_dots <- c(
+  "graph", "empty_pr_result", "personalized_vec", "personalized_taken"
+)
 
 #' Build the empty (zero-row) PageRank result data frame.
 #'
@@ -307,12 +327,20 @@ compute_pagerank <- function(edge_list_df,
       return(empty_pr_result)
     }
   }
-  # Forward every `...` element but `vids` to igraph as the promise it is
-  # (`..k`), under the name it was given, so igraph matches and forces it
-  # as it would have.
-  keep <- setdiff(seq_len(...length()), walk$vids_at)
-  forwarded <- lapply(sprintf("..%d", keep), as.name)
-  names(forwarded) <- walk$names[keep]
+  # Forward every `...` element but `vids` and the empty ones to igraph as
+  # the promise it is (`..k`), so igraph forces it as it would have. Each
+  # goes under the igraph argument it fills, as dropping `vids` would shift
+  # the positional ones. When igraph would reject the call, all of `...`
+  # goes under the names it was given, so igraph raises its own error.
+  if (walk$matched) {
+    keep <- setdiff(which(!walk$empty), walk$vids_at)
+    forwarded <- lapply(sprintf("..%d", keep), as.name)
+    names(forwarded) <- walk$canonical[keep]
+  } else {
+    forwarded <- lapply(sprintf("..%d", seq_along(walk$empty)), as.name)
+    forwarded[walk$empty] <- list(quote(expr = ))
+    names(forwarded) <- walk$names
+  }
   pr_igraph_output <- eval(as.call(c(
     list(quote(.run_page_rank)), forwarded,
     alist(
@@ -362,18 +390,24 @@ compute_pagerank <- function(edge_list_df,
 #' "igraph::page_rank computation failed" warning and `NULL`, as an error
 #' inside igraph does. When igraph would reject the arguments (unused,
 #' ambiguous or repeated), `matched` is `FALSE`, nothing is forced, and the
-#' caller forwards all of `...` so igraph raises its own error.
+#' caller forwards all of `...` so igraph raises its own error. An empty
+#' element (`directed = `) takes its place in the matching but is otherwise
+#' absent, so igraph uses the argument's default.
 #' @param personalized_taken `TRUE` when `.run_page_rank()` passes its own
 #'   `personalized`. It follows `...` so that no `...` name can match it.
-#' @return A list with `matched`, `names` (the `...` names), `has_vids`,
-#'   `vids_at` (the position of `vids` in `...`), `vids`, `directed` (as
-#'   given, default `TRUE`), `has_personalized`, `personalized` and `weights`
-#'   (default `NULL`); or `NULL` after the warning.
+#' @return A list with `matched`, `names` (the `...` names), `canonical`
+#'   (the igraph argument each element fills, when matched), `empty` (which
+#'   elements are empty), `has_vids`, `vids_at` (the position of `vids` in
+#'   `...`), `vids`, `directed` (as given, default `TRUE`),
+#'   `has_personalized`, `personalized` and `weights` (default `NULL`); or
+#'   `NULL` after the warning.
 #' @keywords internal
 #' @noRd
 .read_pagerank_walk <- function(..., personalized_taken) {
+  exprs <- as.list(substitute(list(...)))[-1]
+  empty <- vapply(exprs, identical, logical(1), quote(expr = ))
   walk <- list(
-    matched = FALSE, names = names(substitute(list(...)))[-1],
+    matched = FALSE, names = names(exprs), canonical = NULL, empty = empty,
     has_vids = FALSE, vids_at = integer(0), vids = NULL, directed = TRUE,
     has_personalized = FALSE, personalized = NULL, weights = NULL
   )
@@ -384,14 +418,17 @@ compute_pagerank <- function(edge_list_df,
     return(walk)
   }
   walk$matched <- TRUE
-  walk$vids_at <- which(canonical == "vids")
+  walk$canonical <- canonical
+  walk$vids_at <- which(canonical == "vids" & !empty)
   walk$has_vids <- length(walk$vids_at) > 0
+  # An empty `personalized` leaves `walk$personalized` NULL, the uniform
+  # teleport igraph then uses.
   walk$has_personalized <- "personalized" %in% canonical
   tryCatch(
     {
       for (arg in c("vids", "directed", "personalized", "weights")) {
         k <- match(arg, canonical)
-        if (!is.na(k)) walk[arg] <- list(...elt(k))
+        if (!is.na(k) && !empty[k]) walk[arg] <- list(...elt(k))
       }
       walk
     },
@@ -488,12 +525,12 @@ compute_pagerank <- function(edge_list_df,
 
 #' Check resolved `vids` positions against the vertex count, as igraph does
 #' once its other checks have passed.
-#' @return Integer positions.
+#' @return `idx`, unchanged.
 #' @keywords internal
 #' @noRd
 .check_pagerank_vid_range <- function(idx, n) {
   if (any(idx < 1 | idx > n)) stop("Invalid vertex ID", call. = FALSE)
-  as.integer(idx)
+  idx
 }
 
 #' L1 residual of a PageRank vector
@@ -534,10 +571,8 @@ compute_pagerank <- function(edge_list_df,
     w <- c(w, w)
   }
   out_strength <- numeric(n)
-  if (nrow(el) > 0) {
-    agg <- rowsum(w, el[, 1])
-    out_strength[as.integer(rownames(agg))] <- agg[, 1]
-  }
+  agg <- rowsum(w, el[, 1])
+  out_strength[as.integer(rownames(agg))] <- agg[, 1]
   teleport_vec <- if (is.null(teleport)) {
     rep(1 / n, n)
   } else {
@@ -549,10 +584,8 @@ compute_pagerank <- function(edge_list_df,
   # Per-source outgoing share; dangling sources contribute via teleport only.
   share <- ifelse(dangling, 0, x / out_strength)
   inflow <- numeric(n)
-  if (nrow(el) > 0) {
-    agg <- rowsum(share[el[, 1]] * w, el[, 2])
-    inflow[as.integer(rownames(agg))] <- agg[, 1]
-  }
+  agg <- rowsum(share[el[, 1]] * w, el[, 2])
+  inflow[as.integer(rownames(agg))] <- agg[, 1]
   x_new <- damping * inflow +
     (damping * dangling_mass + (1 - damping)) * teleport_vec
   sum(abs(x_new - x))
