@@ -178,3 +178,96 @@ describe("pagerank wrapper reverse = TRUE", {
     )
   })
 })
+
+# --- Explicit-walk oracle (PAGE-sxggigma) ---
+#
+# The reversed graph is built by hand (each row's endpoints swapped, weights
+# kept on their row) and walked by base-R power iteration on the dense matrix
+# of helper-pagerank-oracle.R, whose dangling rows teleport to p.
+
+walk_scores <- function(nodes, from, to, p, weights = NULL, damping = 0.85) {
+  p <- p[nodes] / sum(p)
+  trans <- oracle_transition(nodes, from, to, weights, teleport = unname(p))
+  x <- rep(1 / length(nodes), length(nodes))
+  for (k in seq_len(5000)) {
+    nxt <- damping * drop(crossprod(trans, x)) + (1 - damping) * unname(p)
+    step <- sum(abs(nxt - x))
+    x <- nxt
+    if (step < 1e-15) break
+  }
+  stats::setNames(x, nodes)
+}
+
+expect_walk <- function(res, col, want) {
+  got <- stats::setNames(res[[col]], res$node_name)
+  expect_setequal(names(got), names(want))
+  expect_lt(max(abs(got[names(want)] - want)), 1e-10)
+}
+
+describe("pagerank(reverse = TRUE) against an explicit walk", {
+  edges <- data.frame(
+    from = c("A", "A", "B", "C", "C", "D", "F"),
+    to = c("B", "C", "C", "A", "D", "E", "A"),
+    w = c(3, 1, 2, 5, 1, 4, 2)
+  )
+  nodes <- c("A", "B", "C", "D", "E", "F")
+  uniform <- stats::setNames(rep(1 / 6, 6), nodes)
+
+  it("matches the walk on the hand-transposed weighted list", {
+    pr <- pagerank(edges, reverse = TRUE, weight_col = "w",
+      clean_edge_urls = FALSE
+    )
+    expect_walk(pr, "pagerank", walk_scores(
+      nodes, edges$to, edges$from, uniform, edges$w
+    ))
+  })
+
+  it("matches the walk with a graded prior on the transposed list", {
+    prior <- data.frame(url = c("E", "C"), weight = c(2, 1))
+    p <- stats::setNames(c(0, 0, 1, 0, 2, 0) / 3, nodes)
+    pr <- pagerank(
+      edges,
+      prior_df = prior, reverse = TRUE, weight_col = "w",
+      clean_edge_urls = FALSE, prior_verbose = FALSE
+    )
+    expect_walk(pr, "prior_weight", p)
+    expect_walk(pr, "pagerank", walk_scores(
+      nodes, edges$to, edges$from, p, edges$w
+    ))
+  })
+
+  it("equals the forward run on hand-swapped weighted columns", {
+    rev_pr <- pagerank(edges, reverse = TRUE, weight_col = "w",
+      clean_edge_urls = FALSE
+    )
+    swapped <- data.frame(from = edges$to, to = edges$from, w = edges$w)
+    fwd <- pagerank(swapped, weight_col = "w", clean_edge_urls = FALSE)
+    expect_walk(rev_pr, "pagerank",
+      stats::setNames(fwd$pagerank, fwd$node_name)
+    )
+  })
+
+  it("pins out_of_scope_fold = 'leak' under reverse: nothing leaks", {
+    # Limitation, pinned as today's behavior: under reverse the leak sink's
+    # edges are transposed with the rest, so the sink passes mass on instead
+    # of absorbing it. Forward, the same input leaks ~0.79 of the mass.
+    oos <- data.frame(
+      from = c("http://x/", "http://y/", "http://a/"),
+      to = c("http://a/", "http://a/", "http://z/")
+    )
+    can <- data.frame(from = "http://a/", to = "http://c/")
+    run <- function(reverse) {
+      pagerank(oos,
+        canonicals_df = can, out_of_scope_fold = "leak",
+        drop_isolates_flag = FALSE, reverse = reverse
+      )
+    }
+    fwd_mass <- attr(run(FALSE), "transition_audit")$mass
+    expect_equal(fwd_mass$leaked, 34 / 43, tolerance = 1e-9)
+    rev_pr <- run(TRUE)
+    rev_mass <- attr(rev_pr, "transition_audit")$mass
+    expect_equal(rev_mass$leaked, 0)
+    expect_equal(rev_mass$reported, 1, tolerance = 1e-9)
+    expect_equal(rev_pr$pagerank, rep(1 / 3, 3), tolerance = 1e-9)
+  })
+})

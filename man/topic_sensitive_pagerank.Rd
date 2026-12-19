@@ -52,7 +52,10 @@ given as plain character vectors.}
 function owns the teleport prior, passing \code{prior_df}, \code{prior_url_col}, or
 \code{prior_weight_col} here is an error — supply \code{topics} instead. Inner
 per-topic alignment diagnostics are silenced by default
-(\code{prior_verbose = FALSE}); pass \code{prior_verbose = TRUE} to re-enable them.}
+(\code{prior_verbose = FALSE}); pass \code{prior_verbose = TRUE} to re-enable them.
+Whatever \code{prior_verbose} and \code{prior_alpha} say, a topic whose seeds match
+no graph vertex warns, naming the topic: its column then falls back to
+uniform teleport, that is plain PageRank.}
 }
 \value{
 A data frame with one row per node, sorted by \code{blended} descending:
