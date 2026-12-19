@@ -1,0 +1,47 @@
+# Golden outputs for tests/testthat/test-pagerank-pipeline.R (PAGE-yicxwcaq).
+#
+# Runs every case in tests/testthat/fixtures/pagerank-pipeline-cases.R against
+# the package at <root> and prints one serialize() digest per case, so two
+# revisions can be compared byte for byte on one machine. With --write it also
+# writes the outputs to tests/testthat/fixtures/pagerank-pipeline-goldens.rds,
+# which the test compares with expect_identical() on everything but the
+# doubles and expect_equal(tolerance = 1e-12) on those.
+#
+# Not run by the tests. Write the goldens only from a revision whose
+# behavior is the reference: they were written from main at 46faf98.
+#
+# Usage:
+#   Rscript --vanilla data-raw/pagerank-pipeline-goldens.R <root> [--write]
+
+args <- commandArgs(trailingOnly = TRUE)
+root <- if (length(args) > 0 && !startsWith(args[[1]], "--")) {
+  normalizePath(args[[1]])
+} else {
+  normalizePath(".")
+}
+write_goldens <- "--write" %in% args
+
+pkgload::load_all(root, quiet = TRUE, export_all = TRUE)
+fixtures <- file.path(root, "tests", "testthat", "fixtures")
+source(file.path(fixtures, "pagerank-pipeline-cases.R"), local = TRUE)
+
+outputs <- lapply(pp_cases(), pp_capture)
+outputs$formals_pagerank <- formals(pagerank)
+outputs$formals_compute_pagerank <- formals(compute_pagerank)
+
+digest_of <- function(x) {
+  path <- tempfile(fileext = ".bin")
+  on.exit(unlink(path))
+  writeBin(serialize(x, NULL, version = 3), path)
+  unname(tools::md5sum(path))
+}
+
+digests <- vapply(outputs, digest_of, character(1))
+cat(sprintf("%s %s", digests, names(digests)), sep = "\n")
+cat(sprintf("%s ALL", digest_of(outputs)), sep = "\n")
+
+if (write_goldens) {
+  target <- file.path(fixtures, "pagerank-pipeline-goldens.rds")
+  saveRDS(outputs, target, version = 3, compress = "xz")
+  cat("wrote", target, "\n")
+}

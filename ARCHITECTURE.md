@@ -54,27 +54,47 @@ Start with the failing observable. The paths below describe the current code.
 
 | Symptom | Start here | Focused tests under `tests/testthat/` |
 | --- | --- | --- |
-| Missing node or unexpected sink | `R/pagerank.R` from `.pagerank_clean_inputs()` through `.build_vertex_set()` | `test-pagerank-scope.R`, `test-waste-sink.R` |
-| Wrong transition or retained mass | `.pagerank_apply_edge_policies()`, `.strip_internal_nodes()`, `.build_transition_audit()` in the same file | `test-mass-accounting.R`, `test-transition_audit.R` |
-| Wrong score or prior | `R/compute_pagerank.R` at `.build_pagerank_input()`, `.compute_personalization()`, `.run_page_rank()` | `test-compute_pagerank.R`, `test-pagerank-prior.R` |
+| Missing node or unexpected sink | `.pagerank_prepare()` in `R/pagerank_prepare.R`, from `.pagerank_clean_inputs()` through `.build_vertex_set()` (helpers in `R/pagerank.R`) | `test-pagerank-scope.R`, `test-waste-sink.R`, `test-pagerank-pipeline.R` |
+| Wrong transition or retained mass | `.pagerank_apply_edge_policies()` in `R/pagerank.R`, then `.pagerank_report()` in `R/pagerank_score.R`, which calls `.strip_internal_nodes()` and `.build_transition_audit()` (helpers in `R/pagerank.R`) | `test-mass-accounting.R`, `test-transition_audit.R` |
+| Wrong score or prior | `.pagerank_solve()` in `R/pagerank_score.R`, then `R/compute_pagerank.R` at `.build_pagerank_input()`, `.compute_personalization()`, `.run_page_rank()` | `test-compute_pagerank.R`, `test-pagerank-prior.R` |
 | Unexpected convergence flag | `.build_convergence_attr()` in that core, then `R/pagerank_convergence.R` | `test-pagerank-convergence.R` |
 | Different results across models | `R/pagerank_grid.R`, `R/damping_sensitivity.R` | `test-pagerank_grid.R`, `test-damping_sensitivity.R` |
+| A refactor changed an output | `test-pagerank-pipeline.R`, whose goldens `data-raw/pagerank-pipeline-goldens.R` writes | `test-pagerank-pipeline.R` |
 
-### Proposed internal boundaries
+### Internal boundaries
 
-1. **Prepare** the graph and ordered vertex identities after crawl policies.
-   Keep the information needed to reconstruct the audit and public rows.
-2. **Solve** with igraph using the effective walk and aligned teleport vector.
-3. **Diagnose** the full solution against that same walk.
-4. **Format** requested vertices, names, prior shares and metadata. The
-   outer wrapper accounts for hidden mass when removing internal nodes.
+`pagerank()` expands the preset, matches and validates its arguments, then
+calls two stages:
 
-Today `.finalize_pagerank()` formats scores before attaching diagnostics.
-Start with the [diagnostic cases](design/calculations.md). Extract the
-boundaries behind existing functions once those cases pass. Keep the
-[compatibility checks](design/invariants.md) alongside each extraction.
-HITS and SALSA already share `R/prepare_link_graph.R`. Their preparation
-omits PageRank-specific leak, prior and reverse handling.
+1. **Prepare**: `.pagerank_prepare()` takes every policy argument by name and
+   runs the crawl policies in order. It returns the edge list with the
+   synthetic sink rows, the ordered vertex set, the folded prior with the
+   teleport exclusions, the sinks, the page-state inputs and the audit
+   counts. The prior column names and `prior_verbose` stay unevaluated until
+   the solver reads them, as promises in `pagerank()`'s frame, so the
+   prepared object holds none of the preparation's intermediates.
+2. **Score**: `.pagerank_score()` runs `.pagerank_solve()`, then
+   `.pagerank_report()`. The solve calls `compute_pagerank()` on the full
+   vertex set, synthetic sinks included. The report removes the internal
+   nodes and books their mass, then adds `page_state` and the transition
+   audit. It re-attaches the convergence diagnostic as a guard: today's
+   subsetting keeps the attribute. Each stage takes the prepared object and
+   returns a function of `...` alone (`.pagerank_score(prepared)(...)`), so
+   no `...` name can match a stage's formal and every element still reaches
+   igraph.
+
+Inside `compute_pagerank()`, `.finalize_pagerank()` runs solve, diagnose,
+format: it solves the full graph, projects `vids`, computes the convergence
+diagnostic of the full vector on the walk igraph scored, then formats the
+requested rows. `.build_pagerank_input()`, `.run_page_rank()`,
+`.build_convergence_attr()`, `.format_pagerank_output()` and
+`.pagerank_l1_residual()` keep their positional signatures:
+`scripts/benchmark-pagerank.R` and the convergence tests call them by name.
+
+`test-pagerank-pipeline.R` pins both exports against goldens written before
+the split. Keep the [compatibility checks](design/invariants.md) alongside
+any further extraction. HITS and SALSA share `R/prepare_link_graph.R`. Their
+preparation omits PageRank-specific leak, prior and reverse handling.
 
 The grid stacks models by `model_id` and currently calls `pagerank()` per
 model. [Measure](design/performance.md) before introducing within-call reuse.
