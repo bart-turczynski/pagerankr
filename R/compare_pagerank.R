@@ -134,6 +134,12 @@ compare_pagerank <- function(pr_a, pr_b,
 .check_unique_nodes <- function(nodes, arg, node_col) {
   nodes <- as.character(nodes)
   dup <- nodes[duplicated(nodes)]
+  if (anyNA(dup)) {
+    stop("`", arg, "` has more than one missing (NA) '", node_col,
+      "' value. Each node must appear once to be compared.",
+      call. = FALSE
+    )
+  }
   if (length(dup) > 0) {
     stop("Duplicate '", node_col, "' value in `", arg, "`: '", dup[1],
       "'. Each node must appear once to be compared.",

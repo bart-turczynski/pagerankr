@@ -194,6 +194,20 @@ describe("compare_pagerank keys and missing scores", {
     )
   })
 
+  it("names repeated missing node keys as missing, not as a node 'NA'", {
+    pr_a <- data.frame(
+      node_name = c("A", NA, NA), pagerank = c(0.5, 0.2, 0.3)
+    )
+    pr_b <- data.frame(node_name = c("A", "B"), pagerank = c(0.4, 0.6))
+    expect_error(
+      compare_pagerank(pr_a, pr_b),
+      "`pr_a` has more than one missing (NA) 'node_name' value.",
+      fixed = TRUE
+    )
+    one_na <- data.frame(node_name = c("A", NA), pagerank = c(0.5, 0.5))
+    expect_no_error(compare_pagerank(one_na, pr_b))
+  })
+
   it("keeps a NA rank for a NA score and counts the node as present", {
     pr_a <- data.frame(
       node_name = c("A", "B", "C", "D"), pagerank = c(0.5, NA, 0.2, 0.1)
