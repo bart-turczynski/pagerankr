@@ -169,29 +169,58 @@ describe("compare_pagerank keys and missing scores", {
     expect_equal(c_row$rank_b, 3L)
   })
 
-  it("multiplies duplicate node keys through the join", {
+  it("errors on a duplicate node key, naming it", {
     pr_a <- data.frame(
       node_name = c("A", "A", "B"), pagerank = c(0.5, 0.2, 0.3)
     )
     pr_b <- data.frame(
       node_name = c("A", "B"), pagerank = c(0.4, 0.6)
     )
-    result <- compare_pagerank(pr_a, pr_b)
-    expect_equal(sum(result$node_name == "A"), 2L)
-    expect_equal(sum(compare_pagerank(pr_b, pr_a)$node_name == "A"), 2L)
+    expect_error(
+      compare_pagerank(pr_a, pr_b),
+      "Duplicate 'node_name' value in `pr_a`: 'A'"
+    )
+    expect_error(
+      compare_pagerank(pr_b, pr_a),
+      "Duplicate 'node_name' value in `pr_b`: 'A'"
+    )
+    expect_error(
+      compare_pagerank(
+        data.frame(url = c("X", "Y", "Y"), pr = 1:3),
+        data.frame(url = "X", pr = 1),
+        node_col = "url", pr_col = "pr"
+      ),
+      "Duplicate 'url' value in `pr_a`: 'Y'"
+    )
   })
 
-  it("ranks a NA score last and counts it as gained", {
+  it("keeps a NA rank for a NA score and counts the node as present", {
     pr_a <- data.frame(
-      node_name = c("A", "B", "C"), pagerank = c(0.5, NA, 0.2)
+      node_name = c("A", "B", "C", "D"), pagerank = c(0.5, NA, 0.2, 0.1)
     )
     pr_b <- data.frame(
       node_name = c("A", "B", "C"), pagerank = c(0.4, 0.3, 0.3)
     )
     result <- compare_pagerank(pr_a, pr_b)
     b_row <- result[result$node_name == "B", ]
-    expect_equal(b_row$rank_a, 3L)
-    expect_equal(attr(result, "summary")$nodes_gained, 1L)
-    expect_equal(attr(result, "summary")$nodes_lost, 0L)
+    expect_true(is.na(b_row$rank_a))
+    expect_equal(b_row$rank_b, 2L)
+    expect_true(is.na(b_row$rank_delta))
+    expect_true(is.na(b_row$delta))
+    expect_equal(result$rank_a[result$node_name == "D"], 3L)
+    s <- attr(result, "summary")
+    expect_equal(s$nodes_gained, 0L)
+    expect_equal(s$nodes_lost, 1L)
+    expect_equal(s$mean_abs_delta, 0.1, tolerance = 1e-12)
+    flipped <- attr(compare_pagerank(pr_b, pr_a), "summary")
+    expect_equal(flipped$nodes_gained, 1L)
+    expect_equal(flipped$nodes_lost, 0L)
+  })
+
+  it("compares two empty results", {
+    empty <- data.frame(node_name = character(0), pagerank = numeric(0))
+    result <- compare_pagerank(empty, empty)
+    expect_identical(nrow(result), 0L)
+    expect_equal(attr(result, "summary")$nodes_gained, 0L)
   })
 })

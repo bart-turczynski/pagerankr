@@ -12,10 +12,10 @@
 #' @inheritParams pagerank_screaming_frog
 #' @param add_links_df,remove_links_df,redirect_urls_df,remove_urls The
 #'   changeset verbs. See [simulate_changes()] for their semantics. Link and
-#'   redirect endpoints (and `remove_urls`) match the bundle's raw crawled URLs
-#'   (the `from`/`to` node identities before any folding), using `from`/`to`
-#'   columns. A modeled `remove_urls` 404 composes on top of the bundle's real
-#'   crawled status.
+#'   redirect endpoints (and `remove_urls`) match the bundle's crawled URLs by
+#'   node identity (cleaned as `pagerank()` cleans them, before any folding),
+#'   using `from`/`to` columns. A modeled `remove_urls` 404 composes on top of
+#'   the bundle's real crawled status.
 #' @param on_unknown_target How to treat a redirect or link target absent from
 #'   the current graph. See [simulate_changes()].
 #' @param accepted_placements,link_origins,placement_weights,weight_col Bundle

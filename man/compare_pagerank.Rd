@@ -40,16 +40,21 @@ the node is absent from that model)}
 \item{pct_change}{Percentage change from a to b (\code{NA} when a is \code{NA} or
 0)}
 \item{rank_a, rank_b}{Ordinal rank (1 = highest PageRank) within each
-model (\code{NA} when the node is absent)}
+model (\code{NA} when the node is absent or its score is \code{NA})}
 \item{rank_delta}{\code{rank_a - rank_b} (positive = improved in b)}
 }
 
+Rows are joined by node, never by position. A node value repeated within
+either input is an error naming the first duplicate.
+
 A \code{"summary"} attribute (named list) is attached with:
 \describe{
-\item{spearman_rho}{Spearman rank correlation on common nodes}
+\item{spearman_rho}{Spearman rank correlation on common nodes (both
+scores present)}
 \item{mean_abs_delta}{Mean of absolute delta on common nodes}
-\item{nodes_gained}{Count of nodes in b but not a}
-\item{nodes_lost}{Count of nodes in a but not b}
+\item{nodes_gained}{Count of nodes listed in b but not a}
+\item{nodes_lost}{Count of nodes listed in a but not b; a node listed
+with a \code{NA} score counts as present}
 }
 }
 \description{

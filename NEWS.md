@@ -15,6 +15,8 @@
 * Help pages render their Markdown formatting instead of showing it as literal text (`PAGE-iyfuhqyz`).
 * `salsa()` and `compute_salsa()` now weight scores by components of the bipartite hub/authority graph, not weakly connected components, which gave wrong scores when one split (`PAGE-bboqnfll`).
 * The PageRank convergence check no longer reports converged results as failed under `directed`, `vids`, `weights` or `personalized` in `...`, abbreviated or not; `personalized` there no longer gives an empty result (`PAGE-toknegdm`).
+* `simulate_changes()` matches changeset URLs on cleaned node keys, so a removal, redirect or link spelled differently from its cleaned form no longer does nothing (`PAGE-dzqelsjv`).
+* `compare_pagerank()` errors on a duplicate node instead of multiplying rows, and gives a `NA` score a `NA` rank without counting its node as gained or lost (`PAGE-dzqelsjv`).
 
 # pagerankr 0.1.1
 

@@ -136,14 +136,20 @@ describe("simulate_changes_screaming_frog remove_urls", {
     expect_gte(audit$dropped$n_status_dead, 1L)
   })
 
-  it("ignores a removal spelled differently from its cleaned key", {
+  it("removes a URL spelled differently from its cleaned key", {
     bundle <- sim_sf_bundle()
     result <- simulate_changes_screaming_frog(
       bundle,
       remove_urls = "https://EXAMPLE.com/a"
     )
-    expect_true(all(result$delta == 0))
-    expect_true(all(result$node_status == "normal"))
+    expected <- simulate_changes_screaming_frog(
+      bundle,
+      remove_urls = "https://example.com/a"
+    )
+    a_row <- result[result$node_name == "https://example.com/a", ]
+    expect_equal(a_row$node_status, "removed-dead")
+    expect_identical(attr(result, "proposed"), attr(expected, "proposed"))
+    expect_identical(result$delta, expected$delta)
   })
 })
 
