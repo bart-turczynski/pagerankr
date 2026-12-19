@@ -286,3 +286,122 @@ test_that("non-finite / missing topic_weights are rejected", {
     "finite and non-missing"
   )
 })
+
+# --- Explicit-walk oracle (PAGE-sxggigma) ---
+#
+# Each topic's teleport vector p is built by hand from its seeds, and the walk
+# is a base-R power iteration on the dense matrix of
+# helper-pagerank-oracle.R, whose dangling rows teleport to p.
+
+walk_tol <- 1e-10
+
+walk_scores <- function(nodes, from, to, p, weights = NULL, damping = 0.85) {
+  p <- p[nodes] / sum(p)
+  trans <- oracle_transition(nodes, from, to, weights, teleport = unname(p))
+  x <- rep(1 / length(nodes), length(nodes))
+  for (k in seq_len(5000)) {
+    nxt <- damping * drop(crossprod(trans, x)) + (1 - damping) * unname(p)
+    step <- sum(abs(nxt - x))
+    x <- nxt
+    if (step < 1e-15) break
+  }
+  stats::setNames(x, nodes)
+}
+
+hand_teleport <- function(nodes, urls, weights) {
+  p <- stats::setNames(rep(0, length(nodes)), nodes)
+  for (k in seq_along(urls)) p[urls[k]] <- p[urls[k]] + weights[k]
+  p / sum(p)
+}
+
+named_col <- function(res, col) stats::setNames(res[[col]], res$node_name)
+
+expect_walk <- function(res, col, want) {
+  got <- named_col(res, col)
+  expect_setequal(names(got), names(want))
+  expect_lt(max(abs(got[names(want)] - want)), walk_tol)
+}
+
+describe("topic_sensitive_pagerank against explicit walks", {
+  # Six pages, asymmetric edge weights, /e has no outlinks and /f no inlinks.
+  edges <- data.frame(
+    from = c("/a", "/a", "/b", "/c", "/c", "/d", "/f"),
+    to = c("/b", "/c", "/c", "/a", "/d", "/e", "/a"),
+    w = c(3, 1, 2, 5, 1, 4, 2)
+  )
+  nodes <- c("/a", "/b", "/c", "/d", "/e", "/f")
+  topics <- list(
+    graded = data.frame(url = c("/a", "/d"), weight = c(3, 1)),
+    plain = c("/e", "/f")
+  )
+  p_graded <- hand_teleport(nodes, c("/a", "/d"), c(3, 1))
+  p_plain <- hand_teleport(nodes, c("/e", "/f"), c(1, 1))
+  want_graded <- walk_scores(nodes, edges$from, edges$to, p_graded, edges$w)
+  want_plain <- walk_scores(nodes, edges$from, edges$to, p_plain, edges$w)
+  run_ts <- function(e = edges, tp = topics, ...) {
+    topic_sensitive_pagerank(
+      e, tp,
+      weight_col = "w", clean_edge_urls = FALSE, ...
+    )
+  }
+
+  it("scores each topic as its own walk and blends by hand weights", {
+    res <- run_ts(topic_weights = c(graded = 3, plain = 1))
+    expect_walk(res, "graded", want_graded)
+    expect_walk(res, "plain", want_plain)
+    want_blend <- 0.75 * want_graded + 0.25 * want_plain
+    expect_walk(res, "blended", want_blend)
+    expect_gt(min(diff(sort(want_blend))), 1e-6)
+    expect_identical(
+      res$node_name,
+      names(want_blend)[order(-want_blend, names(want_blend))]
+    )
+  })
+
+  it("agrees with igraph::page_rank for each topic", {
+    g <- igraph::graph_from_data_frame(
+      edges[, c("from", "to")],
+      vertices = data.frame(name = nodes)
+    )
+    res <- run_ts()
+    for (nm in names(topics)) {
+      p <- if (nm == "graded") p_graded else p_plain
+      ref <- igraph::page_rank(
+        g,
+        personalized = unname(p[igraph::V(g)$name]),
+        damping = 0.85, weights = edges$w
+      )$vector
+      expect_walk(res, nm, ref)
+    }
+  })
+
+  it("is invariant to edge, seed and topic order", {
+    base <- run_ts()
+    tp <- list(
+      plain = c("/f", "/e"),
+      graded = topics$graded[2:1, ]
+    )
+    perm <- run_ts(edges[c(6, 2, 7, 4, 1, 5, 3), ], tp)
+    expect_identical(perm$node_name, base$node_name)
+    for (col in c("graded", "plain", "blended")) {
+      expect_lt(max(abs(perm[[col]] - base[[col]])), 1e-12)
+    }
+  })
+
+  it("scores a topic matching no vertex as uniform PageRank", {
+    uniform <- stats::setNames(rep(1 / 6, 6), nodes)
+    res <- run_ts(tp = list(ok = "/a", none = c("/zzz", "/yyy")))
+    expect_walk(
+      res, "none",
+      walk_scores(nodes, edges$from, edges$to, uniform, edges$w)
+    )
+    audit <- attr(res, "topic_audits")$none
+    expect_identical(audit$dropped$n_prior_unmatched, 2L)
+  })
+
+  it("does not warn about a topic matching no vertex (today)", {
+    expect_no_warning(
+      suppressMessages(run_ts(tp = list(ok = "/a", none = "/zzz")))
+    )
+  })
+})

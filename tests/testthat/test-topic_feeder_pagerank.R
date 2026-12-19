@@ -202,3 +202,126 @@ describe("topic_feeder_pagerank", {
     )
   })
 })
+
+# --- Explicit-walk oracle (PAGE-sxggigma) ---
+#
+# The teleport vector p is built by hand from the seeds and the reversed graph
+# by hand-swapping each row's endpoints (weights stay on their row). The walk
+# is a base-R power iteration on the dense matrix of
+# helper-pagerank-oracle.R, whose dangling rows teleport to p.
+
+walk_tol <- 1e-10
+
+walk_scores <- function(nodes, from, to, p, weights = NULL, damping = 0.85) {
+  p <- p[nodes] / sum(p)
+  trans <- oracle_transition(nodes, from, to, weights, teleport = unname(p))
+  x <- rep(1 / length(nodes), length(nodes))
+  for (k in seq_len(5000)) {
+    nxt <- damping * drop(crossprod(trans, x)) + (1 - damping) * unname(p)
+    step <- sum(abs(nxt - x))
+    x <- nxt
+    if (step < 1e-15) break
+  }
+  stats::setNames(x, nodes)
+}
+
+hand_teleport <- function(nodes, urls, weights) {
+  p <- stats::setNames(rep(0, length(nodes)), nodes)
+  for (k in seq_along(urls)) p[urls[k]] <- p[urls[k]] + weights[k]
+  p / sum(p)
+}
+
+named_col <- function(res, col) stats::setNames(res[[col]], res$node_name)
+
+expect_walk <- function(res, col, want) {
+  got <- named_col(res, col)
+  expect_setequal(names(got), names(want))
+  expect_lt(max(abs(got[names(want)] - want)), walk_tol)
+}
+
+describe("topic_feeder_pagerank against an explicit reversed walk", {
+  # Six pages, asymmetric edge weights, /e has no outlinks and /f no inlinks.
+  edges <- data.frame(
+    from = c("/a", "/a", "/b", "/c", "/c", "/d", "/f"),
+    to = c("/b", "/c", "/c", "/a", "/d", "/e", "/a"),
+    w = c(3, 1, 2, 5, 1, 4, 2)
+  )
+  nodes <- c("/a", "/b", "/c", "/d", "/e", "/f")
+  seeds <- data.frame(url = c("/e", "/c"), weight = c(2, 1))
+  p <- hand_teleport(nodes, seeds$url, seeds$weight)
+  want <- walk_scores(nodes, edges$to, edges$from, p, edges$w)
+  # Default prior_verbose (TRUE), so the zero-overlap warning can fire.
+  run_fr <- function(e = edges, s = seeds, ...) {
+    suppressMessages(topic_feeder_pagerank(
+      e, s,
+      weight_col = "w", clean_edge_urls = FALSE, ...
+    ))
+  }
+
+  it("matches the walk on hand-transposed edges, by name then order", {
+    fr <- run_fr()
+    expect_walk(fr, "pagerank", want)
+    expect_walk(fr, "prior_weight", p)
+    # Order: by score descending; the oracle has no near ties here.
+    expect_gt(min(diff(sort(want))), 1e-6)
+    expect_identical(fr$node_name, names(want)[order(-want, names(want))])
+  })
+
+  it("agrees with igraph::page_rank on a hand-swapped graph", {
+    g <- igraph::graph_from_data_frame(
+      data.frame(from = edges$to, to = edges$from),
+      vertices = data.frame(name = nodes)
+    )
+    ref <- igraph::page_rank(
+      g,
+      personalized = unname(p[igraph::V(g)$name]),
+      damping = 0.85, weights = edges$w
+    )$vector
+    expect_walk(run_fr(), "pagerank", ref)
+  })
+
+  it("keeps the convergence diagnostic of the underlying reverse run", {
+    fr <- run_fr()
+    direct <- pagerank(
+      edges,
+      prior_df = seed_prior(seeds), reverse = TRUE, weight_col = "w",
+      clean_edge_urls = FALSE, prior_verbose = FALSE
+    )
+    expect_s3_class(attr(fr, "convergence"), "pagerank_convergence")
+    expect_identical(attr(fr, "convergence"), attr(direct, "convergence"))
+    expect_true(attr(fr, "convergence")$tol_met)
+  })
+
+  it("is invariant to edge and seed row order", {
+    base <- run_fr()
+    perm <- run_fr(edges[c(4, 7, 1, 6, 3, 5, 2), ], seeds[2:1, ])
+    expect_identical(perm$node_name, base$node_name)
+    for (col in c("pagerank", "prior_weight")) {
+      expect_lt(max(abs(perm[[col]] - base[[col]])), 1e-12)
+    }
+  })
+
+  it("warns and scores as uniform reverse PageRank on zero overlap", {
+    uniform <- stats::setNames(rep(1 / 6, 6), nodes)
+    expect_warning(
+      fr <- run_fr(s = "/zzz"),
+      "Prior matched no vertices"
+    )
+    expect_walk(fr, "prior_weight", uniform)
+    expect_walk(
+      fr, "pagerank",
+      walk_scores(nodes, edges$to, edges$from, uniform, edges$w)
+    )
+  })
+
+  it("adds the weights of seeds folding onto one vertex", {
+    fr <- run_fr(
+      s = data.frame(url = c("/old", "/e", "/c"), weight = c(1, 1, 1)),
+      redirects_df = data.frame(from = "/old", to = "/e"),
+      clean_redirect_urls = FALSE
+    )
+    # By hand: /old folds onto /e, so /e carries 2 against /c's 1 (= p).
+    expect_walk(fr, "prior_weight", p)
+    expect_walk(fr, "pagerank", want)
+  })
+})
