@@ -115,7 +115,7 @@ topic_sensitive_pagerank <- function(edge_list_df,
                                      ...) {
   topic_names <- .validate_topics(edge_list_df, topics)
   w <- .resolve_topic_weights(topic_weights, topic_names)
-  dots <- .prepare_topic_dots(list(...))
+  dots <- .prepare_topic_dots(list(...), edge_list_df)
   runs <- .run_topic_pageranks(
     edge_list_df, topics, topic_names,
     topic_url_col, topic_weight_col, dots
@@ -157,26 +157,50 @@ topic_sensitive_pagerank <- function(edge_list_df,
   topic_names
 }
 
-#' Guard caller-supplied prior args and default `prior_verbose` to FALSE.
+#' Guard caller-supplied prior args, bind the rest as pagerank() binds them,
+#' and default `prior_verbose` to FALSE.
+#'
+#' Binding gives an abbreviated or positional argument its full pagerank()
+#' name (`prior_al = 0.1` becomes `prior_alpha`), so the wrapper reads and
+#' sets the value pagerank() would use. `edge_list_df` and `prior_df` are
+#' bound by name first, so no positional value can take their place.
 #' @keywords internal
 #' @noRd
-.prepare_topic_dots <- function(dots) {
+.prepare_topic_dots <- function(dots, edge_list_df) {
   .reject_owned_args(
     dots,
     c("prior_df", "prior_url_col", "prior_weight_col"),
     "topic_sensitive_pagerank",
     "the teleport prior is built from `topics`."
   )
+  bound <- .simulate_bind_pagerank_args(
+    c(list(edge_list_df = edge_list_df, prior_df = NULL), dots)
+  )
+  dots <- bound[!(names(bound) %in% c("edge_list_df", "prior_df"))]
   # Silence per-topic TIPR alignment messages unless the caller opts in.
   if (!("prior_verbose" %in% names(dots))) {
     dots$prior_verbose <- FALSE
   }
-  # Each walk forces prior_verbose = TRUE, so check the caller's value here.
-  pv <- dots$prior_verbose
-  if (!is.logical(pv) || length(pv) != 1L || is.na(pv)) {
-    stop("`prior_verbose` must be TRUE or FALSE.", call. = FALSE)
-  }
+  # Each walk forces prior_verbose = TRUE, so read the caller's value here,
+  # as pagerank()'s `if (prior_verbose)` would.
+  dots$prior_verbose <- .topic_verbose_flag(dots$prior_verbose)
   dots
+}
+
+#' TRUE or FALSE, as `if (pv)` reads `pv`; an error naming `prior_verbose`
+#' where `if ()` refuses it.
+#' @keywords internal
+#' @noRd
+.topic_verbose_flag <- function(pv) {
+  tryCatch(
+    if (pv) TRUE else FALSE,
+    error = function(e) {
+      stop("`prior_verbose` must be TRUE or FALSE (",
+        conditionMessage(e), ").",
+        call. = FALSE
+      )
+    }
+  )
 }
 
 #' Run one personalized PageRank per topic; return per-topic scores + audits.

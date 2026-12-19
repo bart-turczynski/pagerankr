@@ -492,12 +492,36 @@ describe("topic_sensitive_pagerank against explicit walks", {
     expect_identical(got$warnings[2], fallback_warning("none"))
   })
 
-  it("rejects a prior_verbose that is not TRUE or FALSE", {
-    for (bad in list("yes", NA, c(TRUE, FALSE), 1)) {
+  it("reads prior_verbose as pagerank()'s `if (prior_verbose)` does", {
+    seedless <- list(none = "/zzz")
+    for (shown in list(1, "TRUE", "T")) {
+      got <- conditions_of(run_ts(tp = seedless, prior_verbose = shown))
+      expect_length(got$messages, 1L)
+      expect_true(startsWith(got$messages, "TIPR prior aligned"))
+      expect_identical(got$warnings, fallback_warning("none"))
+    }
+    for (silent in list(0, "false")) {
+      got <- conditions_of(run_ts(tp = seedless, prior_verbose = silent))
+      expect_identical(got$messages, character(0))
+      expect_identical(got$warnings, fallback_warning("none"))
+    }
+    for (bad in list("yes", NA, logical(0), c(TRUE, FALSE))) {
       expect_error(
         run_ts(prior_verbose = bad),
-        "`prior_verbose` must be TRUE or FALSE."
+        "`prior_verbose` must be TRUE or FALSE"
       )
     }
+  })
+
+  it("binds abbreviated prior_alpha and prior_verbose as pagerank() does", {
+    tp <- list(ok = "/a", none = "/zzz")
+    full <- warnings_of(run_ts(tp = tp, prior_alpha = 0.1))
+    short <- warnings_of(run_ts(tp = tp, prior_al = 0.1))
+    expect_identical(short$warnings, fallback_warning("none"))
+    expect_identical(short$value, full$value)
+    got <- conditions_of(run_ts(tp = list(none = "/zzz"), prior_verb = TRUE))
+    expect_length(got$messages, 1L)
+    expect_true(startsWith(got$messages, "TIPR prior aligned"))
+    expect_identical(got$warnings, fallback_warning("none"))
   })
 })
