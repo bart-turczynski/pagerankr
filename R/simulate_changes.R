@@ -32,7 +32,9 @@
 #'   \code{A} \strong{overrides} any prior redirect for \code{A} -- whether from
 #'   an earlier row or from the baseline crawl's real 3xx -- so
 #'   "change A into a redirect to C" is a single override. A duplicate source
-#'   mapping to two distinct targets in one changeset is an error (strict).
+#'   mapping to two distinct targets in one changeset is an error (strict). A
+#'   row whose source and target are the same node (for instance a host-case
+#'   variant pointing at its cleaned URL) changes nothing and warns.
 #'   Default \code{NULL}.
 #' @param remove_urls Optional character vector of URLs to model as removed
 #'   (turned into HTTP 404s). Each removed URL keeps its inbound links -- other
@@ -220,12 +222,17 @@ simulate_changes <- function(edge_list_df,
   # graph, so every changeset URL is compared through the same profile;
   # otherwise a spelling that cleaning folds would silently match nothing.
   keys <- .simulate_identity(baseline_args)
-  remove_keys <- unique(keys$edge(remove_urls))
+  remove_keys <- keys$edge(remove_urls)
 
+  # A redirect whose two ends are one node changes nothing: pagerank() drops
+  # it as a self-reference, so its source must not be retired either.
+  redirect_urls_df <- .drop_self_redirects(
+    redirect_urls_df, redirect_from_col, redirect_to_col, keys$redirect
+  )
   redirect_sources <- .redirect_urls_sources(
     redirect_urls_df, redirect_from_col
   )
-  redirect_source_keys <- unique(keys$redirect(redirect_sources))
+  redirect_source_keys <- keys$redirect(redirect_sources)
 
   # A URL cannot be both a 301 (redirect_urls_df) and a 404 (remove_urls): a
   # genuine contradiction, not a precedence question -- error rather than guess.
@@ -295,9 +302,12 @@ simulate_changes <- function(edge_list_df,
 #' URLs to the node keys `pagerank()` will score: `edge` (under
 #' `clean_edge_urls`) and `redirect` (under `clean_redirect_urls`), both
 #' through the same resolved `rurl_params` profile. With cleaning off a key is
-#' the raw string.
+#' the raw string. The arguments are first bound to `pagerank()`'s formals
+#' with R's own matching, so an abbreviation `pagerank()` accepts
+#' (`clean_edge = FALSE`, `rurl = list(...)`) is read as that setting.
 #' @noRd
 .simulate_identity <- function(args) {
+  args <- .simulate_bind_pagerank_args(args)
   preset <- args[["preset"]]
   setting <- function(name) {
     val <- args[[name]]
@@ -322,15 +332,31 @@ simulate_changes <- function(edge_list_df,
 }
 
 
+#' Bind `pagerank()` arguments to their full formal names
+#'
+#' Matches the list against `pagerank()`'s formals as a call would (exact,
+#' then partial before `...`), so every spelling `pagerank()` accepts gives
+#' the full name. A list `pagerank()` would itself reject is returned as is;
+#' the `pagerank()` call then reports it.
+#' @noRd
+.simulate_bind_pagerank_args <- function(args) {
+  call <- as.call(c(list(as.name("pagerank")), args))
+  tryCatch(
+    as.list(match.call(pagerank, call))[-1],
+    error = function(e) args
+  )
+}
+
+
 #' Map raw URLs to node keys through the resolved rurl profile
 #'
 #' Cleans with the exported `clean_url_columns()` exactly as `pagerank()` does
 #' (unparseable tokens keep their raw value, NA stays NA). Returns the input as
-#' character when `clean` is `FALSE` or there is nothing to clean.
+#' character when `clean` is `FALSE`.
 #' @noRd
 .simulate_key <- function(x, clean, rurl_params) {
   x <- as.character(x)
-  if (!clean || length(x) == 0) {
+  if (!clean) {
     return(x)
   }
   cleaned <- do.call(
@@ -410,6 +436,34 @@ simulate_changes <- function(edge_list_df,
     return(character(0))
   }
   unique(as.character(df[[from_col]]))
+}
+
+
+#' Drop changeset redirects whose source and target are one node
+#'
+#' Compares both ends by node key (`redirect_key()`), so a host-case, port or
+#' tracking variant pointing at its own clean URL is caught. `pagerank()`
+#' would drop such a redirect as a self-reference, while the retire step
+#' would still strip the live page's outlinks; the row is a no-op, so it is
+#' removed with a warning naming it.
+#' @noRd
+.drop_self_redirects <- function(df, from_col, to_col, redirect_key) {
+  if (is.null(df) || nrow(df) == 0) {
+    return(df)
+  }
+  from <- as.character(df[[from_col]])
+  to <- as.character(df[[to_col]])
+  same <- redirect_key(from) == redirect_key(to)
+  same <- !is.na(same) & same
+  if (!any(same)) {
+    return(df)
+  }
+  rows <- unique(paste0("'", from[same], "' -> '", to[same], "'"))
+  warning("Ignoring `redirect_urls_df` row(s) whose source and target are ",
+    "the same node (no change): ", toString(rows), ".",
+    call. = FALSE
+  )
+  df[!same, , drop = FALSE]
 }
 
 

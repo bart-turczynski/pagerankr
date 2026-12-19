@@ -51,7 +51,9 @@ source's inbound authority only, never its outlinks. A row for source
 \code{A} \strong{overrides} any prior redirect for \code{A} -- whether from
 an earlier row or from the baseline crawl's real 3xx -- so
 "change A into a redirect to C" is a single override. A duplicate source
-mapping to two distinct targets in one changeset is an error (strict).
+mapping to two distinct targets in one changeset is an error (strict). A
+row whose source and target are the same node (for instance a host-case
+variant pointing at its cleaned URL) changes nothing and warns.
 Default \code{NULL}.}
 
 \item{remove_urls}{Optional character vector of URLs to model as removed
