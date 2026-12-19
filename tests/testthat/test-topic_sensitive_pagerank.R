@@ -327,6 +327,17 @@ warnings_of <- function(expr) {
   list(value = value, warnings = seen$msgs)
 }
 
+# Every message and warning `expr` raises, in order.
+conditions_of <- function(expr) {
+  seen <- new.env(parent = emptyenv())
+  seen$messages <- character(0)
+  got <- withCallingHandlers(warnings_of(expr), message = function(m) {
+    seen$messages <- c(seen$messages, conditionMessage(m))
+    invokeRestart("muffleMessage")
+  })
+  c(got, list(messages = seen$messages))
+}
+
 fallback_warning <- function(nm) {
   paste0(
     "Topic '", nm, "': no seed matched a graph vertex with positive ",
@@ -461,6 +472,24 @@ describe("topic_sensitive_pagerank against explicit walks", {
       "TIPR prior aligned"
     )
     expect_identical(got$warnings, fallback_warning("none"))
+  })
+
+  it("keeps the probe's messages and warnings out of a verbose run", {
+    # `eps` adds a solver message to every walk, and the `?` URL with
+    # clean_edge_urls = FALSE a core warning, so a leak from the probe shows.
+    q_edges <- rbind(edges, data.frame(from = "/b", to = "/q?x=1", w = 1))
+    got <- conditions_of(
+      run_ts(
+        e = q_edges, tp = list(none = "/zzz"),
+        prior_verbose = TRUE, prior_alpha = 0.1, eps = 1e-12
+      )
+    )
+    expect_length(got$messages, 2L)
+    expect_true(startsWith(got$messages[1], "`eps`/`niter` are only honored"))
+    expect_true(startsWith(got$messages[2], "TIPR prior aligned"))
+    expect_length(got$warnings, 2L)
+    expect_true(startsWith(got$warnings[1], "URLs in `edge_list_df` may"))
+    expect_identical(got$warnings[2], fallback_warning("none"))
   })
 
   it("rejects a prior_verbose that is not TRUE or FALSE", {
