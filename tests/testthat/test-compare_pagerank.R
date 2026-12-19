@@ -150,3 +150,48 @@ describe("compare_pagerank basic functionality", {
     expect_error(compare_pagerank(pr_a, pr_b), "not found")
   })
 })
+
+describe("compare_pagerank keys and missing scores", {
+  it("joins by node, not by row order", {
+    pr_a <- data.frame(
+      node_name = c("A", "B", "C"), pagerank = c(0.5, 0.3, 0.2)
+    )
+    pr_b <- data.frame(
+      node_name = c("C", "A", "B"), pagerank = c(0.1, 0.6, 0.3)
+    )
+    result <- compare_pagerank(pr_a, pr_b)
+    a_row <- result[result$node_name == "A", ]
+    expect_equal(a_row$delta, 0.1, tolerance = 1e-12)
+    expect_equal(a_row$rank_a, 1L)
+    expect_equal(a_row$rank_b, 1L)
+    c_row <- result[result$node_name == "C", ]
+    expect_equal(c_row$rank_a, 3L)
+    expect_equal(c_row$rank_b, 3L)
+  })
+
+  it("multiplies duplicate node keys through the join", {
+    pr_a <- data.frame(
+      node_name = c("A", "A", "B"), pagerank = c(0.5, 0.2, 0.3)
+    )
+    pr_b <- data.frame(
+      node_name = c("A", "B"), pagerank = c(0.4, 0.6)
+    )
+    result <- compare_pagerank(pr_a, pr_b)
+    expect_equal(sum(result$node_name == "A"), 2L)
+    expect_equal(sum(compare_pagerank(pr_b, pr_a)$node_name == "A"), 2L)
+  })
+
+  it("ranks a NA score last and counts it as gained", {
+    pr_a <- data.frame(
+      node_name = c("A", "B", "C"), pagerank = c(0.5, NA, 0.2)
+    )
+    pr_b <- data.frame(
+      node_name = c("A", "B", "C"), pagerank = c(0.4, 0.3, 0.3)
+    )
+    result <- compare_pagerank(pr_a, pr_b)
+    b_row <- result[result$node_name == "B", ]
+    expect_equal(b_row$rank_a, 3L)
+    expect_equal(attr(result, "summary")$nodes_gained, 1L)
+    expect_equal(attr(result, "summary")$nodes_lost, 0L)
+  })
+})
