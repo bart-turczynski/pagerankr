@@ -234,10 +234,6 @@ These live in GitLab's project settings, so a clone does not carry them:
   (release R) runs `--as-cran` with incoming on; `t2-check-oldrel` and
   `t2-check-devel` run a plain `R CMD check`, and `t2-floor` keeps
   `--as-cran` with incoming off.
-- **T1 drops `test-security.R`'s two offline tests.** `exclude_tests` drops
-  the whole file, so the allow-list well-formedness test and the validator's
-  rejection test no longer run before a push; they run in T2. Moving them
-  into a file of their own changes `tests/`, so it is a follow-up.
 - **Self-tests run when their script changes.** The former hook ran the
   `check-citation.py` and `check-bugreports.py` self-tests on every push.
 - **The validators that read the old CI are retired**:
@@ -245,9 +241,8 @@ These live in GitLab's project settings, so a clone does not carry them:
   `.fleet-ci.yml`'s `pages_keep`, which the template enforces) and
   `scripts/check-libpaths-order.py` (no job keeps an R library cache), with
   `scripts/gates.R`, whose gates are now `.fleet-ci.yml` cheap gates.
-- **Comments in `tests/` still name the former jobs and hook**
-  (`test-security.R`, `test-launch_explorer.R`); a CI migration does not
-  edit `tests/`.
+- **Comments in `tests/` still name a former job**
+  (`test-launch_explorer.R`); a CI migration does not edit `tests/`.
 - **Pandoc** comes from the fleet image (`.fleet-ci/toolchain`, 3.10), which
   reproduces the committed `README.md`. `scripts/check-toolchain.R` checks a
   local pandoc against it, so a local README knit writes what the gate
