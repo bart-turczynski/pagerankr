@@ -55,7 +55,7 @@ Start with the failing observable. The paths below describe the current code.
 | Symptom | Start here | Focused tests under `tests/testthat/` |
 | --- | --- | --- |
 | Missing node or unexpected sink | `.pagerank_prepare()` in `R/pagerank_prepare.R`, from `.pagerank_clean_inputs()` through `.build_vertex_set()` (helpers in `R/pagerank.R`) | `test-pagerank-scope.R`, `test-waste-sink.R`, `test-pagerank-pipeline.R` |
-| Wrong transition or retained mass | `.pagerank_apply_edge_policies()` in `R/pagerank.R`, then `.pagerank_report()` in `R/pagerank_score.R`: `.strip_internal_nodes()`, `.build_transition_audit()` | `test-mass-accounting.R`, `test-transition_audit.R` |
+| Wrong transition or retained mass | `.pagerank_apply_edge_policies()` in `R/pagerank.R`, then `.pagerank_report()` in `R/pagerank_score.R`, which calls `.strip_internal_nodes()` and `.build_transition_audit()` (helpers in `R/pagerank.R`) | `test-mass-accounting.R`, `test-transition_audit.R` |
 | Wrong score or prior | `.pagerank_solve()` in `R/pagerank_score.R`, then `R/compute_pagerank.R` at `.build_pagerank_input()`, `.compute_personalization()`, `.run_page_rank()` | `test-compute_pagerank.R`, `test-pagerank-prior.R` |
 | Unexpected convergence flag | `.build_convergence_attr()` in that core, then `R/pagerank_convergence.R` | `test-pagerank-convergence.R` |
 | Different results across models | `R/pagerank_grid.R`, `R/damping_sensitivity.R` | `test-pagerank_grid.R`, `test-damping_sensitivity.R` |
@@ -71,13 +71,17 @@ calls two stages:
    synthetic sink rows, the ordered vertex set, the folded prior with the
    teleport exclusions, the sinks, the page-state inputs and the audit
    counts. The prior column names and `prior_verbose` stay unevaluated until
-   the solver reads them.
+   the solver reads them, as promises in `pagerank()`'s frame, so the
+   prepared object holds none of the preparation's intermediates.
 2. **Score**: `.pagerank_score()` runs `.pagerank_solve()`, then
    `.pagerank_report()`. The solve calls `compute_pagerank()` on the full
-   vertex set, synthetic sinks included. The report captures the
-   convergence diagnostic, removes the internal nodes and books their mass,
-   then adds `page_state` and the transition audit. The prepared object is
-   passed after `...`, so every other `...` element still reaches igraph.
+   vertex set, synthetic sinks included. The report removes the internal
+   nodes and books their mass, then adds `page_state` and the transition
+   audit. It re-attaches the convergence diagnostic as a guard: today's
+   subsetting keeps the attribute. Each stage takes the prepared object and
+   returns a function of `...` alone (`.pagerank_score(prepared)(...)`), so
+   no `...` name can match a stage's formal and every element still reaches
+   igraph.
 
 Inside `compute_pagerank()`, `.finalize_pagerank()` runs solve, diagnose,
 format: it solves the full graph, projects `vids`, computes the convergence
