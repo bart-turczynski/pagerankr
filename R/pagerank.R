@@ -794,397 +794,80 @@ pagerank <- function(
     prior_exclude_waste = prior_exclude_waste
   )
 
-  # --- 0. Placement: region filter + region weighting -----------------------
-  # Runs before URL cleaning so the rest of the pipeline sees a plain weighted
-  # edge list and knows nothing about page regions. `placement_weights` builds
-  # a synthetic weight column and hands it back as `weight_col`; see
-  # .pr_apply_placement() in R/placement.R.
-  .placement <- .pr_apply_placement(
-    edge_list_df = edge_list_df,
-    placement_col = placement_col,
-    accepted_placements = accepted_placements,
-    placement_weights = placement_weights,
-    weight_col = weight_col,
-    preset_source = .pr_placement_preset_source(preset, .pr_preset_applied)
-  )
-  edge_list_df <- .placement$edge_list_df
-  weight_col <- .placement$weight_col
-
-  # Dots for igraph params are handled by compute_pagerank directly.
-
-  # --- 1. Working copies, input-row count, URL cleaning + fold-scope snap ---
-  # See .pagerank_clean_inputs: resolves the canonicalization profile once,
-  # cleans the edge / redirect / canonical URL columns through it, and captures
-  # the raw input-row count and the pre-fold crawled node snapshot used by the
-  # domain filter (step 2.7).
-  .prep <- .pagerank_clean_inputs(
+  # --- Prepare: every crawl policy, in order (R/pagerank_prepare.R) ---
+  # Placement, URL cleaning, boilerplate, position, the composed fold, scope
+  # and prior folding, the edge policies with the synthetic sinks, the vertex
+  # set and the teleport exclusions.
+  .prepared <- .pagerank_prepare(
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
     canonicals_df = canonicals_df,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
-    redirect_from_col = redirect_from_col,
-    redirect_to_col = redirect_to_col,
-    canonical_from_col = canonical_from_col,
-    canonical_to_col = canonical_to_col,
     clean_edge_urls = clean_edge_urls,
     clean_redirect_urls = clean_redirect_urls,
     clean_canonical_urls = clean_canonical_urls,
-    rurl_params = rurl_params
-  )
-  current_edge_list <- .prep$edge_list_df
-
-  # --- 1.5. Boilerplate: container-conditioned recurrence discount ----------
-  # Runs *after* URL cleaning, unlike placement: placement reads a categorical
-  # column and does not care what the URLs look like, whereas this detector
-  # counts distinct source pages and distinct targets, so it needs identities
-  # already normalized or the same page counts twice under two spellings. It
-  # runs *before* the fold (step 2) so a container is judged on what it links
-  # to as crawled. See .pr_apply_boilerplate() in R/boilerplate.R.
-  .boilerplate <- .pr_apply_boilerplate(
-    edge_list_df = current_edge_list,
+    rurl_params = rurl_params,
+    self_loops = self_loops,
+    drop_isolates_flag = drop_isolates_flag,
+    reverse = reverse,
+    weight_col = weight_col,
+    placement_col = placement_col,
+    accepted_placements = accepted_placements,
+    placement_weights = placement_weights,
+    placement_preset_source = .pr_placement_preset_source(
+      preset, .pr_preset_applied
+    ),
     container_col = container_col,
-    from_col = edge_from_col,
-    to_col = edge_to_col,
     boilerplate_threshold = boilerplate_threshold,
     min_container_pages = min_container_pages,
     boilerplate_weight = boilerplate_weight,
-    weight_col = weight_col
-  )
-  current_edge_list <- .boilerplate$edge_list_df
-  weight_col <- .boilerplate$weight_col
-
-  # --- 1.6. Position: reading-order decay within the source page -----------
-  # The orthogonal axis. Placement and recurrence feed one graded axis (via
-  # `pmin`); position measures reading order instead and so *multiplies* into
-  # the weight. Runs after boilerplate so it composes on top of whatever the
-  # graded axis produced, and before the fold so the per-source choice sets are
-  # still the ones that were crawled. The per-source position index is data the
-  # caller supplies (materialized at ingest); pagerank() never reads order from
-  # row order here. See .pr_apply_position() in R/position.R.
-  .position <- .pr_apply_position(
-    edge_list_df = current_edge_list,
     position_col = position_col,
-    from_col = edge_from_col,
     position_transform = position_transform,
     position_alpha = position_alpha,
     position_floor = position_floor,
-    weight_col = weight_col
-  )
-  current_edge_list <- .position$edge_list_df
-  weight_col <- .position$weight_col
-
-  current_redirects_list <- .prep$redirects_df
-  current_canonicals_list <- .prep$canonicals_df
-  effective_rurl_params <- .prep$effective_rurl_params
-  sf_prefold_nodes <- .prep$sf_prefold_nodes
-  audit_n_input_rows <- .prep$n_input_rows
-
-  # --- 2. Redirect + canonical resolution (one composed fold map) ---
-  # Build and apply the single composed fold map (redirects + canonicals),
-  # handling out-of-scope-fold policy and fold-target collision detection. See
-  # .resolve_fold_and_apply below. `.fold$fold_map` remains the source of truth
-  # for TIPR prior folding (step 2.8). The leak sink is a synthetic node,
-  # distinct from the nofollow sink, that later absorbs equity flowing into
-  # out-of-scope-folded sources under `out_of_scope_fold = "leak"`.
-  leak_sink_name <- "__pr_leak_sink__"
-  # `applied` is TRUE when out-of-scope folds were acted upon (relabeled
-  # through, or routed to the leak sink) and FALSE when skipped / kept.
-  audit_oos_applied <- out_of_scope_fold %in% c("relabel", "leak")
-
-  .fold <- .resolve_fold_and_apply(
-    edge_list_df = current_edge_list,
-    redirects_df = current_redirects_list,
-    canonicals_df = current_canonicals_list,
+    duplicate_edge_policy = duplicate_edge_policy,
+    nofollow_col = nofollow_col,
+    nofollow_action = nofollow_action,
+    indexability_df = indexability_df,
+    indexability_url_col = indexability_url_col,
+    indexability_status_col = indexability_status_col,
+    status_df = status_df,
+    status_url_col = status_url_col,
+    status_col = status_col,
+    robots_blocked_action = robots_blocked_action,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col,
     redirect_from_col = redirect_from_col,
     redirect_to_col = redirect_to_col,
-    canonical_from_col = canonical_from_col,
-    canonical_to_col = canonical_to_col,
     duplicate_from_policy = duplicate_from_policy,
     loop_handling = loop_handling,
+    canonical_from_col = canonical_from_col,
+    canonical_to_col = canonical_to_col,
     canonical_duplicate_from_policy = canonical_duplicate_from_policy,
     canonical_loop_handling = canonical_loop_handling,
     canonical_conflict_policy = canonical_conflict_policy,
     out_of_scope_fold = out_of_scope_fold,
-    indexability_df = indexability_df,
-    indexability_url_col = indexability_url_col,
-    clean_edge_urls = clean_edge_urls,
-    effective_rurl_params = effective_rurl_params
-  )
-  current_edge_list <- .fold$edge_list_df
-  fold_map <- .fold$fold_map
-  audit_has_redirects <- .fold$audit_has_redirects
-  audit_has_canonicals <- .fold$audit_has_canonicals
-  audit_oos_sources <- .fold$audit_oos_sources
-  audit_oos_targets <- .fold$audit_oos_targets
-  audit_oos_signals <- .fold$audit_oos_signals
-  audit_collisions_df <- .fold$audit_collisions_df
-  leak_sources <- .fold$leak_sources
-  used_leak_sink <- .fold$used_leak_sink
-
-  # --- 2.5-2.8. Scope the post-fold namespace + prepare the prior ---
-  # See .pagerank_scope_and_prior: applies domain/host filtering (AFTER the
-  # fold), snapshots the full vertex universe BEFORE NA rows are stripped (so
-  # drop_isolates_flag = FALSE can keep partial-row nodes as isolates), routes
-  # out-of-scope-folded sources to the leak sink, and folds the TIPR prior into
-  # the same namespace. The leak-sink self-loop is added later (after dedup) so
-  # self_loops = "drop" cannot strip it.
-  temp_node_col_name <- "node_name"
-  .scoped <- .pagerank_scope_and_prior(
-    edge_list_df = current_edge_list,
-    sf_prefold_nodes = sf_prefold_nodes,
     keep_domains = keep_domains,
     exclude_domains = exclude_domains,
     keep_hosts = keep_hosts,
     exclude_hosts = exclude_hosts,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
-    effective_rurl_params = effective_rurl_params,
-    used_leak_sink = used_leak_sink,
-    leak_sources = leak_sources,
-    leak_sink_name = leak_sink_name,
     prior_df = prior_df,
     prior_url_col = prior_url_col,
     prior_weight_col = prior_weight_col,
-    clean_edge_urls = clean_edge_urls,
-    fold_map = fold_map
-  )
-  current_edge_list <- .scoped$edge_list_df
-  all_vertex_universe <- .scoped$all_vertex_universe
-  folded_prior_df <- .scoped$folded_prior_df
-
-  # Response-dead pages (HTTP 4xx/5xx) among the surviving vertices. Classified
-  # against the post-fold universe so URLs folded away by a redirect/canonical
-  # are not counted. Surfaced in the transition audit; see
-  # .classify_status_dead.
-  status_dead_urls <- .classify_status_dead(
-    status_df = status_df,
-    status_url_col = status_url_col,
-    status_col = status_col,
-    vertex_universe = all_vertex_universe
-  )
-
-  # --- Transition audit: account for rows dropped (dedup / NA / self-loops) ---
-  # Measured against the post-fold/post-filter edge list, mirroring exactly what
-  # get_unique_edges() removes, so the audit reflects the data that actually
-  # reached the deduplication step.
-  .dropped <- .count_dropped_edge_rows(
-    edge_list_df = current_edge_list,
-    self_loops = self_loops,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col
-  )
-  audit_n_rows_na <- .dropped$n_rows_na
-  audit_n_self_loops <- .dropped$n_self_loops
-  audit_n_rows_duplicate <- .dropped$n_rows_duplicate
-
-  # --- 3. Edge policies: dedup, waste-sink routing, leak-sink self-loop ---
-  # See .pagerank_apply_edge_policies: dedups per duplicate_edge_policy (fixing
-  # n_edges before any synthetic rows are added), evaporates real nofollow edges
-  # per nofollow_action, routes the whole "collects PR but cannot pass it" class
-  # (noindex, robots-blocked, 4xx/5xx) through the shared waste sink -- exactly
-  # one member -> sink edge each -- and adds the leak-sink self-loop. All after
-  # dedup so self_loops = "drop" cannot strip the synthetic rows.
-  waste_sink_name <- "__pr_waste_sink__"
-  .edges <- .pagerank_apply_edge_policies(
-    edge_list_df = current_edge_list,
-    duplicate_edge_policy = duplicate_edge_policy,
-    self_loops = self_loops,
-    weight_col = weight_col,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
-    indexability_df = indexability_df,
-    indexability_url_col = indexability_url_col,
-    indexability_status_col = indexability_status_col,
-    status_dead_urls = status_dead_urls,
-    nofollow_col = nofollow_col,
-    all_vertex_universe = all_vertex_universe,
-    nofollow_action = nofollow_action,
-    waste_sink_name = waste_sink_name,
-    used_leak_sink = used_leak_sink,
-    leak_sink_name = leak_sink_name
-  )
-  current_edge_list <- .edges$edge_list_df
-  audit_instance_count_col <- .edges$instance_count_col
-  effective_weight_col <- .edges$effective_weight_col
-  audit_duplicate_edges <- .edges$duplicate_edges
-  audit_n_duplicate_instances <- .edges$n_duplicate_instances
-  audit_n_edges <- .edges$n_edges
-  nofollow_col <- .edges$nofollow_col
-  robots_blocked_urls <- .edges$robots_blocked_urls
-  noindex_urls <- .edges$noindex_urls
-  used_waste_sink <- .edges$used_waste_sink
-
-  # --- 4. Handle isolates + inject unmatched prior URLs (opt-in) ---
-  # See .build_vertex_set below: with drop_isolates_flag = TRUE only nodes on a
-  # complete edge survive; otherwise the full known universe (including
-  # synthetic sink / robots self-loop nodes) is kept, and
-  # prior_inject_unmatched surfaces authoritative prior URLs that fold onto no
-  # vertex as edge-less isolates.
-  vertices_for_pagerank_df <- .build_vertex_set(
-    edge_list_df = current_edge_list,
-    all_vertex_universe = all_vertex_universe,
-    drop_isolates_flag = drop_isolates_flag,
-    folded_prior_df = folded_prior_df,
-    prior_inject_unmatched = prior_inject_unmatched,
-    prior_url_col = prior_url_col,
-    node_col_name = temp_node_col_name,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col
-  )
-
-  # The synthetic waste and leak sinks never receive teleport. By default
-  # (`prior_exclude_waste = TRUE`) the collect-but-cannot-pass class
-  # (noindex / robots-blocked / response-dead) is excluded from teleport too:
-  # class members keep the authority that flows to them via inlinks but are no
-  # longer paid the uniform teleport share for merely existing (PAGE-bcpacnfm).
-  prior_exclude_nodes <- .prior_exclude_nodes(
-    used_waste_sink = used_waste_sink,
-    waste_sink_name = waste_sink_name,
-    used_leak_sink = used_leak_sink,
-    leak_sink_name = leak_sink_name,
-    prior_exclude_waste = prior_exclude_waste,
-    noindex_urls = noindex_urls,
-    robots_blocked_urls = robots_blocked_urls,
-    status_dead_urls = status_dead_urls
-  )
-
-  # --- 5. Compute PageRank ---
-  pagerank_results <- compute_pagerank(
-    edge_list_df = current_edge_list,
-    vertices_df = vertices_for_pagerank_df,
-    from_col = edge_from_col,
-    to_col = edge_to_col,
-    vertex_col_name = temp_node_col_name,
-    reverse = reverse,
-    damping = damping,
-    weight_col = effective_weight_col,
-    prior_df = folded_prior_df,
-    prior_url_col = prior_url_col,
-    prior_weight_col = prior_weight_col,
     prior_transform = prior_transform,
     prior_alpha = prior_alpha,
-    prior_exclude_nodes = prior_exclude_nodes,
+    prior_inject_unmatched = prior_inject_unmatched,
+    prior_exclude_waste = prior_exclude_waste,
     prior_verbose = prior_verbose,
-    ...
+    damping = damping,
+    preset = preset
   )
 
-  # Capture the convergence diagnostic before the subsetting below, which (like
-  # any `[.data.frame`) drops non-standard attributes; re-attached in step 7.
-  convergence <- attr(pagerank_results, "convergence")
-
-  # --- 6. Post-processing: remove internal nodes from results ---
-  #
-  # The stationary vector computed in step 5 spans EVERY node — including the
-  # shared waste sink and any robots-blocked nodes that the caller asked to
-  # vanish — so it sums to 1 by construction. The visible result only carries
-  # real, reported pages, so its scores can sum to < 1. Before dropping the
-  # internal nodes we measure how much stationary mass each carried away, so the
-  # difference is fully accounted for rather than written off as
-  # undifferentiated "leakage":
-  #   * evaporated mass = stationary mass parked on the waste sink (what the
-  #     whole class — noindex, robots-blocked, 4xx/5xx — and every real
-  #     nofollowed outlink passed on but could not deliver);
-  #   * leaked mass     = stationary mass parked on the leak sink (the authority
-  #     that flowed into out-of-scope-folded sources under
-  #     `out_of_scope_fold = "leak"`, treated like an external redirect);
-  #   * hidden mass      = the own stationary mass of robots-blocked nodes that
-  #     were removed under `robots_blocked_action = "vanish"` (their
-  #     pass-through still routed to the waste sink, so it is counted as
-  #     evaporated, not hidden).
-  # Captured here, fed into the transition audit's mass$ fields in step 7.
-  .stripped <- .strip_internal_nodes(
-    pagerank_results = pagerank_results,
-    used_waste_sink = used_waste_sink,
-    waste_sink_name = waste_sink_name,
-    used_leak_sink = used_leak_sink,
-    leak_sink_name = leak_sink_name,
-    robots_blocked_action = robots_blocked_action,
-    robots_blocked_urls = robots_blocked_urls
-  )
-  pagerank_results <- .stripped$pagerank_results
-  mass_evaporated <- .stripped$mass_evaporated
-  mass_leaked <- .stripped$mass_leaked
-  mass_hidden <- .stripped$mass_hidden
-
-  # Per-URL waste attribution: tag every reported page with its page_state
-  # (live / noindex / robots_blocked / response_dead) and wasted_mass (the
-  # authority it collected and routed to the black-hole sink). Present only when
-  # indexability_df or status_df was supplied, mirroring how prior_weight
-  # appears only with prior_df. Added after the internal nodes are stripped so
-  # the sink and vanished robots pages are never tagged.
-  pagerank_results <- .attach_page_state(
-    pagerank_results = pagerank_results,
-    indexability_df = indexability_df,
-    status_df = status_df,
-    noindex_urls = noindex_urls,
-    robots_blocked_urls = robots_blocked_urls,
-    status_dead_urls = status_dead_urls,
-    damping = damping
-  )
-
-  # --- 7. Transition audit / provenance object ---
-  # Assembled from the counts captured along the path above and attached to the
-  # result as an attribute (attr(result, "transition_audit")). The attribute
-  # approach is backward-compatible: the return value is still the same data
-  # frame with the same columns, so existing callers and tests are unaffected,
-  # while reproducibility metadata travels alongside the result.
-
-  transition_audit <- .build_transition_audit(
-    pagerank_results = pagerank_results,
-    current_edge_list = current_edge_list,
-    folded_prior_df = folded_prior_df,
-    vertices_for_pagerank_df = vertices_for_pagerank_df,
-    node_col_name = temp_node_col_name,
-    prior_url_col = prior_url_col,
-    effective_weight_col = effective_weight_col,
-    weight_col = weight_col,
-    n_input_rows = audit_n_input_rows,
-    n_edges = audit_n_edges,
-    duplicate_edge_policy = duplicate_edge_policy,
-    instance_count_col = audit_instance_count_col,
-    n_duplicate_instances = audit_n_duplicate_instances,
-    duplicate_edges = audit_duplicate_edges,
-    n_rows_na = audit_n_rows_na,
-    n_rows_duplicate = audit_n_rows_duplicate,
-    n_self_loops = audit_n_self_loops,
-    robots_blocked_urls = robots_blocked_urls,
-    status_dead_urls = status_dead_urls,
-    mass_evaporated = mass_evaporated,
-    mass_leaked = mass_leaked,
-    mass_hidden = mass_hidden,
-    out_of_scope_fold = out_of_scope_fold,
-    oos_sources = audit_oos_sources,
-    oos_targets = audit_oos_targets,
-    oos_signals = audit_oos_signals,
-    oos_applied = audit_oos_applied,
-    collisions_df = audit_collisions_df,
-    self_loops = self_loops,
-    drop_isolates_flag = drop_isolates_flag,
-    reverse = reverse,
-    nofollow_col = nofollow_col,
-    nofollow_action = nofollow_action,
-    robots_blocked_action = robots_blocked_action,
-    prior_alpha = prior_alpha,
-    prior_transform = prior_transform,
-    prior_inject_unmatched = prior_inject_unmatched,
-    prior_exclude_waste = prior_exclude_waste,
-    has_redirects = audit_has_redirects,
-    has_canonicals = audit_has_canonicals,
-    indexability_df = indexability_df,
-    status_df = status_df,
-    preset = preset,
-    placement = .placement$provenance,
-    boilerplate = .boilerplate$provenance,
-    position = .position$provenance
-  )
-
-  attr(pagerank_results, "transition_audit") <- transition_audit
-  attr(pagerank_results, "convergence") <- convergence
-
-  pagerank_results
+  # --- Score: solve the full graph, then report (R/pagerank_score.R) ---
+  # The solver sees every vertex, the synthetic sinks included, and `...`
+  # reaches igraph::page_rank() unchanged. The report removes the internal
+  # nodes, booking their mass, adds page_state and attaches the transition
+  # audit and the full solution's convergence diagnostic.
+  .pagerank_score(..., .prepared = .prepared)
 }
 
 #' Clean pagerank() inputs and snapshot the pre-fold namespace.

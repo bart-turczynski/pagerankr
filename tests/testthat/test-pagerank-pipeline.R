@@ -65,3 +65,87 @@ describe("the accounting of a full call", {
     )
   })
 })
+
+# The prepared object pagerank() hands to its scoring stage, for one case.
+pp_prepared <- function(case) {
+  local_mocked_bindings(.pagerank_score = function(..., .prepared) .prepared)
+  pp_cases()[[case]]()
+}
+
+describe("the prepared graph", {
+  sink_cases <- c(
+    waste = "pr_waste_vanish", leak = "pr_oos_leak", plain = "pr_plain"
+  )
+
+  it("orders unique, non-missing vertex keys that cover every edge", {
+    for (case in sink_cases) {
+      graph <- pp_prepared(case)$graph
+      keys <- graph$vertices_df[[graph$node_col]]
+      expect_false(anyNA(keys))
+      expect_false(anyDuplicated(keys) > 0)
+      expect_identical(keys, sort(keys))
+      ends <- c(graph$edge_list_df[[graph$from_col]],
+        graph$edge_list_df[[graph$to_col]])
+      expect_true(all(ends[!is.na(ends)] %in% keys))
+    }
+  })
+
+  it("carries the synthetic sinks and keeps them out of the teleport", {
+    waste <- pp_prepared("pr_waste_vanish")
+    expect_true(waste$sinks$used_waste)
+    expect_false(waste$sinks$used_leak)
+    expect_true("__pr_waste_sink__" %in% waste$graph$vertices_df$node_name)
+    expect_true(all(
+      c("__pr_waste_sink__", "B", "C", "D") %in% waste$prior$exclude_nodes
+    ))
+    leak <- pp_prepared("pr_oos_leak")
+    expect_true(leak$sinks$used_leak)
+    expect_true("__pr_leak_sink__" %in% leak$graph$vertices_df$node_name)
+    expect_true("__pr_leak_sink__" %in% leak$prior$exclude_nodes)
+  })
+
+  it("solves the full graph to a unit total before hiding any mass", {
+    for (case in sink_cases) {
+      prepared <- pp_prepared(case)
+      full <- .pagerank_solve(.prepared = prepared)
+      expect_identical(
+        full$node_name, prepared$graph$vertices_df$node_name
+      )
+      expect_true(all(is.finite(full$pagerank) & full$pagerank >= 0))
+      expect_equal(sum(full$pagerank), 1, tolerance = 1e-12)
+      expect_lt(attr(full, "convergence")$residual, 1e-10)
+    }
+  })
+
+  it("reports what pagerank() returns from the full solution", {
+    for (case in sink_cases) {
+      prepared <- pp_prepared(case)
+      full <- .pagerank_solve(.prepared = prepared)
+      expect_identical(
+        .pagerank_report(full, prepared), pp_cases()[[case]]()
+      )
+    }
+  })
+
+  it("diagnoses the full vector, not the vids projection", {
+    full <- pp_pr(status_df = data.frame(url = "D", status_code = 404))
+    subset <- pp_pr(
+      status_df = data.frame(url = "D", status_code = 404),
+      vids = c("D", "A")
+    )
+    expect_identical(
+      attr(subset, "convergence"), attr(full, "convergence")
+    )
+    expect_identical(subset$node_name, c("D", "A"))
+    expect_identical(
+      subset$pagerank, full$pagerank[match(c("D", "A"), full$node_name)]
+    )
+  })
+
+  it("leaves the prior names and verbose unevaluated without a prior", {
+    expect_no_error(pp_pr(
+      prior_url_col = stop("forced"), prior_weight_col = stop("forced"),
+      prior_verbose = stop("forced")
+    ))
+  })
+})

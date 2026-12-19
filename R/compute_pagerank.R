@@ -290,9 +290,11 @@ compute_pagerank <- function(edge_list_df,
 
 #' Run PageRank on a built graph and assemble the formatted result.
 #'
-#' Builds the teleport/personalization vector, runs the solver, and (unless the
-#' output is empty, in which case `empty_pr_result` is returned) formats the
-#' scores and attaches the `"convergence"` attribute. Call it with every
+#' Solve, diagnose, format: builds the teleport/personalization vector, runs
+#' the solver on the full graph, projects `vids`, and (unless the output is
+#' empty, in which case `empty_pr_result` is returned) computes the
+#' `"convergence"` diagnostic of the full vector before formatting the
+#' requested scores and attaching it. Call it with every
 #' argument but `...` named, so that an abbreviated name in `...` (`g`,
 #' `em`) cannot match one of them.
 #' @keywords internal
@@ -364,18 +366,21 @@ compute_pagerank <- function(edge_list_df,
     return(empty_pr_result)
   }
 
-  pagerank_df <- .format_pagerank_output(
-    pr_igraph_output, pr_node_col, pr_value_col, personalized_vec, graph,
-    attach_prior_weight = !is.null(prior_df)
-  )
-
+  # Diagnose the full solution on the walk igraph scored, then format the
+  # requested vertices: the residual never sees the `vids` projection.
   teleport <- personalized_vec
   if (walk$has_personalized) teleport <- walk$personalized
-  attr(pagerank_df, "convergence") <- .build_convergence_attr(
+  convergence <- .build_convergence_attr(
     graph, full_vector, algo, damping, teleport,
     eps, niter, pr_igraph_output$options,
     directed = walk$directed, weights = walk$weights
   )
+
+  pagerank_df <- .format_pagerank_output(
+    pr_igraph_output, pr_node_col, pr_value_col, personalized_vec, graph,
+    attach_prior_weight = !is.null(prior_df)
+  )
+  attr(pagerank_df, "convergence") <- convergence
 
   pagerank_df
 }

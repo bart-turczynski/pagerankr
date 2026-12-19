@@ -48,7 +48,9 @@ undirected loop adds its weight twice to its row (pinned against igraph).
 At d = 1, PRPACK on a strongly connected graph returns NaN scores and the
 diagnostic reports a missing residual and no convergence; ARPACK returns
 the stationary distribution. The full-pipeline checks (synthetic nodes,
-`.strip_internal_nodes()`) stay open.
+`.strip_internal_nodes()`) are in tests/testthat/test-pagerank-pipeline.R
+(PAGE-yicxwcaq). They cover the prepared graph `.pagerank_prepare()`
+returns and the full solution `.pagerank_solve()` returns.
 
 For small fixtures build a transition matrix independently in base R.
 Use one row per source and one column per destination in graph order.
