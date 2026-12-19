@@ -512,3 +512,524 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     expect_equal(audit$dropped$n_status_dead, 1L)
   })
 })
+
+# --- Standalone reproduction ------------------------------------------------
+# For each changeset the after graph is built by hand and scored with its own
+# pagerank() call. simulate_changes() must agree with the two standalone runs
+# by URL (never by row), with URL cleaning on and off.
+
+sim_u <- function(path) paste0("https://example.com/", path)
+
+# The same URLs with the host upper-cased: cleaning folds them onto sim_u().
+sim_shout <- function(path) paste0("https://EXAMPLE.com/", path)
+
+sim_url_edges <- function() {
+  data.frame(
+    from = sim_u(c("", "", "a", "b", "c", "d")),
+    to = sim_u(c("a", "b", "b", "c", "", "b"))
+  )
+}
+
+sim_standalone <- function(edges, clean, ...) {
+  pagerank(
+    edges,
+    clean_edge_urls = clean,
+    clean_redirect_urls = clean,
+    ...
+  )
+}
+
+sim_run <- function(clean, ...) {
+  simulate_changes(
+    sim_url_edges(),
+    ...,
+    clean_edge_urls = clean,
+    clean_redirect_urls = clean
+  )
+}
+
+sim_scores <- function(pr, ids) {
+  unname(stats::setNames(pr$pagerank, pr$node_name)[ids])
+}
+
+sim_ranks <- function(pr, ids) {
+  r <- rank(-pr$pagerank, ties.method = "min")
+  unname(stats::setNames(r, pr$node_name)[ids])
+}
+
+expect_standalone_match <- function(result, before, after) {
+  ids <- result$node_name
+  expect_setequal(ids, union(before$node_name, after$node_name))
+  base <- sim_scores(before, ids)
+  prop <- sim_scores(after, ids)
+  expect_equal(result$pagerank_baseline, base, tolerance = 1e-12)
+  expect_equal(result$pagerank_proposed, prop, tolerance = 1e-12)
+  expect_equal(result$delta, prop - base, tolerance = 1e-12)
+  pct <- ifelse(is.na(base) | base == 0, NA_real_, (prop - base) / base * 100)
+  expect_equal(result$pct_change, pct, tolerance = 1e-12)
+  expect_identical(result$rank_baseline, sim_ranks(before, ids))
+  expect_identical(result$rank_proposed, sim_ranks(after, ids))
+  expect_identical(
+    result$rank_delta,
+    sim_ranks(before, ids) - sim_ranks(after, ids)
+  )
+  expect_identical(attr(result, "proposed"), after)
+}
+
+expect_mass_closes <- function(pr) {
+  m <- attr(pr, "transition_audit")$mass
+  expect_equal(m$reported, sum(pr$pagerank), tolerance = 1e-12)
+  expect_equal(
+    sum(pr$pagerank) + m$sink + m$leaked + m$hidden, 1,
+    tolerance = 1e-12
+  )
+}
+
+describe("simulate_changes reproduces standalone pagerank() runs", {
+  for (clean in c(TRUE, FALSE)) {
+    lab <- paste0(" (clean = ", clean, ")")
+
+    it(paste0("no-op", lab), {
+      result <- sim_run(clean)
+      before <- sim_standalone(sim_url_edges(), clean)
+      expect_standalone_match(result, before, before)
+      expect_true(all(result$delta == 0))
+      expect_true(all(result$node_status == "normal"))
+      expect_mass_closes(before)
+    })
+
+    it(paste0("adds a link", lab), {
+      add <- data.frame(from = sim_u("c"), to = sim_u("a"))
+      result <- sim_run(clean, add_links_df = add)
+      before <- sim_standalone(sim_url_edges(), clean)
+      after_edges <- data.frame(
+        from = sim_u(c("", "", "a", "b", "c", "d", "c")),
+        to = sim_u(c("a", "b", "b", "c", "", "b", "a"))
+      )
+      after <- sim_standalone(after_edges, clean)
+      expect_standalone_match(result, before, after)
+      expect_gt(result$delta[result$node_name == sim_u("a")], 0)
+      expect_equal(attr(result, "manifest")$links_added, 1L)
+      expect_mass_closes(after)
+    })
+
+    it(paste0("removes a link", lab), {
+      rm_df <- data.frame(from = sim_u(""), to = sim_u("b"))
+      result <- sim_run(clean, remove_links_df = rm_df)
+      before <- sim_standalone(sim_url_edges(), clean)
+      after_edges <- data.frame(
+        from = sim_u(c("", "a", "b", "c", "d")),
+        to = sim_u(c("a", "b", "c", "", "b"))
+      )
+      after <- sim_standalone(after_edges, clean)
+      expect_standalone_match(result, before, after)
+      expect_lt(result$delta[result$node_name == sim_u("b")], 0)
+      expect_mass_closes(after)
+    })
+
+    it(paste0("retires a URL behind a redirect", lab), {
+      redir <- data.frame(from = sim_u("a"), to = sim_u("b"))
+      result <- sim_run(clean, redirect_urls_df = redir)
+      before <- sim_standalone(sim_url_edges(), clean)
+      # Retire: a's own outlink is stripped, then a folds onto b.
+      after_edges <- data.frame(
+        from = sim_u(c("", "", "b", "c", "d")),
+        to = sim_u(c("a", "b", "c", "", "b"))
+      )
+      after <- sim_standalone(after_edges, clean, redirects_df = redir)
+      expect_standalone_match(result, before, after)
+      a_row <- result[result$node_name == sim_u("a"), ]
+      expect_true(is.na(a_row$pagerank_proposed))
+      expect_true(is.na(a_row$rank_proposed))
+      expect_equal(a_row$node_status, "normal")
+      expect_equal(attr(result, "summary")$nodes_lost, 1L)
+      expect_equal(attr(result, "summary")$nodes_gained, 0L)
+      expect_mass_closes(after)
+    })
+
+    it(paste0("overrides a baseline redirect", lab), {
+      base_redir <- data.frame(from = sim_u("d"), to = sim_u("c"))
+      redir <- data.frame(from = sim_u("d"), to = sim_u(""))
+      result <- simulate_changes(
+        sim_url_edges(),
+        redirects_df = base_redir,
+        redirect_urls_df = redir,
+        clean_edge_urls = clean,
+        clean_redirect_urls = clean
+      )
+      before <- sim_standalone(
+        sim_url_edges(), clean,
+        redirects_df = base_redir
+      )
+      after_edges <- data.frame(
+        from = sim_u(c("", "", "a", "b", "c")),
+        to = sim_u(c("a", "b", "b", "c", ""))
+      )
+      after <- sim_standalone(after_edges, clean, redirects_df = redir)
+      expect_standalone_match(result, before, after)
+      expect_equal(attr(result, "manifest")$redirects_overrode, sim_u("d"))
+      expect_mass_closes(before)
+      expect_mass_closes(after)
+    })
+
+    it(paste0("removes a URL (404)", lab), {
+      result <- sim_run(clean, remove_urls = sim_u("b"))
+      before <- sim_standalone(sim_url_edges(), clean)
+      after <- sim_standalone(
+        sim_url_edges(), clean,
+        status_df = data.frame(url = sim_u("b"), status_code = 404L)
+      )
+      expect_standalone_match(result, before, after)
+      b_row <- result[result$node_name == sim_u("b"), ]
+      expect_equal(b_row$node_status, "removed-dead")
+      expect_true(all(
+        result$node_status[result$node_name != sim_u("b")] == "normal"
+      ))
+      proposed <- attr(result, "proposed")
+      audit <- attr(proposed, "transition_audit")
+      expect_equal(audit$dropped$n_status_dead, 1L)
+      expect_equal(
+        proposed$wasted_mass[proposed$node_name == sim_u("b")],
+        audit$mass$sink,
+        tolerance = 1e-12
+      )
+      expect_gt(audit$mass$sink, 0)
+      expect_mass_closes(after)
+    })
+
+    it(paste0("adds a node (new-target)", lab), {
+      add <- data.frame(from = sim_u("c"), to = sim_u("new"))
+      expect_warning(
+        result <- sim_run(clean, add_links_df = add),
+        "modeled as new nodes.*example.com/new"
+      )
+      before <- sim_standalone(sim_url_edges(), clean)
+      after <- sim_standalone(rbind(sim_url_edges(), add), clean)
+      expect_standalone_match(result, before, after)
+      new_row <- result[result$node_name == sim_u("new"), ]
+      expect_true(is.na(new_row$pagerank_baseline))
+      expect_true(is.na(new_row$rank_baseline))
+      expect_equal(new_row$node_status, "new-target")
+      expect_equal(attr(result, "summary")$nodes_gained, 1L)
+      expect_equal(attr(result, "manifest")$unknown_targets, sim_u("new"))
+      expect_error(
+        sim_run(clean, add_links_df = add, on_unknown_target = "error"),
+        "example.com/new"
+      )
+      expect_silent(
+        quiet <- sim_run(clean, add_links_df = add, on_unknown_target = "allow")
+      )
+      expect_identical(quiet$pagerank_proposed, result$pagerank_proposed)
+    })
+  }
+})
+
+describe("simulate_changes edge inputs", {
+  it("treats a zero-row add_links_df as a no-op", {
+    add <- data.frame(from = character(0), to = character(0))
+    result <- sim_run(TRUE, add_links_df = add)
+    before <- sim_standalone(sim_url_edges(), TRUE)
+    expect_standalone_match(result, before, before)
+    expect_equal(attr(result, "manifest")$links_added, 0L)
+  })
+
+  it("drops NA from remove_urls", {
+    result <- sim_run(TRUE, remove_urls = c(NA, sim_u("b")))
+    expected <- sim_run(TRUE, remove_urls = sim_u("b"))
+    expect_identical(result, expected)
+  })
+
+  it("accepts factor columns in the changeset", {
+    add <- data.frame(
+      from = factor(sim_u("c")), to = factor(sim_u("a"))
+    )
+    rm_df <- data.frame(
+      from = factor(sim_u("")), to = factor(sim_u("b"))
+    )
+    result <- sim_run(TRUE, add_links_df = add, remove_links_df = rm_df)
+    expected <- sim_run(
+      TRUE,
+      add_links_df = data.frame(from = sim_u("c"), to = sim_u("a")),
+      remove_links_df = data.frame(from = sim_u(""), to = sim_u("b"))
+    )
+    expect_equal(result, expected, tolerance = 1e-12)
+  })
+
+  it("scores a non-ASCII URL as its own node", {
+    add <- data.frame(from = sim_u("c"), to = sim_u("café"))
+    result <- sim_run(TRUE, add_links_df = add, on_unknown_target = "allow")
+    before <- sim_standalone(sim_url_edges(), TRUE)
+    after <- sim_standalone(rbind(sim_url_edges(), add), TRUE)
+    expect_standalone_match(result, before, after)
+    expect_true(sim_u("café") %in% result$node_name)
+  })
+
+  it("counts requested link rows in the manifest, not matched edges", {
+    rm_df <- data.frame(
+      from = sim_u(c("", "ghost")), to = sim_u(c("b", "a"))
+    )
+    result <- sim_run(TRUE, remove_links_df = rm_df)
+    expect_equal(attr(result, "manifest")$links_removed, 2L)
+  })
+
+  it("surfaces a solver failure rather than an all-NA comparison", {
+    seen <- new.env()
+    seen$w <- character(0)
+    result <- withCallingHandlers(
+      sim_run(TRUE, foo = 1),
+      warning = function(w) {
+        seen$w <- c(seen$w, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      }
+    )
+    # One warning per model: both pagerank() calls fail and say so.
+    expect_length(seen$w, 2L)
+    failed <- grepl("page_rank computation failed", seen$w, fixed = TRUE)
+    expect_true(all(failed))
+    expect_identical(nrow(result), 0L)
+    expect_equal(attr(result, "summary")$nodes_gained, 0L)
+  })
+})
+
+describe("simulate_changes changeset identity under URL cleaning", {
+  # pagerank() scores cleaned URLs, so the changeset is matched on the same
+  # keys: a spelling that cleaning folds (here the host's case) still applies.
+  before <- sim_standalone(sim_url_edges(), TRUE)
+
+  it("removes a URL spelled differently from its cleaned key", {
+    result <- sim_run(TRUE, remove_urls = sim_shout("b"))
+    after <- sim_standalone(
+      sim_url_edges(), TRUE,
+      status_df = data.frame(url = sim_u("b"), status_code = 404L)
+    )
+    expect_standalone_match(result, before, after)
+    b_row <- result[result$node_name == sim_u("b"), ]
+    expect_equal(b_row$node_status, "removed-dead")
+    # The manifest keeps the caller's spelling.
+    expect_equal(attr(result, "manifest")$urls_removed, sim_shout("b"))
+  })
+
+  it("removes a link spelled differently", {
+    rm_df <- data.frame(from = sim_shout(""), to = sim_u("b"))
+    result <- sim_run(TRUE, remove_links_df = rm_df)
+    after_edges <- data.frame(
+      from = sim_u(c("", "a", "b", "c", "d")),
+      to = sim_u(c("a", "b", "c", "", "b"))
+    )
+    expect_standalone_match(result, before, sim_standalone(after_edges, TRUE))
+  })
+
+  it("retires a source spelled differently", {
+    redir <- data.frame(from = sim_shout("a"), to = sim_u("b"))
+    result <- sim_run(TRUE, redirect_urls_df = redir)
+    after_edges <- data.frame(
+      from = sim_u(c("", "", "b", "c", "d")),
+      to = sim_u(c("a", "b", "c", "", "b"))
+    )
+    after <- sim_standalone(after_edges, TRUE, redirects_df = redir)
+    expect_standalone_match(result, before, after)
+  })
+
+  it("overrides a baseline redirect spelled differently", {
+    base_redir <- data.frame(from = sim_u("d"), to = sim_u("c"))
+    redir <- data.frame(from = sim_shout("d"), to = sim_u(""))
+    result <- simulate_changes(
+      sim_url_edges(),
+      redirects_df = base_redir,
+      redirect_urls_df = redir
+    )
+    expect_equal(attr(result, "manifest")$redirects_overrode, sim_shout("d"))
+    after_edges <- data.frame(
+      from = sim_u(c("", "", "a", "b", "c")),
+      to = sim_u(c("a", "b", "b", "c", ""))
+    )
+    after <- sim_standalone(after_edges, TRUE, redirects_df = redir)
+    expect_identical(attr(result, "proposed"), after)
+  })
+
+  it("knows a target spelled differently", {
+    add <- data.frame(from = sim_u("c"), to = sim_shout("a"))
+    expect_no_warning(result <- sim_run(TRUE, add_links_df = add))
+    expect_length(attr(result, "manifest")$unknown_targets, 0L)
+    after <- sim_standalone(rbind(sim_url_edges(), add), TRUE)
+    expect_standalone_match(result, before, after)
+    expect_true(all(result$node_status == "normal"))
+  })
+
+  it("rejects a removed-and-redirected URL spelled differently", {
+    redir <- data.frame(from = sim_u("b"), to = sim_u("c"))
+    expect_error(
+      sim_run(TRUE, remove_urls = sim_shout("b"), redirect_urls_df = redir),
+      "both `remove_urls` and `redirect_urls_df`.*EXAMPLE.com/b"
+    )
+  })
+
+  it("overrides a supplied live status for a removal spelled differently", {
+    status <- data.frame(url = sim_u(c("a", "b")), status_code = 200L)
+    result <- sim_run(TRUE, remove_urls = sim_shout("b"), status_df = status)
+    audit <- attr(attr(result, "proposed"), "transition_audit")
+    expect_equal(audit$dropped$n_status_dead, 1L)
+    expect_equal(
+      result$node_status[result$node_name == sim_u("b")], "removed-dead"
+    )
+  })
+
+  it("keeps raw identity when cleaning is off", {
+    result <- sim_run(FALSE, remove_urls = sim_shout("b"))
+    expect_true(all(result$delta == 0))
+    expect_true(all(result$node_status == "normal"))
+  })
+
+  it("follows a hand-rolled preset that turns cleaning off", {
+    result <- simulate_changes(
+      sim_url_edges(),
+      remove_urls = sim_shout("b"),
+      preset = list(clean_edge_urls = FALSE)
+    )
+    expect_true(all(result$delta == 0))
+  })
+
+  it("keys the changeset through an explicit rurl_params profile", {
+    # The default profile keeps a trailing slash; this one strips it.
+    strip <- list(trailing_slash_handling = "strip")
+    after <- pagerank(
+      sim_url_edges(),
+      rurl_params = strip,
+      status_df = data.frame(url = sim_u("b"), status_code = 404L)
+    )
+    before_strip <- pagerank(sim_url_edges(), rurl_params = strip)
+    for (dots in list(list(rurl_params = strip), list(rurl = strip))) {
+      result <- do.call(
+        simulate_changes,
+        c(list(sim_url_edges(), remove_urls = sim_u("b/")), dots)
+      )
+      expect_standalone_match(result, before_strip, after)
+      expect_equal(
+        result$node_status[result$node_name == sim_u("b")], "removed-dead"
+      )
+    }
+  })
+
+  it("reads cleaning flags spelled as pagerank() abbreviations", {
+    raw_edges <- data.frame(
+      from = c(sim_u(c("", "", "a")), sim_shout("b"), sim_u(c("c", "d"))),
+      to = c(sim_u("a"), sim_shout("b"), sim_shout("b"), sim_u("c"),
+        sim_u(""), sim_shout("b"))
+    )
+    result <- simulate_changes(
+      raw_edges,
+      remove_urls = sim_shout("b"), clean_edge = FALSE
+    )
+    before_raw <- pagerank(raw_edges, clean_edge_urls = FALSE)
+    after_raw <- pagerank(
+      raw_edges,
+      clean_edge_urls = FALSE,
+      status_df = data.frame(url = sim_shout("b"), status_code = 404L)
+    )
+    expect_standalone_match(result, before_raw, after_raw)
+    expect_equal(
+      result$node_status[result$node_name == sim_shout("b")], "removed-dead"
+    )
+  })
+
+  it("strips the source matched on the edge list's cleaned key", {
+    # The graph is spelled raw; the changeset uses the cleaned spelling.
+    shout_edges <- data.frame(
+      from = sim_shout(c("", "", "a", "b", "c", "d")),
+      to = sim_shout(c("a", "b", "b", "c", "", "b"))
+    )
+    redir <- data.frame(from = sim_u("a"), to = sim_u("b"))
+    result <- simulate_changes(shout_edges, redirect_urls_df = redir)
+    after <- pagerank(
+      shout_edges[shout_edges$from != sim_shout("a"), ],
+      redirects_df = redir
+    )
+    expect_standalone_match(result, pagerank(shout_edges), after)
+  })
+
+  it("knows a link target against the edge list's cleaned keys", {
+    shout_edges <- data.frame(
+      from = sim_shout(c("", "", "a", "b", "c", "d")),
+      to = sim_shout(c("a", "b", "b", "c", "", "b"))
+    )
+    add <- data.frame(from = sim_u("c"), to = sim_u("a"))
+    expect_no_warning(
+      result <- simulate_changes(shout_edges, add_links_df = add)
+    )
+    expect_length(attr(result, "manifest")$unknown_targets, 0L)
+  })
+
+  it("knows a redirect target spelled differently", {
+    redir <- data.frame(from = sim_u("d"), to = sim_shout("c"))
+    expect_no_warning(result <- sim_run(TRUE, redirect_urls_df = redir))
+    expect_length(attr(result, "manifest")$unknown_targets, 0L)
+  })
+
+  it("keys redirects under clean_redirect_urls, not clean_edge_urls", {
+    redir <- data.frame(from = sim_shout("a"), to = sim_u("b"))
+    result <- simulate_changes(
+      sim_url_edges(),
+      redirect_urls_df = redir, clean_edge_urls = FALSE
+    )
+    before_raw <- pagerank(sim_url_edges(), clean_edge_urls = FALSE)
+    # The cleaned redirect source is the raw node a: a is retired.
+    after_edges <- data.frame(
+      from = sim_u(c("", "", "b", "c", "d")),
+      to = sim_u(c("a", "b", "c", "", "b"))
+    )
+    after <- pagerank(
+      after_edges,
+      redirects_df = redir, clean_edge_urls = FALSE
+    )
+    expect_standalone_match(result, before_raw, after)
+    expect_true(is.na(result$pagerank_proposed[result$node_name == sim_u("a")]))
+  })
+
+  it("replaces a supplied status row in either spelling", {
+    status <- data.frame(
+      url = c(sim_u("a"), sim_u("b"), sim_shout("b")),
+      status_code = 200L
+    )
+    args <- .apply_removed_status(
+      list(status_df = status), sim_shout("b"), sim_u("b")
+    )
+    expect_identical(
+      args$status_df,
+      data.frame(
+        url = sim_u(c("a", "b")), status_code = c(200L, 404L)
+      )
+    )
+  })
+
+  it("ignores a NA target instead of reporting it unknown", {
+    add <- data.frame(from = sim_u("c"), to = NA_character_)
+    redir <- data.frame(from = sim_u("d"), to = NA_character_)
+    expect_no_warning(
+      result <- sim_run(TRUE, add_links_df = add, on_unknown_target = "error")
+    )
+    expect_length(attr(result, "manifest")$unknown_targets, 0L)
+    expect_no_warning(
+      result <- sim_run(
+        TRUE,
+        redirect_urls_df = redir, on_unknown_target = "error"
+      )
+    )
+    expect_length(attr(result, "manifest")$unknown_targets, 0L)
+  })
+
+  it("warns on and ignores a redirect onto its own cleaned node", {
+    loop_edges <- data.frame(
+      from = sim_u(c("a", "a", "b", "c")),
+      to = sim_u(c("b", "c", "a", "a"))
+    )
+    redir <- data.frame(from = sim_shout("a"), to = sim_u("a"))
+    expect_warning(
+      result <- simulate_changes(loop_edges, redirect_urls_df = redir),
+      "same node.*'https://EXAMPLE.com/a' -> 'https://example.com/a'"
+    )
+    before_loop <- pagerank(loop_edges)
+    expect_standalone_match(result, before_loop, before_loop)
+    expect_true(all(result$delta == 0))
+    expect_identical(nrow(attr(result, "manifest")$redirects_applied), 0L)
+  })
+})

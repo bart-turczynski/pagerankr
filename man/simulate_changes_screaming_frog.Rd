@@ -28,10 +28,10 @@ simulate_changes_screaming_frog(
 
 \item{add_links_df, remove_links_df, redirect_urls_df, remove_urls}{The
 changeset verbs. See \code{\link[=simulate_changes]{simulate_changes()}} for their semantics. Link and
-redirect endpoints (and \code{remove_urls}) match the bundle's raw crawled URLs
-(the \code{from}/\code{to} node identities before any folding), using \code{from}/\code{to}
-columns. A modeled \code{remove_urls} 404 composes on top of the bundle's real
-crawled status.}
+redirect endpoints (and \code{remove_urls}) match the bundle's crawled URLs by
+node identity (cleaned as \code{pagerank()} cleans them, before any folding),
+using \code{from}/\code{to} columns. A modeled \code{remove_urls} 404 composes on top of
+the bundle's real crawled status.}
 
 \item{on_unknown_target}{How to treat a redirect or link target absent from
 the current graph. See \code{\link[=simulate_changes]{simulate_changes()}}.}

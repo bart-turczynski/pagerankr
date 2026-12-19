@@ -31,8 +31,16 @@ rows, so weighted / annotated edge lists keep their schema.
 Default \code{NULL}.}
 
 \item{remove_links_df}{Optional data frame of links to remove. Matching is
-by exact from+to pair. Must have the same from/to column names as
-\code{edge_list_df}. Default \code{NULL}.}
+by from+to pair. Must have the same from/to column names as
+\code{edge_list_df}. Default \code{NULL}.
+
+Every changeset URL (link endpoints, redirect sources and targets,
+\code{remove_urls}) is matched on the node identity \code{pagerank()}
+scores: cleaned through the same \code{rurl_params} profile when
+\code{clean_edge_urls} (links, \code{remove_urls}) or
+\code{clean_redirect_urls} (redirects) is on, raw otherwise. So
+\code{"https://EXAMPLE.com/a"} matches the node
+\code{"https://example.com/a"} under the default cleaning.}
 
 \item{redirect_urls_df}{Optional two-column \code{from}/\code{to} data frame
 of URL-level redirects to model. Each row retires the \code{from} URL and
@@ -43,7 +51,9 @@ source's inbound authority only, never its outlinks. A row for source
 \code{A} \strong{overrides} any prior redirect for \code{A} -- whether from
 an earlier row or from the baseline crawl's real 3xx -- so
 "change A into a redirect to C" is a single override. A duplicate source
-mapping to two distinct targets in one changeset is an error (strict).
+mapping to two distinct targets in one changeset is an error (strict). A
+row whose source and target are the same node (for instance a host-case
+variant pointing at its cleaned URL) changes nothing and warns.
 Default \code{NULL}.}
 
 \item{remove_urls}{Optional character vector of URLs to model as removed

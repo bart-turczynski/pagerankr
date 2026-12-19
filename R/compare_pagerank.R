@@ -23,16 +23,21 @@
 #'     \item{pct_change}{Percentage change from a to b (`NA` when a is `NA` or
 #'       0)}
 #'     \item{rank_a, rank_b}{Ordinal rank (1 = highest PageRank) within each
-#'       model (`NA` when the node is absent)}
+#'       model (`NA` when the node is absent or its score is `NA`)}
 #'     \item{rank_delta}{`rank_a - rank_b` (positive = improved in b)}
 #'   }
 #'
+#'   Rows are joined by node, never by position. A node value repeated within
+#'   either input is an error naming the first duplicate.
+#'
 #'   A `"summary"` attribute (named list) is attached with:
 #'   \describe{
-#'     \item{spearman_rho}{Spearman rank correlation on common nodes}
+#'     \item{spearman_rho}{Spearman rank correlation on common nodes (both
+#'       scores present)}
 #'     \item{mean_abs_delta}{Mean of absolute delta on common nodes}
-#'     \item{nodes_gained}{Count of nodes in b but not a}
-#'     \item{nodes_lost}{Count of nodes in a but not b}
+#'     \item{nodes_gained}{Count of nodes listed in b but not a}
+#'     \item{nodes_lost}{Count of nodes listed in a but not b; a node listed
+#'       with a `NA` score counts as present}
 #'   }
 #'
 #' @export
@@ -66,12 +71,18 @@ compare_pagerank <- function(pr_a, pr_b,
     pr_b = as.numeric(pr_b[[pr_col]])
   )
 
-  # Ordinal rank: 1 = highest PR
-  a$rank_a <- rank(-a$pr_a, ties.method = "min")
-  b$rank_b <- rank(-b$pr_b, ties.method = "min")
+  # Ordinal rank: 1 = highest PR; a NA score keeps a NA rank.
+  a$rank_a <- rank(-a$pr_a, ties.method = "min", na.last = "keep")
+  b$rank_b <- rank(-b$pr_b, ties.method = "min", na.last = "keep")
+  # Presence is tracked apart from the score, so a node listed with a NA
+  # score is neither gained nor lost.
+  a$in_a <- rep(TRUE, nrow(a))
+  b$in_b <- rep(TRUE, nrow(b))
 
   # --- Full Outer Join ---
   merged <- merge(a, b, by = "node", all = TRUE)
+  merged$in_a <- !is.na(merged$in_a)
+  merged$in_b <- !is.na(merged$in_b)
 
   # --- Compute Deltas ---
   merged$delta <- merged$pr_b - merged$pr_a
@@ -111,6 +122,29 @@ compare_pagerank <- function(pr_a, pr_b,
   }
   if (!(pr_col %in% names(pr_b))) {
     stop("Column '", pr_col, "' not found in `pr_b`.", call. = FALSE)
+  }
+  .check_unique_nodes(pr_a[[node_col]], "pr_a", node_col)
+  .check_unique_nodes(pr_b[[node_col]], "pr_b", node_col)
+  invisible(NULL)
+}
+
+#' Error on a duplicate node key: a by-node join would multiply its rows
+#' @keywords internal
+#' @noRd
+.check_unique_nodes <- function(nodes, arg, node_col) {
+  nodes <- as.character(nodes)
+  dup <- nodes[duplicated(nodes)]
+  if (anyNA(dup)) {
+    stop("`", arg, "` has more than one missing (NA) '", node_col,
+      "' value. Each node must appear once to be compared.",
+      call. = FALSE
+    )
+  }
+  if (length(dup) > 0) {
+    stop("Duplicate '", node_col, "' value in `", arg, "`: '", dup[1],
+      "'. Each node must appear once to be compared.",
+      call. = FALSE
+    )
   }
   invisible(NULL)
 }
@@ -170,8 +204,8 @@ compare_pagerank <- function(pr_a, pr_b,
   } else {
     NA_real_
   }
-  nodes_gained <- sum(is.na(merged$pr_a) & !is.na(merged$pr_b))
-  nodes_lost <- sum(!is.na(merged$pr_a) & is.na(merged$pr_b))
+  nodes_gained <- sum(!merged$in_a & merged$in_b)
+  nodes_lost <- sum(merged$in_a & !merged$in_b)
 
   list(
     spearman_rho = spearman_rho,

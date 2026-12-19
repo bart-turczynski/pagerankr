@@ -135,4 +135,46 @@ describe("simulate_changes_screaming_frog remove_urls", {
     audit <- attr(attr(result, "proposed"), "transition_audit")
     expect_gte(audit$dropped$n_status_dead, 1L)
   })
+
+  it("removes a URL spelled differently from its cleaned key", {
+    bundle <- sim_sf_bundle()
+    result <- simulate_changes_screaming_frog(
+      bundle,
+      remove_urls = "https://EXAMPLE.com/a"
+    )
+    expected <- simulate_changes_screaming_frog(
+      bundle,
+      remove_urls = "https://example.com/a"
+    )
+    a_row <- result[result$node_name == "https://example.com/a", ]
+    expect_equal(a_row$node_status, "removed-dead")
+    expect_identical(attr(result, "proposed"), attr(expected, "proposed"))
+    expect_identical(result$delta, expected$delta)
+  })
+})
+
+describe("simulate_changes_screaming_frog matches standalone runs", {
+  sf_fixture <- function(name) {
+    testthat::test_path("fixtures", "screaming-frog", name)
+  }
+
+  it("scores a BOM export bundle as pagerank_screaming_frog() does", {
+    bundle <- screaming_frog_bundle(
+      sf_read_input(sf_fixture("internal-all-bom.csv"), "internal_all"),
+      sf_read_input(sf_fixture("all-inlinks-bom.csv"), "all_inlinks"),
+      "all_inlinks"
+    )
+    result <- simulate_changes_screaming_frog(bundle)
+    standalone <- pagerank_screaming_frog(bundle)
+    expect_setequal(result$node_name, standalone$node_name)
+    by_url <- stats::setNames(standalone$pagerank, standalone$node_name)
+    expect_equal(
+      result$pagerank_baseline, unname(by_url[result$node_name]),
+      tolerance = 1e-12
+    )
+    # The wrapper's import audit is the only addition to the pagerank() run.
+    attr(standalone, "screaming_frog_import") <- NULL
+    expect_identical(attr(result, "proposed"), standalone)
+    expect_true(all(result$delta == 0))
+  })
 })
