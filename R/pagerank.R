@@ -867,7 +867,7 @@ pagerank <- function(
   # reaches igraph::page_rank() unchanged. The report removes the internal
   # nodes, booking their mass, adds page_state and attaches the transition
   # audit and the full solution's convergence diagnostic.
-  .pagerank_score(..., .prepared = .prepared)
+  .pagerank_score(.prepared)(...)
 }
 
 #' Clean pagerank() inputs and snapshot the pre-fold namespace.

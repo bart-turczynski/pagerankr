@@ -7,47 +7,57 @@
 #' then removes the internal nodes, booking their mass, tags each page with
 #' its `page_state`, and attaches the transition audit and that diagnostic.
 #'
-#' The prepared object comes after `...` so that only an exact
-#' `.prepared =` can match it: every other `...` element reaches
-#' `igraph::page_rank()` as before.
-#' @param ... Passed to [compute_pagerank()] and on to `igraph::page_rank()`.
-#' @param .prepared The list `.pagerank_prepare()` returns.
-#' @return The `pagerank()` result.
+#' Each stage takes the prepared object and returns a function whose only
+#' formal is `...`, called as `.pagerank_score(prepared)(...)`. No `...`
+#' name can then match a formal of a stage: every `...` element reaches
+#' [compute_pagerank()], and on to `igraph::page_rank()`, as it did before the
+#' split, unforced and in the same order.
+#' @param prepared The list `.pagerank_prepare()` returns.
+#' @return A function of `...` (passed to [compute_pagerank()]) returning the
+#'   `pagerank()` result.
 #' @keywords internal
 #' @noRd
-.pagerank_score <- function(..., .prepared) {
-  full_results <- .pagerank_solve(..., .prepared = .prepared)
-  .pagerank_report(full_results, .prepared)
+.pagerank_score <- function(prepared) {
+  function(...) {
+    full_results <- .pagerank_solve(prepared)(...)
+    .pagerank_report(full_results, prepared)
+  }
 }
 
 #' Solve the prepared graph with every vertex, synthetic sinks included.
 #'
-#' @return The [compute_pagerank()] result over the full vertex set (or the
-#'   `vids` it was given), with its `"convergence"` attribute: the solution
-#'   before any internal node is removed.
+#' @param prepared The list `.pagerank_prepare()` returns.
+#' @return A function of `...` (passed to [compute_pagerank()]) returning the
+#'   [compute_pagerank()] result over the full vertex set (or the `vids` it
+#'   was given), with its `"convergence"` attribute: the solution before any
+#'   internal node is removed.
 #' @keywords internal
 #' @noRd
-.pagerank_solve <- function(..., .prepared) {
-  graph <- .prepared$graph
-  prior <- .prepared$prior
-  compute_pagerank(
-    edge_list_df = graph$edge_list_df,
-    vertices_df = graph$vertices_df,
-    from_col = graph$from_col,
-    to_col = graph$to_col,
-    vertex_col_name = graph$node_col,
-    reverse = graph$reverse,
-    damping = .prepared$damping,
-    weight_col = graph$weight_col,
-    prior_df = prior$prior_df,
-    prior_url_col = prior$url_col,
-    prior_weight_col = prior$weight_col,
-    prior_transform = prior$transform,
-    prior_alpha = prior$alpha,
-    prior_exclude_nodes = prior$exclude_nodes,
-    prior_verbose = prior$verbose,
-    ...
-  )
+.pagerank_solve <- function(prepared) {
+  # Every compute_pagerank() argument but `...` is named in full, so `...`
+  # fills only compute_pagerank()'s own `...`, as in pagerank()'s call before.
+  function(...) {
+    graph <- prepared$graph
+    prior <- prepared$prior
+    compute_pagerank(
+      edge_list_df = graph$edge_list_df,
+      vertices_df = graph$vertices_df,
+      from_col = graph$from_col,
+      to_col = graph$to_col,
+      vertex_col_name = graph$node_col,
+      reverse = graph$reverse,
+      damping = prepared$damping,
+      weight_col = graph$weight_col,
+      prior_df = prior$prior_df,
+      prior_url_col = prior$url_col,
+      prior_weight_col = prior$weight_col,
+      prior_transform = prior$transform,
+      prior_alpha = prior$alpha,
+      prior_exclude_nodes = prior$exclude_nodes,
+      prior_verbose = prior$verbose,
+      ...
+    )
+  }
 }
 
 #' Turn the full solution into the reported `pagerank()` result.
@@ -68,8 +78,10 @@
 #' @keywords internal
 #' @noRd
 .pagerank_report <- function(full_results, prepared) {
-  # Capture the convergence diagnostic of the full solution first: the
-  # subsetting below (like any `[.data.frame`) drops non-standard attributes.
+  # Capture the convergence diagnostic of the full solution and re-attach it
+  # at the end. A guard only: the row subsetting, `[[<-` and `row.names<-`
+  # below keep non-standard attributes today, but a later step that rebuilt
+  # the data frame would silently lose it.
   convergence <- attr(full_results, "convergence")
   sinks <- prepared$sinks
   states <- prepared$states

@@ -246,6 +246,14 @@ pp_cases <- function() {
         ),
         clean_edge_urls = FALSE
       )
+    },
+    # A `...` element named after a formal of an internal stage still
+    # reaches igraph::page_rank(), which rejects it: a warning and the empty
+    # result, never an R matching error.
+    pr_dot_stage_formal = function() pp_pr(.prepared = 1),
+    pr_dot_stage_formal_bare = function() pp_pr(prepared = 1),
+    trustrank_dot_stage_formal = function() {
+      trustrank(e, c("A", "B"), clean_edge_urls = FALSE, .prepared = 1)
     }
   )
 }

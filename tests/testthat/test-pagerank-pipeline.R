@@ -68,7 +68,9 @@ describe("the accounting of a full call", {
 
 # The prepared object pagerank() hands to its scoring stage, for one case.
 pp_prepared <- function(case) {
-  local_mocked_bindings(.pagerank_score = function(..., .prepared) .prepared)
+  local_mocked_bindings(
+    .pagerank_score = function(prepared) function(...) prepared
+  )
   pp_cases()[[case]]()
 }
 
@@ -107,7 +109,7 @@ describe("the prepared graph", {
   it("solves the full graph to a unit total before hiding any mass", {
     for (case in sink_cases) {
       prepared <- pp_prepared(case)
-      full <- .pagerank_solve(.prepared = prepared)
+      full <- .pagerank_solve(prepared)()
       expect_identical(
         full$node_name, prepared$graph$vertices_df$node_name
       )
@@ -120,7 +122,7 @@ describe("the prepared graph", {
   it("reports what pagerank() returns from the full solution", {
     for (case in sink_cases) {
       prepared <- pp_prepared(case)
-      full <- .pagerank_solve(.prepared = prepared)
+      full <- .pagerank_solve(prepared)()
       expect_identical(
         .pagerank_report(full, prepared), pp_cases()[[case]]()
       )
@@ -147,5 +149,23 @@ describe("the prepared graph", {
       prior_url_col = stop("forced"), prior_weight_col = stop("forced"),
       prior_verbose = stop("forced")
     ))
+  })
+
+  it("keeps no frame of the preparation alive in the unforced prior", {
+    # serialize() hands every environment it writes to the refhook: the
+    # unforced promises' environments among them, without forcing them.
+    prior <- pp_prepared("pr_plain")$prior
+    seen <- new.env(parent = emptyenv())
+    seen$envs <- list()
+    invisible(serialize(prior, NULL, refhook = function(env) {
+      seen$envs[[length(seen$envs) + 1]] <- env
+      NULL
+    }))
+    holds <- function(name) {
+      any(vapply(seen$envs, exists, logical(1), x = name, inherits = FALSE))
+    }
+    expect_false(holds(".fold"))
+    expect_false(holds("current_edge_list"))
+    expect_true(holds(".pr_matched_call"))
   })
 })

@@ -315,9 +315,13 @@
   )
   prior$transform <- prior_transform
   prior$alpha <- prior_alpha
-  delayedAssign("url_col", prior_url_col, assign.env = prior)
-  delayedAssign("weight_col", prior_weight_col, assign.env = prior)
-  delayedAssign("verbose", prior_verbose, assign.env = prior)
+  # The promises re-evaluate the caller's argument expressions in the
+  # caller's frame (pagerank()'s, which owns those arguments), not in this
+  # one, so the prepared object holds none of this frame's intermediates.
+  caller <- parent.frame()
+  .pr_delay_arg("url_col", substitute(prior_url_col), caller, prior)
+  .pr_delay_arg("weight_col", substitute(prior_weight_col), caller, prior)
+  .pr_delay_arg("verbose", substitute(prior_verbose), caller, prior)
 
   list(
     graph = list(
@@ -378,4 +382,16 @@
       position = .position$provenance
     )
   )
+}
+
+#' Bind `name` in `assign_env` to a promise of `expr` in `eval_env`.
+#'
+#' [delayedAssign()] with the expression given as a value. The caller passes
+#' the expression its own caller gave (from `substitute()`), a symbol naming
+#' that caller's argument, so forcing the promise reads that argument once,
+#' as it was read before the stages were split.
+#' @keywords internal
+#' @noRd
+.pr_delay_arg <- function(name, expr, eval_env, assign_env) {
+  do.call(delayedAssign, list(name, expr, eval_env, assign_env))
 }
