@@ -462,4 +462,13 @@ describe("topic_sensitive_pagerank against explicit walks", {
     )
     expect_identical(got$warnings, fallback_warning("none"))
   })
+
+  it("rejects a prior_verbose that is not TRUE or FALSE", {
+    for (bad in list("yes", NA, c(TRUE, FALSE), 1)) {
+      expect_error(
+        run_ts(prior_verbose = bad),
+        "`prior_verbose` must be TRUE or FALSE."
+      )
+    }
+  })
 })

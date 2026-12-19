@@ -171,6 +171,11 @@ topic_sensitive_pagerank <- function(edge_list_df,
   if (!("prior_verbose" %in% names(dots))) {
     dots$prior_verbose <- FALSE
   }
+  # Each walk forces prior_verbose = TRUE, so check the caller's value here.
+  pv <- dots$prior_verbose
+  if (!is.logical(pv) || length(pv) != 1L || is.na(pv)) {
+    stop("`prior_verbose` must be TRUE or FALSE.", call. = FALSE)
+  }
   dots
 }
 
