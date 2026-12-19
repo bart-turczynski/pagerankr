@@ -44,6 +44,9 @@
 #'   `prior_weight_col` here is an error — supply `topics` instead. Inner
 #'   per-topic alignment diagnostics are silenced by default
 #'   (`prior_verbose = FALSE`); pass `prior_verbose = TRUE` to re-enable them.
+#'   Whatever `prior_verbose` says, a topic whose seeds match no graph vertex
+#'   warns, naming the topic: its column then falls back to uniform teleport,
+#'   that is plain PageRank.
 #'
 #' @details
 #' All topics are scored on the **same** prepared graph: graph construction
@@ -183,10 +186,7 @@ topic_sensitive_pagerank <- function(edge_list_df,
     prior <- .normalize_topic_prior(
       topics[[i]], nm, topic_url_col, topic_weight_col
     )
-    res <- do.call(
-      pagerank,
-      c(list(edge_list_df = edge_list_df, prior_df = prior), dots)
-    )
+    res <- .run_one_topic(edge_list_df, prior, nm, dots)
     if (!all(c("node_name", "pagerank") %in% names(res))) {
       stop("Internal: pagerank() did not return expected columns for topic '",
         nm, "'.",
@@ -200,6 +200,47 @@ topic_sensitive_pagerank <- function(edge_list_df,
   }
   names(audits) <- topic_names
   list(score_dfs = score_dfs, audits = audits)
+}
+
+#' Run one topic's pagerank(); warn, naming the topic, when its prior falls
+#' back to uniform teleport.
+#'
+#' The fallback warning of [align_prior_to_vertices()] fires only under
+#' `prior_verbose = TRUE`, which the wrapper turns off by default. So the run
+#' always aligns verbosely, catches that warning to re-raise it with the topic
+#' name, and drops the coverage message unless the caller asked for it.
+#' @keywords internal
+#' @noRd
+.run_one_topic <- function(edge_list_df, prior, nm, dots) {
+  show_messages <- isTRUE(dots$prior_verbose)
+  dots$prior_verbose <- TRUE
+  seen <- new.env(parent = emptyenv())
+  seen$fell_back <- FALSE
+  res <- withCallingHandlers(
+    do.call(
+      pagerank,
+      c(list(edge_list_df = edge_list_df, prior_df = prior), dots)
+    ),
+    warning = function(w) {
+      if (startsWith(conditionMessage(w), "Prior matched no vertices")) {
+        seen$fell_back <- TRUE
+        invokeRestart("muffleWarning")
+      }
+    },
+    message = function(m) {
+      if (!show_messages &&
+        startsWith(conditionMessage(m), "TIPR prior aligned")) {
+        invokeRestart("muffleMessage")
+      }
+    }
+  )
+  if (seen$fell_back) {
+    warning("Topic '", nm, "': no seed matched a graph vertex with positive ",
+      "weight; its scores fall back to uniform teleport (plain PageRank).",
+      call. = FALSE
+    )
+  }
+  res
 }
 
 #' Merge, blend, order and annotate the per-topic score frames.

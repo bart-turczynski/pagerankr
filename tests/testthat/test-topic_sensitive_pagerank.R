@@ -390,7 +390,10 @@ describe("topic_sensitive_pagerank against explicit walks", {
 
   it("scores a topic matching no vertex as uniform PageRank", {
     uniform <- stats::setNames(rep(1 / 6, 6), nodes)
-    res <- run_ts(tp = list(ok = "/a", none = c("/zzz", "/yyy")))
+    expect_warning(
+      res <- run_ts(tp = list(ok = "/a", none = c("/zzz", "/yyy"))),
+      "Topic 'none'"
+    )
     expect_walk(
       res, "none",
       walk_scores(nodes, edges$from, edges$to, uniform, edges$w)
@@ -399,9 +402,25 @@ describe("topic_sensitive_pagerank against explicit walks", {
     expect_identical(audit$dropped$n_prior_unmatched, 2L)
   })
 
-  it("does not warn about a topic matching no vertex (today)", {
+  it("warns once, naming only the topic that matches no vertex", {
+    expect_warning(
+      expect_no_message(run_ts(tp = list(ok = "/a", none = "/zzz"))),
+      "^Topic 'none': no seed matched a graph vertex"
+    )
+    expect_no_warning(run_ts(tp = list(ok = "/a", also = "/d")))
+    # A uniform floor (prior_alpha > 0) is no fallback, so no warning.
     expect_no_warning(
-      suppressMessages(run_ts(tp = list(ok = "/a", none = "/zzz")))
+      run_ts(tp = list(ok = "/a", none = "/zzz"), prior_alpha = 0.1)
+    )
+  })
+
+  it("keeps coverage messages under prior_verbose = TRUE and still warns", {
+    expect_warning(
+      expect_message(
+        run_ts(tp = list(none = "/zzz"), prior_verbose = TRUE),
+        "TIPR prior aligned"
+      ),
+      "Topic 'none'"
     )
   })
 })
