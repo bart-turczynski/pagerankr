@@ -44,9 +44,9 @@
 #'   `prior_weight_col` here is an error — supply `topics` instead. Inner
 #'   per-topic alignment diagnostics are silenced by default
 #'   (`prior_verbose = FALSE`); pass `prior_verbose = TRUE` to re-enable them.
-#'   Whatever `prior_verbose` says, a topic whose seeds match no graph vertex
-#'   warns, naming the topic: its column then falls back to uniform teleport,
-#'   that is plain PageRank.
+#'   Whatever `prior_verbose` and `prior_alpha` say, a topic whose seeds match
+#'   no graph vertex warns, naming the topic: its column then falls back to
+#'   uniform teleport, that is plain PageRank.
 #'
 #' @details
 #' All topics are scored on the **same** prepared graph: graph construction
@@ -206,13 +206,45 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #' back to uniform teleport.
 #'
 #' The fallback warning of [align_prior_to_vertices()] fires only under
-#' `prior_verbose = TRUE`, which the wrapper turns off by default. So the run
-#' always aligns verbosely, catches that warning to re-raise it with the topic
-#' name, and drops the coverage message unless the caller asked for it.
+#' `prior_verbose = TRUE`, which the wrapper turns off by default, and only
+#' when `prior_alpha` is 0: a uniform floor hides an empty authority part. So
+#' the run always aligns verbosely, catches that warning to re-raise it with
+#' the topic name, and drops the coverage message unless the caller asked for
+#' it. Under `prior_alpha > 0`, a topic's teleport (`prior_weight`) is flat
+#' when its authority part is empty, and otherwise only when equal seeds cover
+#' every vertex; a flat teleport gets a quiet probe at `prior_alpha = 0`, where
+#' the core's warning settles whether any seed carried weight.
 #' @keywords internal
 #' @noRd
 .run_one_topic <- function(edge_list_df, prior, nm, dots) {
-  show_messages <- isTRUE(dots$prior_verbose)
+  run <- .run_topic_walk(edge_list_df, prior, dots)
+  fell_back <- run$fell_back
+  floored <- isTRUE(dots$prior_alpha > 0)
+  if (floored && !fell_back && .flat_teleport(run$result$prior_weight)) {
+    dots$prior_alpha <- 0
+    probe <- .run_topic_walk(edge_list_df, prior, dots, probe = TRUE)
+    fell_back <- probe$fell_back
+  }
+  res <- run$result
+  if (fell_back) {
+    warning("Topic '", nm, "': no seed matched a graph vertex with positive ",
+      "weight; its scores fall back to uniform teleport (plain PageRank).",
+      call. = FALSE
+    )
+  }
+  res
+}
+
+#' One verbose pagerank() run for a topic; report whether the prior fell back.
+#'
+#' Catches the core's uniform-fallback warning. Outside a probe, it drops the
+#' coverage message unless the caller set `prior_verbose = TRUE`; a probe
+#' repeats a run already made, so it drops every warning and message.
+#' @return A list: `result` (the pagerank() data frame) and `fell_back`.
+#' @keywords internal
+#' @noRd
+.run_topic_walk <- function(edge_list_df, prior, dots, probe = FALSE) {
+  show_messages <- !probe && isTRUE(dots$prior_verbose)
   dots$prior_verbose <- TRUE
   seen <- new.env(parent = emptyenv())
   seen$fell_back <- FALSE
@@ -222,25 +254,35 @@ topic_sensitive_pagerank <- function(edge_list_df,
       c(list(edge_list_df = edge_list_df, prior_df = prior), dots)
     ),
     warning = function(w) {
-      if (startsWith(conditionMessage(w), "Prior matched no vertices")) {
-        seen$fell_back <- TRUE
-        invokeRestart("muffleWarning")
-      }
+      fell_back <- startsWith(conditionMessage(w), "Prior matched no vertices")
+      if (fell_back) seen$fell_back <- TRUE
+      if (fell_back || probe) invokeRestart("muffleWarning")
     },
     message = function(m) {
-      if (!show_messages &&
-        startsWith(conditionMessage(m), "TIPR prior aligned")) {
+      if (probe || (!show_messages &&
+        startsWith(conditionMessage(m), "TIPR prior aligned"))) {
         invokeRestart("muffleMessage")
       }
     }
   )
-  if (seen$fell_back) {
-    warning("Topic '", nm, "': no seed matched a graph vertex with positive ",
-      "weight; its scores fall back to uniform teleport (plain PageRank).",
-      call. = FALSE
-    )
+  list(result = res, fell_back = seen$fell_back)
+}
+
+#' Is a teleport vector flat (every positive share equal)?
+#'
+#' An empty authority part leaves the uniform floor alone, which is flat. A
+#' missing `prior_weight` column counts as flat, so the caller probes.
+#' @keywords internal
+#' @noRd
+.flat_teleport <- function(prior_weight) {
+  if (is.null(prior_weight)) {
+    return(TRUE)
   }
-  res
+  pos <- prior_weight[!is.na(prior_weight) & prior_weight > 0]
+  if (length(pos) == 0) {
+    return(TRUE)
+  }
+  max(pos) - min(pos) <= 1e-12 * max(pos)
 }
 
 #' Merge, blend, order and annotate the per-topic score frames.

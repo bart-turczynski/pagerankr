@@ -318,12 +318,13 @@ named_col <- function(res, col) stats::setNames(res[[col]], res$node_name)
 
 # Every warning `expr` raises, in order, so a test can pin the exact set.
 warnings_of <- function(expr) {
-  msgs <- character(0)
+  seen <- new.env(parent = emptyenv())
+  seen$msgs <- character(0)
   value <- withCallingHandlers(expr, warning = function(w) {
-    msgs <<- c(msgs, conditionMessage(w))
+    seen$msgs <- c(seen$msgs, conditionMessage(w))
     invokeRestart("muffleWarning")
   })
-  list(value = value, warnings = msgs)
+  list(value = value, warnings = seen$msgs)
 }
 
 fallback_warning <- function(nm) {
@@ -424,10 +425,32 @@ describe("topic_sensitive_pagerank against explicit walks", {
     )
     expect_identical(got$warnings, fallback_warning("none"))
     expect_no_warning(run_ts(tp = list(ok = "/a", also = "/d")))
-    # A uniform floor (prior_alpha > 0) is no fallback, so no warning.
-    expect_no_warning(
+  })
+
+  it("warns under a uniform floor (prior_alpha > 0) too", {
+    uniform <- stats::setNames(rep(1 / 6, 6), nodes)
+    got <- warnings_of(
       run_ts(tp = list(ok = "/a", none = "/zzz"), prior_alpha = 0.1)
     )
+    expect_identical(got$warnings, fallback_warning("none"))
+    expect_walk(
+      got$value, "none",
+      walk_scores(nodes, edges$from, edges$to, uniform, edges$w)
+    )
+    # A seed that matches with weight 0 adds no authority either.
+    zero <- data.frame(url = "/a", weight = 0)
+    got <- warnings_of(run_ts(tp = list(zero = zero), prior_alpha = 0.1))
+    expect_identical(got$warnings, fallback_warning("zero"))
+  })
+
+  it("does not warn when equal seeds cover every vertex (a flat teleport)", {
+    every <- list(all = nodes, ok = "/a")
+    for (alpha in c(0, 0.1)) {
+      expect_no_message(
+        got <- warnings_of(run_ts(tp = every, prior_alpha = alpha))
+      )
+      expect_identical(got$warnings, character(0))
+    }
   })
 
   it("keeps coverage messages under prior_verbose = TRUE and still warns", {
