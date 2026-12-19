@@ -39,10 +39,12 @@
 #
 # Everywhere ordinary -- a local `testthat::test_local()`, a plain
 # `R CMD check --as-cran`, and every CI job that runs the suite except
-# `security-audit` (the T2 check legs, `x-rurl-floor`, `x-rurl-devel`), from
-# which the fleet-ci template drops OSSINDEX_USER / OSSINDEX_TOKEN -- a missing
-# precondition is a skip. That is right: a developer without OSS Index
-# credentials is not a security regression.
+# `security-audit` (the T2 and T3 check legs, `coverage`, `x-rurl-floor`,
+# `x-rurl-devel`), whose shell drops OSSINDEX_USER / OSSINDEX_TOKEN through
+# the fleet-ci template's `no-ossindex` step (the two x-rurl jobs reuse
+# `.fleet-r`'s `before_script` for it) -- a missing precondition is a skip.
+# That is right: a developer without OSS Index credentials is not a security
+# regression.
 #
 # In a job that exists to run this audit, it is not right. A credential-less
 # audit job whose `skip_if()` fires reports success having audited nothing --
@@ -87,9 +89,9 @@ test_that("hard dependencies report only allow-listed OSS Index advisories", {
       stop(
         "OSSINDEX_AUDIT_REQUIRED is set but OSSINDEX_USER / OSSINDEX_TOKEN ",
         "are absent, so Sonatype Guide would reject every request with HTTP ",
-        "401 and this job would report success having audited nothing. Add ",
-        "both as CI/CD variables (project Settings > CI/CD > Variables) on ",
-        "the job that sets this flag."
+        "401 and this job could audit nothing. Add both as project CI/CD ",
+        "variables (Settings > CI/CD > Variables); fleet-ci's security-audit ",
+        "job sets this flag and keeps them."
       )
     }
     # Deliberately no skip_if_offline() on this path: a network the job cannot

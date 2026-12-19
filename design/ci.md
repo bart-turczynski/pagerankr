@@ -155,8 +155,12 @@ These live in GitLab's project settings, so a clone does not carry them:
   the variables would still pass them to tag pipelines. Tag pipelines lose
   the credentials, and `security-audit` fails there, if the variables are
   protected and `v*` tags stop being protected. Being unprotected, the
-  variables also reach every other job, whose shell the template drops them
-  from: see "Gaps accepted".
+  variables also reach every other job. The template's `no-ossindex` step
+  unsets them in the shell of every job that runs R (its `.fleet-r` jobs,
+  `t2-floor` and `t2-sanitizers`) except `security-audit`, and pagerankr's
+  `x-rurl-floor` and `x-rurl-devel` reuse `.fleet-r`'s `before_script`, so
+  they drop them too. `citation-version` runs no R and keeps them: see
+  "Gaps accepted".
 - **fleet-ci's job token allowlist** must admit pagerankr, or every fleet
   image pull fails (fleet-ci README, "The registry is private").
 - **Pages**: `pages` publishes only the top-level `.md` files on
@@ -219,16 +223,21 @@ These live in GitLab's project settings, so a clone does not carry them:
   Their skips (`tr_TR.UTF-8` missing, OSS Index credentials absent) don't
   fail them.
 - **The live OSS Index audit runs only in `security-audit`; the OSV audit
-  runs in every suite-running job with `NOT_CRAN=true`.** The template
-  drops `OSSINDEX_USER` and `OSSINDEX_TOKEN` in every job except
-  `security-audit`, the one job that sets `OSSINDEX_AUDIT_REQUIRED`, so
-  `test-security.R`'s audit skips in `t2-check-release`, `t2-check-oldrel`,
+  runs in every suite-running job with `NOT_CRAN=true`.** The template's
+  `no-ossindex` step drops `OSSINDEX_USER` and `OSSINDEX_TOKEN` in every job
+  that runs the suite except `security-audit`, the one job that sets
+  `OSSINDEX_AUDIT_REQUIRED`; `x-rurl-floor` and `x-rurl-devel` get the step
+  through `.fleet-r`'s `before_script`, which `.gitlab-ci.yml` gives them.
+  `citation-version` keeps the credentials but runs only
+  `check-citation.py`. So `test-security.R`'s audit skips in every other
+  suite-running job, among them `t2-check-release`, `t2-check-oldrel`,
   `t2-check-devel`, `t2-locale`, `t3-manual`, `x-rurl-floor` and
-  `x-rurl-devel`, and calls OSS Index (Sonatype Guide's compatibility
-  endpoint) only in `security-audit`. `test-osv.R` needs no credentials and
-  calls osv.dev in all of those jobs, so an osv.dev outage turns them red,
-  and on a `v*` tag that blocks `pages`; a Guide outage, an HTTP 429 or a
-  new OSS Index advisory turns only `security-audit` red.
+  `x-rurl-devel`, and calls OSS Index
+  (Sonatype Guide's compatibility endpoint) only in `security-audit`.
+  `test-osv.R` needs no credentials and calls osv.dev in all of those jobs,
+  so an osv.dev outage turns them red. A Guide outage, an HTTP 429 or a new
+  OSS Index advisory turns only `security-audit` red. `pages` runs after
+  every earlier stage, so on a `v*` tag either failure blocks it.
 - **The oldrel and devel legs lost `--as-cran`.** The former `full-check` ran
   `R CMD check --as-cran` with incoming checks on under release, oldrel and
   devel, and `floor-check` ran `--as-cran` too. Now only `t2-ascran`
