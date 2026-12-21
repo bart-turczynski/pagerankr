@@ -60,3 +60,6 @@
 # fleet-ci's t2-sanitizers job, when switched on, installs the dependencies
 # into $CI_PROJECT_DIR/.fleet-lib and then runs `R CMD build .` there.
 ^\.fleet-lib$
+# The committed pkgdown favicon set and its offline builder (seor#21).
+^pkgdown$
+^tools/build-favicons\.sh$
