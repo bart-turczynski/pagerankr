@@ -51,6 +51,15 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
                                   from_col = "from", to_col = "to",
                                   vertex_col_name = "node_name",
                                   eps = 1e-12, niter = 1000L) {
+  .compute_exit_walk(
+    edge_list_df, exit_prob, vertices_df, prior_df, weight_col, from_col,
+    to_col, vertex_col_name, eps, niter
+  )
+}
+
+.compute_exit_walk <- function(edge_list_df, exit_prob, vertices_df, prior_df,
+                               weight_col, from_col, to_col, vertex_col_name,
+                               eps, niter, dwell_time = NULL) {
   if (is.null(eps) || is.null(niter)) {
     stop("`eps` and `niter` must be supplied as numbers.", call. = FALSE)
   }
@@ -72,13 +81,17 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   )
   nodes <- if (is.null(graph)) character() else igraph::V(graph)$name
   exits <- .align_exit_prob(exit_prob, nodes)
+  if (!is.null(dwell_time)) dwell_time <- .align_dwell_time(dwell_time, nodes)
   entrance <- .exit_entrance_prior(prior_df, nodes)
   if (is.null(graph)) {
     return(.empty_pagerank_result("node_name", "pagerank"))
   }
 
-  fit <- .solve_exit_pagerank(graph, exits, entrance, eps, niter)
+  fit <- .solve_exit_pagerank(graph, exits, entrance, eps, niter, dwell_time)
   out <- data.frame(node_name = nodes, pagerank = fit$scores)
+  if (!is.null(dwell_time)) {
+    out$browserank <- .residence_share(fit$scores, dwell_time)
+  }
   if (!is.null(prior_df)) out$prior_weight <- entrance
   attr(out, "convergence") <- fit$convergence
   out
@@ -141,7 +154,8 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   }
 }
 
-.solve_exit_pagerank <- function(graph, exits, entrance, eps, niter) {
+.solve_exit_pagerank <- function(graph, exits, entrance, eps, niter,
+                                 dwell_time = NULL) {
   edges <- igraph::as_edgelist(graph, names = FALSE)
   from <- edges[, 1]
   to <- edges[, 2]
@@ -165,18 +179,26 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
     scores <- candidate / sum(candidate)
     candidate <- step(scores)
     residual <- sum(abs(candidate - scores))
-    if (residual <= eps) break
+    tol_met <- residual <= eps
+    if (!is.null(dwell_time) && (tol_met || iter == niter)) {
+      dwell_residual <- .dwell_residual(scores, candidate, dwell_time)
+      support_stable <- !any(scores == 0 & candidate > 0)
+      tol_met <- tol_met && dwell_residual <= eps && support_stable
+    }
+    if (tol_met) break
   }
-  if (residual > eps) {
+  if (!tol_met) {
     warning("Exit PageRank did not converge after ", niter, " iterations.",
       call. = FALSE
     )
   }
-  list(
-    scores = scores,
-    convergence = new_pagerank_convergence(
-      algo = "power", iters = iter, residual = residual, tol = eps,
-      tol_met = residual <= eps, eps = eps, niter = niter
-    )
+  convergence <- new_pagerank_convergence(
+    algo = "power", iters = iter, residual = residual, tol = eps,
+    tol_met = tol_met, eps = eps, niter = niter
   )
+  if (!is.null(dwell_time)) {
+    convergence$dwell_residual <- dwell_residual
+    convergence$support_stable <- support_stable
+  }
+  list(scores = scores, convergence = convergence)
 }

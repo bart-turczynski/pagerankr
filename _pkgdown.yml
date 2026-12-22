@@ -60,6 +60,10 @@ articles:
       - trustrank
       - topic_feeder_pagerank
 
+  - title: "Browsing behavior"
+    contents:
+      - browserank
+
 reference:
   - title: "Core PageRank"
     desc: "Calculate, compare, tune, and inspect PageRank scores."
@@ -145,6 +149,7 @@ reference:
       - smooth_transitions
       - ga4_entrance_teleport
       - compute_exit_pagerank
+      - compute_browserank
       - simulate_changes
       - simulate_changes_screaming_frog
 
