@@ -16,6 +16,7 @@
 
 ## Bug fixes
 
+* Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.
 * `pagerank()` now matches HTTP statuses from `status_df` and Screaming Frog using the same URL cleaning settings as the graph edges (#21).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` warn when a removal or redirect source matches no node under the chosen URL cleaning settings (#23).
 * With `out_of_scope_fold = "leak"`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).

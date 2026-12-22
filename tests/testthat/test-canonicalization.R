@@ -4,7 +4,7 @@
 triaged_unpinned_args <- c(
   "url", # the input, not a knob
   "source", # PSL source; unreachable at the pinned www/subdomain values
-  # rurl 2.7.0: parse-route selectors, not key components. `profile` is an
+  # Scheme defaults are supplied separately for crawl inputs. `profile` is an
   # unrelated rurl concept that merely shares a name with canonical_profile.
   # Note `profile = "seo"` is deliberately NOT used -- see canonical_profile().
   "scheme_policy", "scheme_acceptance", "engine", "profile"
@@ -495,21 +495,23 @@ describe("canonical node key across the parse-determinism risk surface", {
 })
 
 describe("profile is applied end to end", {
-  it("clean_url_columns adds nothing beyond the profile", {
-    # Not a comparison against rurl's bare defaults -- the profile diverges
-    # from six of those on purpose. This pins that the wrapper is a faithful
-    # pass-through of canonical_profile() and introduces no behavior of its
-    # own, on a column that exercises host case, port, query and fragment.
+  it("clean_url_columns applies the profile with explicit crawl defaults", {
+    # Spell out the effective arguments independently of the resolver.
+    params <- canonical_profile()
+    params$scheme_policy <- "infer"
+    params$scheme_acceptance <- "web"
+    params$scheme_relative_handling <- "http"
     urls <- c(
       "HTTP://WWW.Example.COM/Path/", "https://sub.example.co.uk/a?b=1#f",
-      "example.org/index.html", "http://example.com:8080/a?utm_source=x"
+      "example.org/index.html", "http://example.com:8080/a?utm_source=x",
+      "//example.org/index.html"
     )
     df <- data.frame(from = urls, to = urls)
     cleaned <- clean_url_columns(df, columns = "from")
     expect_equal(
       unname(cleaned$from),
       unname(do.call(
-        rurl::get_clean_url, c(list(url = urls), canonical_profile())
+        rurl::get_clean_url, c(list(url = urls), params)
       ))
     )
   })

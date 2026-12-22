@@ -13,13 +13,14 @@ clean_url_columns(data_frame, columns = c("from", "to"), ...)
 containing URLs. Defaults to \code{c("from", "to")}.}
 
 \item{...}{\code{rurl::get_clean_url} arguments that override the canonicalization
-profile per key. Recognized knobs are the ones \code{\link[=canonical_profile]{canonical_profile()}} pins:
+profile and crawl defaults, including \code{scheme_policy}, \code{scheme_acceptance},
 \code{protocol_handling}, \code{case_handling}, \code{www_handling},
 \code{trailing_slash_handling}, \code{index_page_handling}, \code{path_normalization},
 \code{scheme_relative_handling}, \code{subdomain_levels_to_keep}, \code{host_encoding},
 \code{path_encoding}, \code{url_standard}, \code{port_handling}, \code{query_handling},
 \code{params_keep}, \code{params_drop}, \code{params_case_sensitive}, \code{sort_params},
-\code{empty_param_handling}, \code{decode_plus}. Note \code{url_standard} governs
+\code{empty_param_handling}, \code{decode_plus}, \code{credential_handling}.
+Note \code{url_standard} governs
 \code{case_handling} and \code{path_normalization}, so \code{rurl} rejects an override of
 either while the profile pins a standard selector.}
 }
@@ -32,13 +33,9 @@ frame. URLs are cleaned under pagerankr's explicit canonicalization profile
 (see Details), with any arguments in \code{...} overriding individual knobs.
 }
 \details{
-The canonicalization profile (\code{\link[=canonical_profile]{canonical_profile()}}) pins every \code{rurl} knob
-explicitly so node identities do not depend on \code{rurl}'s own
-(version-dependent) defaults, and keeps the cleaning and domain-filtering
-paths symmetrical. Most knobs equal \code{rurl}'s current defaults; six override
-them because they shape node identity -- \code{path_normalization},
-\code{path_encoding}, \code{url_standard}, \code{port_handling}, \code{host_encoding} and
-\code{query_handling}. In particular \code{path_encoding = "keep"} holds that
+Cleaning and domain filtering share \code{\link[=canonical_profile]{canonical_profile()}} and its crawl
+input defaults. Bare hosts and scheme-relative links get HTTP by default.
+In particular \code{path_encoding = "keep"} holds that
 presentation dial at its only identity-preserving value, and \code{url_standard = "whatwg"} is where the path-identity semantics actually live. See
 \code{\link[=canonical_profile]{canonical_profile()}} for details.
 

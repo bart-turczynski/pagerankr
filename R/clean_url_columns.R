@@ -7,13 +7,14 @@
 #' @param columns A character vector specifying the names of the columns
 #'   containing URLs. Defaults to `c("from", "to")`.
 #' @param ... `rurl::get_clean_url` arguments that override the canonicalization
-#'   profile per key. Recognized knobs are the ones [canonical_profile()] pins:
+#'   profile and crawl defaults, including `scheme_policy`, `scheme_acceptance`,
 #'   `protocol_handling`, `case_handling`, `www_handling`,
 #'   `trailing_slash_handling`, `index_page_handling`, `path_normalization`,
 #'   `scheme_relative_handling`, `subdomain_levels_to_keep`, `host_encoding`,
 #'   `path_encoding`, `url_standard`, `port_handling`, `query_handling`,
 #'   `params_keep`, `params_drop`, `params_case_sensitive`, `sort_params`,
-#'   `empty_param_handling`, `decode_plus`. Note `url_standard` governs
+#'   `empty_param_handling`, `decode_plus`, `credential_handling`.
+#'   Note `url_standard` governs
 #'   `case_handling` and `path_normalization`, so `rurl` rejects an override of
 #'   either while the profile pins a standard selector.
 #'
@@ -45,13 +46,9 @@
 #' print(cleaned_df_custom)
 #'
 #' @details
-#' The canonicalization profile ([canonical_profile()]) pins every `rurl` knob
-#' explicitly so node identities do not depend on `rurl`'s own
-#' (version-dependent) defaults, and keeps the cleaning and domain-filtering
-#' paths symmetrical. Most knobs equal `rurl`'s current defaults; six override
-#' them because they shape node identity -- `path_normalization`,
-#' `path_encoding`, `url_standard`, `port_handling`, `host_encoding` and
-#' `query_handling`. In particular `path_encoding = "keep"` holds that
+#' Cleaning and domain filtering share [canonical_profile()] and its crawl
+#' input defaults. Bare hosts and scheme-relative links get HTTP by default.
+#' In particular `path_encoding = "keep"` holds that
 #' presentation dial at its only identity-preserving value, and `url_standard =
 #' "whatwg"` is where the path-identity semantics actually live. See
 #' [canonical_profile()] for details.

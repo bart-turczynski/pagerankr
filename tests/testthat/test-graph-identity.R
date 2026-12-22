@@ -1,0 +1,132 @@
+test_that("URL variants join before redirects and duplicate weighting", {
+  source_url <- "https://source.example.org/"
+  variants <- c(
+    "http://example.com/a", "//example.com/a", "example.com/a",
+    "EXAMPLE.com/a?utm_source=x", "http://EXAMPLE.com:80/a?utm_source=x"
+  )
+  other <- "http://example.com/a%2Fb"
+  edges <- data.frame(from = source_url, to = c(variants, other), w = 1:6)
+  expect_identical(clean_url_columns(edges)$to, c(rep(variants[1], 5), other))
+
+  redirects <- data.frame(from = "//EXAMPLE.com/a", to = "example.com/b")
+  target <- "http://example.com/b"
+  control <- data.frame(from = source_url, to = c(target, other))
+  for (policy in c("collapse", "count_instances", "aggregate")) {
+    weighted <- policy == "aggregate"
+    actual <- pagerank(
+      edges, redirects_df = redirects, duplicate_edge_policy = policy,
+      weight_col = if (weighted) "w"
+    )
+    control$weight <- switch(policy,
+      collapse = c(1, 1), count_instances = c(5, 1), aggregate = c(15, 6)
+    )
+    reference <- pagerank(
+      control, clean_edge_urls = FALSE, weight_col = "weight"
+    )
+    expect_identical(actual$node_name, reference$node_name)
+    expect_equal(actual$pagerank, reference$pagerank, tolerance = 1e-10)
+    if (policy == "count_instances") {
+      dup <- attr(actual, "transition_audit")$duplicates$duplicate_edges
+      expect_identical(dup$to, target)
+      expect_equal(dup$instance_count, 5)
+      expect_equal(dup$effective_weight, 5)
+    }
+  }
+})
+
+test_that("web defaults retain opaque nodes and respect explicit options", {
+  urls <- c(
+    "ws://EXAMPLE.com:80/a", "mailto:User@Example.com", "/a", "B",
+    "ftp://EXAMPLE.com:21/a", "//EXAMPLE.com/a", "example.com/a", NA
+  )
+  clean <- function(...) {
+    clean_url_columns(data.frame(url = urls), "url", ...)$url
+  }
+  expect_identical(clean(), c(
+    urls[1:4], "ftp://example.com/a", rep("http://example.com/a", 2), NA
+  ))
+  expect_identical(clean(scheme_policy = "require")[7], urls[7])
+  expect_identical(clean(scheme_relative_handling = "error")[6], urls[6])
+  kept <- rurl::get_clean_url(
+    urls[6], url_standard = "whatwg", scheme_relative_handling = "keep",
+    scheme_policy = "infer", scheme_acceptance = "web"
+  )
+  expect_identical(
+    clean(scheme_relative_handling = "keep")[6],
+    if (is.na(kept)) urls[6] else unname(kept)
+  )
+  expect_identical(
+    clean(scheme_relative_handling = "https")[6], "https://example.com/a"
+  )
+  expect_identical(
+    clean(scheme_acceptance = "general")[1], "ws://example.com/a"
+  )
+})
+
+test_that("filter keys follow the cleaned host for raw and cleaned endpoints", {
+  links <- data.frame(
+    from = "//www.example.com/a",
+    to = c("www.example.com/b", "https://sub.example.com/b", "other.org/b"),
+    id = 1:3
+  )
+  for (prefix in c("", "https://")) {
+    domain <- paste0(prefix, "example.com")
+    third <- paste0(prefix, "other.org")
+    for (params in list(
+      list(www_handling = "strip"),
+      list(www_handling = "strip", subdomain_levels_to_keep = 0L)
+    )) {
+      cleaned <- do.call(clean_url_columns, c(list(links), params))
+      expected <- if (is.null(params$subdomain_levels_to_keep)) 1L else 1:2
+      for (input in list(links, cleaned)) {
+        filter <- function(...) {
+          filter_links_by_domain(input, rurl_params = params, ...)$id
+        }
+        expect_identical(filter(keep_hosts = domain), expected)
+        expect_identical(filter(ignore_hosts = third), 1:2)
+        expect_identical(filter(keep_domains = domain), 1:2)
+        expect_identical(filter(ignore_domains = third), 1:2)
+      }
+    }
+  }
+})
+
+test_that("stripping protocols does not invalidate admitted hosts", {
+  links <- data.frame(
+    from = "https://www.example.com/a",
+    to = c("https://example.com/b", "https://other.org/b", "example.com/c")
+  )
+  out <- filter_links_by_domain(
+    links, keep_hosts = "https://example.com",
+    rurl_params = list(
+      scheme_policy = "require", protocol_handling = "strip",
+      www_handling = "strip"
+    )
+  )
+  expect_identical(out$to, links$to[1])
+})
+
+test_that("a subdomain limit alone scopes hosts by their cleaned spelling", {
+  links <- data.frame(
+    from = "https://sub.example.com/a",
+    to = c("https://example.com/b", "https://other.org/b")
+  )
+  out <- filter_links_by_domain(
+    links, keep_hosts = "https://example.com",
+    rurl_params = list(subdomain_levels_to_keep = 0L)
+  )
+  expect_identical(out$to, links$to[1])
+})
+
+test_that("IDN selectors include just the equivalent host after www removal", {
+  links <- data.frame(
+    from = "https://www.m\u00fcnchen.de/a",
+    to = c("//xn--mnchen-3ya.de/b", "other.de/b")
+  )
+  for (host in c("m\u00fcnchen.de", "https://www.xn--mnchen-3ya.de")) {
+    out <- filter_links_by_domain(
+      links, keep_hosts = host, rurl_params = list(www_handling = "strip")
+    )
+    expect_identical(out$to, links$to[1])
+  }
+})

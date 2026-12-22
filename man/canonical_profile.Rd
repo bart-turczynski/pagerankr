@@ -10,15 +10,9 @@ canonical_profile()
 A named list of \code{rurl} canonicalization arguments.
 }
 \description{
-The explicit set of \code{rurl} canonicalization arguments that
-determine a pagerankr node identity (scheme + host + path). Every knob that
-\emph{shapes that key} is pinned here with an explicit value, so node keys never
-depend on \code{rurl}'s own defaults -- which have changed across \code{rurl}
-versions (e.g. \code{case_handling} flipped from \code{"keep"} to \code{"lower_host"}) and
-previously desynced the pagerankr <-> semantic join. Knobs that only govern
-components the key drops (port, query, fragment, userinfo) are deliberately
-left unpinned -- see the "Knobs deliberately left unpinned" note in
-@details.
+The shared \code{rurl} arguments for canonical node keys.
+\code{\link[=clean_url_columns]{clean_url_columns()}} and \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} also set the crawl
+input defaults described below.
 }
 \details{
 The canonical node key is \strong{scheme + host + non-default port +
@@ -86,15 +80,22 @@ All twenty of these arguments are accepted by both
 (the domain-filtering path), so one profile drives both and the two paths
 stay symmetrical.
 
-\strong{Knobs deliberately left unpinned.} \code{rurl::get_clean_url()} has grown
-options that govern components the node key does not carry, or that select
-a parsing route rather than a key component:
+\strong{Crawl inputs.} For cleaning and filtering, pagerankr supplies
+\code{scheme_policy = "infer"} and \code{scheme_acceptance = "web"}. Bare hosts
+such as \code{example.com/a} get HTTP. Under WHATWG, pagerankr also supplies
+\code{scheme_relative_handling = "http"} for links such as \verb{//example.com/a}.
+This preserves the graph keys produced with \code{rurl} 3.1.0. Explicit
+arguments take precedence. In particular, passing the entire shared
+profile explicitly requests \code{scheme_relative_handling = "keep"}, which
+newer \code{rurl} rejects for WHATWG references without a base. Use
+\code{\link[=clean_url_columns]{clean_url_columns()}} with its defaults to reproduce the graph keys.
+
+\strong{Other parsing options.}
 \itemize{
 \item \code{source} (default \code{"all"}) -- the public-suffix source, reachable only
 through \code{www_handling}/\code{subdomain_levels_to_keep}, both pinned to values
 that do not consult it.
-\item Added in \code{rurl} 2.7.0: \code{scheme_policy} (default \code{"infer"}),
-\code{scheme_acceptance} (default \code{"web"}), \code{engine} (default \code{NULL}) and
+\item Added in \code{rurl} 2.7.0: \code{engine} (default \code{NULL}) and
 \code{profile} (default \code{NULL}, an unrelated \code{rurl} concept that merely shares
 a name with this function). In particular \code{profile = "seo"} is \strong{not}
 used and must not be: it bundles \code{protocol_handling = "https"},
@@ -106,18 +107,6 @@ canonicalization time makes the redirect row self-referential, which
 the fold map drops as a no-op -- the hop is erased before anything can
 audit or report it.
 }
-
-Under the scheme+host+path key these have no visible effect at their
-defaults, so pinning them would add noise without changing identity. They
-are intentionally \strong{not} part of this profile; instead
-\code{test-canonicalization.R} guards them from two sides, so a \code{rurl} change
-is caught on the pagerankr side rather than silently changing node
-identity: a behavioral guard asserts that a canonical key really does drop
-the port, query and fragment (catching a default \emph{flip}), and a surface
-guard reads \code{rurl}'s own formals and fails on any argument this profile
-has neither pinned nor listed above (catching an \emph{addition}). A committed
-node-key probe covering the cross-platform parse-determinism risk surface
-pins the keys themselves.
 
 The cross-repo contract requires \strong{semantic} to pin the identical profile;
 change both repos together.

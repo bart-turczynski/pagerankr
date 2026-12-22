@@ -274,19 +274,38 @@ filter_links_by_domain <- function(edge_list_df,
 #
 # All extraction routes through `rurl::safe_parse_urls()` under the resolved
 # canonicalization profile (`rurl_profile`), the SAME knobs that clean the node
-# URLs, so filter keys and node keys are derived identically. The profile's
-# `protocol_handling = "keep"` adds a scheme to scheme-less input (and handles
-# scheme-relative `//`) and `case_handling = "lower_host"` lowercases the host,
-# so no local scheme-prepending or lower-casing is needed. `tld_source`
+# URLs, so filter keys and node keys are derived identically. `tld_source`
 # (= `psl_section`) selects the PSL section for the registrable domain.
 
 #' Parse a vector of strings for filtering under the canonicalization profile
 #' @noRd
 .parse_for_filter <- function(urls, psl_section, rurl_profile) {
-  do.call(
+  parsed <- do.call(
     rurl::safe_parse_urls,
     c(list(urls), rurl_profile, list(tld_source = psl_section))
   )
+  # Newer rurl applies www and subdomain policies to clean_url only.
+  # Read that URL's authority without applying either transformation twice.
+  # Keep the parsed fields when rurl supplies no cleaned URL.
+  if (!identical(rurl_profile$www_handling, "none") ||
+      !is.null(rurl_profile$subdomain_levels_to_keep)) {
+    use <- !is.na(parsed$clean_url)
+    if (any(use)) {
+      # The first parse already enforced scheme_policy. A cleaned URL
+      # can lack a scheme after protocol_handling = "strip".
+      rurl_profile$scheme_policy <- "infer"
+      rurl_profile$www_handling <- "none"
+      rurl_profile$subdomain_levels_to_keep <- NULL
+      cleaned <- do.call(
+        rurl::safe_parse_urls,
+        c(list(parsed$clean_url[use]), rurl_profile,
+          list(tld_source = psl_section))
+      )
+      parsed$host[use] <- cleaned$host
+      parsed$domain_ascii[use] <- cleaned$domain_ascii
+    }
+  }
+  parsed
 }
 
 #' Resolve domain strings (extract registrable domain)
@@ -337,7 +356,7 @@ filter_links_by_domain <- function(edge_list_df,
 
 #' Build named host/domain lookup maps for a vector of URLs
 #'
-#' Parses each unique URL ONCE via `rurl::safe_parse_urls()` and reads the
+#' Parses unique URLs via `rurl::safe_parse_urls()` and reads the
 #' `host` and `domain_ascii` columns under the resolved canonicalization
 #' profile. Host uses the profile's encoding; the registrable domain uses
 #' `domain_ascii` (canonical Punycode, independent of the profile's
