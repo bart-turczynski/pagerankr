@@ -119,6 +119,18 @@ test_that("weights use stable source totals and preserve placement order", {
   expect_equal(result$pagerank, reference$pagerank)
 })
 
+test_that("encoded numbers never enter plain matrix arithmetic", {
+  d <- surfer_choices()
+  edges <- d[1:3, ]
+  encoded <- function(x) structure(x, class = "encoded_number")
+  expect_error(reasonable_surfer(d, "depth", encoded(1)), "lambda")
+  expect_error(model_link_weights(edges, encoded(c(depth = 1))), "coefs")
+  d$depth <- encoded(d$depth)
+  edges$depth <- encoded(edges$depth)
+  expect_error(reasonable_surfer(d, "depth"), "plain numeric")
+  expect_error(model_link_weights(edges, c(depth = 1)), "plain numeric")
+})
+
 test_that("scoring rejects exits, missing features and invalid weights", {
   d <- surfer_choices()
   expect_error(model_link_weights(d, c(depth = 1)), "exit")

@@ -52,11 +52,17 @@ are proportional to the exponential of utility. An impression showing no
 links contributes no information. Missing feature values are allowed only
 on exits. A positive penalty can stabilize sparse or separated features.
 
+Use plain numeric or logical vectors. Convert encoded values such as
+\code{integer64} to ordinary numbers before fitting or scoring, checking that
+the conversion preserves the precision you need.
+
 When scoring, the link intercept cancels. The resulting probabilities
 divide the outgoing weight among links and do not estimate how often a
 visitor exits. Assign them to a column and pass its name as \code{weight_col}
-to \code{\link[=compute_pagerank]{compute_pagerank()}} or \code{\link[=pagerank]{pagerank()}}. When combining placements for
-the same destination, sum their weights.
+to \code{\link[=compute_pagerank]{compute_pagerank()}} or \code{\link[=pagerank]{pagerank()}}. With \code{\link[=pagerank]{pagerank()}}, set
+\code{duplicate_edge_policy = "aggregate"} to sum weights for placements
+that share a destination, including after redirects or URL folding.
+The default keeps only the first weight for each pair.
 }
 \examples{
 impressions <- data.frame(

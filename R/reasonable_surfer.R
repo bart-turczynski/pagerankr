@@ -30,11 +30,17 @@
 #' links contributes no information. Missing feature values are allowed only
 #' on exits. A positive penalty can stabilize sparse or separated features.
 #'
+#' Use plain numeric or logical vectors. Convert encoded values such as
+#' `integer64` to ordinary numbers before fitting or scoring, checking that
+#' the conversion preserves the precision you need.
+#'
 #' When scoring, the link intercept cancels. The resulting probabilities
 #' divide the outgoing weight among links and do not estimate how often a
 #' visitor exits. Assign them to a column and pass its name as `weight_col`
-#' to [compute_pagerank()] or [pagerank()]. When combining placements for
-#' the same destination, sum their weights.
+#' to [compute_pagerank()] or [pagerank()]. With [pagerank()], set
+#' `duplicate_edge_policy = "aggregate"` to sum weights for placements
+#' that share a destination, including after redirects or URL folding.
+#' The default keeps only the first weight for each pair.
 #'
 #' @return `reasonable_surfer()` returns a named numeric vector starting
 #'   with `(Intercept)` followed by the coefficients in `feature_cols` order.
@@ -60,7 +66,7 @@
 #'                  weight_col = "weight", weight_expected_total = 1)
 reasonable_surfer <- function(choices, feature_cols, lambda = 1) {
   if (!is.numeric(lambda) || length(lambda) != 1L || !is.null(dim(lambda)) ||
-      !is.finite(lambda) || lambda < 0) {
+      is.object(lambda) || !is.finite(lambda) || lambda < 0) {
     stop("lambda must be one finite nonnegative number.", call. = FALSE)
   }
   group <- .choice_strata(choices)
@@ -130,9 +136,10 @@ reasonable_surfer <- function(choices, feature_cols, lambda = 1) {
   x <- matrix(0, nrow(data), length(cols))
   for (i in seq_along(cols)) {
     feature <- data[[cols[i]]]
-    if (!(is.numeric(feature) || is.logical(feature)) ||
+    if (is.object(feature) || !(is.numeric(feature) || is.logical(feature)) ||
         !is.null(dim(feature)) || !all(is.finite(feature[link]))) {
-      stop("Link feature ", cols[i], " must be finite numeric or logical.",
+      stop("Link feature ", cols[i], " must be plain numeric or logical",
+           " with finite values.",
            call. = FALSE)
     }
     x[link, i] <- feature[link]
@@ -154,8 +161,9 @@ model_link_weights <- function(features, coefs, from_col = "source") {
       (!is.logical(features$is_exit) || !isFALSE(any(features$is_exit)))) {
     stop("Score only displayed links, without exit rows.", call. = FALSE)
   }
-  if (!is.numeric(coefs) || !is.null(dim(coefs)) || !all(is.finite(coefs)) ||
-      is.null(names(coefs)) || anyDuplicated(names(coefs))) {
+  if (!is.numeric(coefs) || is.object(coefs) || !is.null(dim(coefs)) ||
+      !all(is.finite(coefs)) || is.null(names(coefs)) ||
+      anyDuplicated(names(coefs))) {
     stop("Supply finite coefs with unique names.", call. = FALSE)
   }
   coefs <- coefs[names(coefs) != "(Intercept)"]
