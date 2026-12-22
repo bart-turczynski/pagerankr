@@ -600,7 +600,8 @@ compute_pagerank <- function(edge_list_df,
 #' @keywords internal
 #' @noRd
 .effective_pagerank_weights <- function(graph, weights = NULL) {
-  if (is.null(weights)) weights <- igraph::E(graph)$weight
+  # Only weight can be present. Avoid E(graph) naming every edge.
+  if (is.null(weights)) weights <- igraph::edge_attr(graph)[["weight"]]
   if (is.null(weights) || all(is.na(weights))) {
     return(rep(1, igraph::ecount(graph)))
   }

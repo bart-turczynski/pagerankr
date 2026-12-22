@@ -3,6 +3,8 @@
 #
 # Usage, from the repository root, in a fresh process:
 #   Rscript --vanilla scripts/benchmark-pagerank.R [root] [--runs N]
+#   Rscript --vanilla scripts/benchmark-pagerank.R --memory N shape path mode
+#     [root] (see design/performance.md for the two separate memory runs)
 #
 # Loads the checkout at `root` (default ".") with pkgload, builds the seeded
 # 5,000-URL / 50,000-edge input, and reports:
@@ -19,6 +21,16 @@
 # output stays in tempdir() and out of git; record aggregates in notes/.
 
 args <- commandArgs(trailingOnly = TRUE)
+memory <- NULL
+if ("--memory" %in% args) {
+  stopifnot(args[1] == "--memory", length(args) %in% 5:6,
+            args[2] %in% c("100000", "1000000"),
+            args[3] %in% c("uniform", "skew"),
+            args[4] %in% c("single", "grid", "sensitivity"),
+            args[5] %in% c("alloc", "peak"))
+  memory <- args[2:5]
+  args <- args[-(1:5)]
+}
 child <- "--child" %in% args
 runs <- 5L
 runs_at <- which(args == "--runs")
@@ -32,16 +44,25 @@ root <- if (length(positional) > 0) positional[1] else "."
 root <- normalizePath(root, mustWork = TRUE)
 
 seed <- 42L
-bench_input <- function() {
+bench_input <- function(n = 50000L, shape = "uniform") {
   set.seed(seed)
-  urls <- paste0("https://example.org/", seq_len(5000))
+  urls <- paste0("https://example.org/", seq_len(n / 10))
+  if (shape == "skew") {
+    size <- n * 0.75
+    edges <- data.frame(
+      from = sample(urls[seq_len(n * 0.09)], size, replace = TRUE),
+      to = sample(urls, size, replace = TRUE, prob = seq_along(urls)^(-0.85))
+    )
+    return(rbind(edges, edges[seq_len(n / 4), ]))
+  }
   data.frame(
-    from = sample(urls, 50000, replace = TRUE),
-    to = sample(urls, 50000, replace = TRUE)
+    from = sample(urls, n, replace = TRUE),
+    to = sample(urls, n, replace = TRUE)
   )
 }
+alphas <- c(0.7, 0.8, 0.85, 0.9, 0.95)
 bench_grid <- stats::setNames(
-  lapply(c(0.7, 0.8, 0.85, 0.9, 0.95), function(d) list(damping = d)),
+  lapply(alphas, function(d) list(damping = d)),
   letters[1:5]
 )
 run_grid <- function(edges) {
@@ -52,6 +73,36 @@ run_grid <- function(edges) {
 }
 
 suppressMessages(pkgload::load_all(root, quiet = TRUE, export_all = FALSE))
+
+# One integrated workload per process. Keep profiling out of RSS runs.
+profile_alloc <- function(run) {
+  stopifnot(capabilities("profmem"))
+  invisible(run())
+  path <- tempfile()
+  on.exit(unlink(path))
+  utils::Rprofmem(path, threshold = 65536)
+  tryCatch(invisible(run()), finally = utils::Rprofmem(NULL))
+  lines <- readLines(path)
+  bytes <- suppressWarnings(as.numeric(sub(" .*", "", lines)))
+  helper <- grepl(".effective_pagerank_weights", lines, fixed = TRUE)
+  cat("large R bytes", sum(bytes, na.rm = TRUE),
+      "including weight lookup and fallback", sum(bytes[helper], na.rm = TRUE),
+      "\n")
+}
+if (!is.null(memory)) {
+  edges <- bench_input(as.integer(memory[1]), memory[2])
+  run <- switch(memory[3],
+    single = function() pagerankr::pagerank(edges, clean_edge_urls = FALSE,
+      self_loops = "drop", duplicate_edge_policy = "collapse"),
+    grid = function() run_grid(edges),
+    sensitivity = function() pagerankr::damping_sensitivity(edges, alphas,
+      clean_edge_urls = FALSE, self_loops = "drop",
+      duplicate_edge_policy = "collapse")
+  )
+  cat(memory, "\n")
+  if (memory[4] == "alloc") profile_alloc(run) else invisible(run())
+  quit(save = "no", status = 0)
+}
 
 # Child mode: one fresh process for the peak-RSS measurement.
 if (child) {

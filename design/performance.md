@@ -39,3 +39,31 @@ memory. Profile before optimizing, keep graph operations sparse and report
 any time versus memory tradeoff. For local crawl validation follow
 [AGENTS.md](../AGENTS.md) and record aggregate measurements only in
 `notes/`. Keep raw exports and profiling output out of source control.
+
+## Large input memory runs
+
+Run one workload at a time in a fresh process. For example, on macOS
+with the thread limits set as in the [measurement notes](../notes/pagerank-memory.md),
+run these two commands separately from the package root.
+
+```sh
+Rscript --vanilla scripts/benchmark-pagerank.R --memory 100000 uniform grid alloc
+/usr/bin/time -l Rscript --vanilla scripts/benchmark-pagerank.R --memory 100000 uniform grid peak
+```
+
+Choose the input size (`100000` or `1000000` rows), shape (`uniform` or
+`skew`) and call (`single`, `grid` or `sensitivity`). To compare revisions,
+pass another checkout's path as the last argument to the same script.
+Check available memory before increasing the size.
+
+- `alloc` warms up once, then profiles one call with an Rprofmem threshold
+  of 65,536 bytes. The helper subtotal is part of the total. Both sum
+  numeric allocation records and exclude page events and native allocations.
+- `peak` executes one call without profiling or warm-up. Read maximum
+  resident set size from the external timer (bytes on macOS, KiB with GNU
+  `/usr/bin/time -v`). This includes startup, package loading and generation.
+
+Keep the full residual on every solve. For the scorer's graphs, the only
+possible edge attribute is `weight`. Reading the attribute list avoids
+constructing endpoint names on igraph 2.3.4. Recheck that tradeoff if the
+graph starts carrying other large attributes.
