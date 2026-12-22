@@ -172,7 +172,7 @@ test_that("a negative seed weight identifies the topic before alignment", {
   )
 })
 
-test_that("topic and seed priors filter unusable URLs before checking weights", {
+test_that("topic and seed priors drop unusable URLs before checking weights", {
   seeds <- data.frame(
     url = c("/ai", "/ai-demo", "", NA), weight = c(0, NA, -1, -2)
   )
