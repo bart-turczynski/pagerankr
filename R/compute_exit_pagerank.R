@@ -51,6 +51,15 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
                                   from_col = "from", to_col = "to",
                                   vertex_col_name = "node_name",
                                   eps = 1e-12, niter = 1000L) {
+  .compute_exit_walk(
+    edge_list_df, exit_prob, vertices_df, prior_df, weight_col, from_col,
+    to_col, vertex_col_name, eps, niter
+  )
+}
+
+.compute_exit_walk <- function(edge_list_df, exit_prob, vertices_df, prior_df,
+                               weight_col, from_col, to_col, vertex_col_name,
+                               eps, niter, dwell_time = NULL) {
   if (is.null(eps) || is.null(niter)) {
     stop("`eps` and `niter` must be supplied as numbers.", call. = FALSE)
   }
@@ -72,13 +81,23 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   )
   nodes <- if (is.null(graph)) character() else igraph::V(graph)$name
   exits <- .align_exit_prob(exit_prob, nodes)
+  if (!is.null(dwell_time)) dwell_time <- .align_dwell_time(dwell_time, nodes)
   entrance <- .exit_entrance_prior(prior_df, nodes)
   if (is.null(graph)) {
     return(.empty_pagerank_result("node_name", "pagerank"))
   }
 
-  fit <- .solve_exit_pagerank(graph, exits, entrance, eps, niter)
+  if (!is.null(dwell_time) && !is.null(prior_df) && nrow(prior_df) > 0) {
+    index <- match(as.character(prior_df[["url"]]), nodes)
+    .check_browse_underflow(entrance[index],
+      !is.na(index) & prior_df[["weight"]] > 0
+    )
+  }
+  fit <- .solve_exit_pagerank(graph, exits, entrance, eps, niter, dwell_time)
   out <- data.frame(node_name = nodes, pagerank = fit$scores)
+  if (!is.null(dwell_time)) {
+    out$browserank <- .residence_share(fit$scores, dwell_time)
+  }
   if (!is.null(prior_df)) out$prior_weight <- entrance
   attr(out, "convergence") <- fit$convergence
   out
@@ -141,7 +160,8 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   }
 }
 
-.solve_exit_pagerank <- function(graph, exits, entrance, eps, niter) {
+.solve_exit_pagerank <- function(graph, exits, entrance, eps, niter,
+                                 dwell_time = NULL) {
   edges <- igraph::as_edgelist(graph, names = FALSE)
   from <- edges[, 1]
   to <- edges[, 2]
@@ -154,10 +174,21 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   }
   exits[totals == 0] <- 1
   follow <- (weights / totals[from]) * (1 - exits[from])
+  if (!is.null(dwell_time)) {
+    .check_browse_underflow(follow, weights > 0 & exits[from] < 1)
+  }
 
   # Keep the reset separate so even a dense prior costs one vector per step.
   step <- function(x) {
-    sum(x * exits) * entrance + incoming(x[from] * follow)
+    reset <- x * exits
+    starts <- sum(reset) * entrance
+    traffic <- x[from] * follow
+    if (!is.null(dwell_time)) {
+      .check_browse_underflow(reset, x > 0 & exits > 0)
+      .check_browse_underflow(starts, any(reset > 0) & entrance > 0)
+      .check_browse_underflow(traffic, x[from] > 0 & follow > 0)
+    }
+    starts + incoming(traffic)
   }
 
   candidate <- step(entrance)
@@ -165,18 +196,24 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
     scores <- candidate / sum(candidate)
     candidate <- step(scores)
     residual <- sum(abs(candidate - scores))
-    if (residual <= eps) break
+    tol_met <- residual <= eps
+    if (!is.null(dwell_time) && (tol_met || iter == niter)) {
+      dwell_residual <- .dwell_residual(scores, candidate, dwell_time)
+      tol_met <- tol_met && dwell_residual <= eps
+    }
+    if (tol_met) break
   }
-  if (residual > eps) {
+  if (!tol_met) {
     warning("Exit PageRank did not converge after ", niter, " iterations.",
       call. = FALSE
     )
   }
-  list(
-    scores = scores,
-    convergence = new_pagerank_convergence(
-      algo = "power", iters = iter, residual = residual, tol = eps,
-      tol_met = residual <= eps, eps = eps, niter = niter
-    )
+  convergence <- new_pagerank_convergence(
+    algo = "power", iters = iter, residual = residual, tol = eps,
+    tol_met = tol_met, eps = eps, niter = niter
   )
+  if (!is.null(dwell_time)) {
+    convergence$dwell_residual <- dwell_residual
+  }
+  list(scores = scores, convergence = convergence)
 }

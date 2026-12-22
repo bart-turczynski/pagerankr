@@ -1,0 +1,111 @@
+---
+title: "BrowseRank and time spent on a page"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{BrowseRank and time spent on a page}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(pagerankr)
+```
+
+Which page would you most often see if you looked at a random instant
+during a long sequence of visits? A short stop at a
+busy home page can account for less time than a long read on a guide.
+
+## A three-page example
+
+In this synthetic example every session starts at Home. One in five
+visits to Home ends there. Among visitors who continue, three in four
+choose Guide and one in four chooses Prices. Guide links back to Home.
+Prices has no outgoing links, so the next visit always starts a new
+session. The time on Prices still counts.
+
+```{r visits}
+links <- data.frame(
+  from = c("Home", "Home", "Guide"),
+  to = c("Guide", "Prices", "Home"),
+  clicks = c(30, 10, 15)
+)
+starts <- data.frame(url = "Home", weight = 50)
+exits <- c(Home = 0.2, Guide = 0.5, Prices = 1)
+seconds <- c(Guide = 60, Prices = 30, Home = 10)
+
+result <- compute_browserank(
+  links, exits, seconds, prior_df = starts, weight_col = "clicks"
+)
+result
+```
+
+For every 100 visits to Home, expect 60 visits to Guide and 20 to
+Prices. Home gets 100 of the 180 visits, but only 1,000 seconds.
+Guide gets 3,600 seconds and Prices gets 600. So Guide accounts for
+one third of visits and about 69% of browsing time.
+
+```{r check}
+guide <- result$node_name == "Guide"
+stopifnot(
+  attr(result, "convergence")$tol_met,
+  abs(result$visit_share[guide] - 1 / 3) < 1e-10,
+  abs(result$browserank[guide] - 3600 / 5200) < 1e-10
+)
+```
+
+## From visits to time
+
+Weighted PageRank uses a common exit probability of one minus the
+damping factor. The discrete model in `compute_exit_pagerank()` (F1)
+lets this probability vary by page. Both models distribute a continuing
+visit in proportion to outgoing edge weights. Exits and dangling pages
+restart from the entrance distribution, uniform by default.
+
+The continuous-time model in `compute_browserank()` (F2) uses the same
+visit transition matrix `P`. At page `i` an independent exponential
+clock with mean `t[i]` runs before the next choice. A self-link or a
+restart on the same page starts a new clock. Time between sessions is
+zero. These assumptions give the generator `Q = diag(1 / t) %*% (P - I)`,
+where `I` is the identity matrix.
+
+The stationary visit row vector `v` satisfies `v %*% P = v`. Multiplying
+each visit share by its mean time cancels the rate in that row of `Q`.
+After normalization the time shares satisfy `shares %*% Q = 0`.
+We can check this directly on the three pages in graph order.
+
+```{r balance}
+P <- rbind(Home = c(0.2, 0.6, 0.2), Guide = c(1, 0, 0), Prices = c(1, 0, 0))
+t <- seconds[result$node_name]
+Q <- diag(1 / t) %*% (P - diag(3))
+mass <- result$visit_share * t
+shares <- mass / sum(mass)
+stopifnot(
+  max(abs(shares - result$browserank)) < 1e-10,
+  max(abs(shares %*% Q)) < 1e-10
+)
+```
+
+Changing seconds to minutes cancels in the ratio. Equal mean times
+recover F1. With equal exit probabilities as well, the same entrances and
+links give the weighted PageRank walk. At zero exit probability the
+damping factor is one. The default PRPACK solver in `compute_pagerank()`
+can return `NaN` at this boundary even for a unique stationary solution.
+
+## Preparing inputs and checking the fit
+
+Use the same final page names for transitions, entrances, exits and
+times. Supply a positive finite mean per visit in a single unit for
+every page, including any isolates in `vertices_df`. If using GA4
+engagement time as a proxy for dwell, divide total engagement time by
+the matching visit count after combining records for each page. Total
+time alone would count visit frequency twice. A missing measurement
+needs an explicit modeling decision. The solver supplies no default.
+
+Check `attr(result, "convergence")$tol_met`. The solver checks changes
+in both visits and time, since a rare page can have a long dwell.
+With zero exit probabilities a visit walk can cycle, or its stationary
+distribution can depend on where visitors start. If iteration stops
+with a warning, treat both columns as the last estimates. A periodic
+visit walk can fail this numerical check even when the continuous-time
+model has a unique stationary distribution.
