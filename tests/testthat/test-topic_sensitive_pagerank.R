@@ -551,4 +551,23 @@ describe("topic_sensitive_pagerank against explicit walks", {
     expect_true(startsWith(got$messages, "TIPR prior aligned"))
     expect_identical(got$warnings, fallback_warning("none"))
   })
+
+  it("binds prior_verb before forwarding solver options", {
+    selected <- c("/a", "/d")
+    got <- conditions_of(run_ts(prior_verb = TRUE, vids = selected))
+    expect_identical(got$warnings, character(0))
+    expect_length(got$messages, length(topics))
+    expect_true(all(startsWith(got$messages, "TIPR prior aligned")))
+    expect_walk(got$value, "graded", want_graded[selected])
+    expect_walk(got$value, "plain", want_plain[selected])
+
+    expect_error(
+      run_ts(prior_verb = NA),
+      "`prior_verbose` must be TRUE or FALSE"
+    )
+    expect_warning(
+      run_ts(tp = list(ok = "/a"), prior_verb = FALSE, vids = "/missing"),
+      "igraph::page_rank computation failed: Invalid vertex names"
+    )
+  })
 })
