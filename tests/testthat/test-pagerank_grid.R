@@ -105,6 +105,35 @@ describe("pagerank_grid graph preparation", {
     expect_match(warnings$text[c(2, 4)], "computation failed")
   })
 
+  it("evaluates dynamic URL policies per model, including presets", {
+    urls <- data.frame(from = "https://www.example.org/a",
+                       to = "https://example.org/b")
+    seen <- grid_probe()
+    policy <- function() {
+      if (seen$count == 1L) "keep" else "strip"
+    }
+    options <- list(rurl_params = list(www_handling = as.call(list(policy))))
+    for (args in list(options, list(preset = options))) {
+      seen$count <- 0L
+      grid <- do.call(pagerank_grid, c(
+        list(urls, list(a = list(), b = list())), args
+      ))
+      expect_identical(seen$count, 2L)
+      www <- grepl("www", grid$node_name, fixed = TRUE)
+      expect_identical(unique(grid$model_id[www]), "a")
+    }
+  })
+
+  it("keeps cache bindings out of quoted argument lookup", {
+    params <- list(a = list(), b = list(
+      damping = quote(get0("model", inherits = FALSE, ifnotfound = 0.7))
+    ))
+    grid <- pagerank_grid(edges, params, clean_edge_urls = FALSE)
+    single <- pagerank(edges, clean_edge_urls = FALSE, damping = 0.7)
+    expect_equal(grid$pagerank[grid$model_id == "b"], single$pagerank,
+                 tolerance = 1e-12)
+  })
+
   it("handles empty graphs and validates later damping values", {
     seen <- grid_probe()
     params <- list(a = list(), b = list(damping = 0.7))

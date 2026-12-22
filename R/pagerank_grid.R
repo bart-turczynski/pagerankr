@@ -126,6 +126,24 @@ pagerank_grid <- function(edge_list_df,
   call_args
 }
 
+# Leave positional, abbreviated, forwarded and unevaluated arguments on the
+# ordinary path. URL cleaning uses do.call() again, so even identical calls
+# inside rurl_params could select different node identities on each run.
+.grid_static_args <- function(args) {
+  known <- setdiff(names(formals(pagerank)), "...")
+  if (length(names(args)) != length(args) ||
+      anyDuplicated(names(args)) > 0L || !all(names(args) %in% known) ||
+      any(vapply(args, is.language, logical(1)))) {
+    return(FALSE)
+  }
+  preset <- args[["preset"]]
+  if (is.list(preset) && !.grid_static_args(preset)) {
+    return(FALSE)
+  }
+  params <- args[["rurl_params"]]
+  !is.list(params) || !any(vapply(params, is.language, logical(1)))
+}
+
 # Keep pagerank() in charge of preset expansion, argument matching, validation
 # and scoring. Only this grid's local copy sees the memoized preparation
 # stage. Neither the package namespace nor a subsequent grid shares its state.
@@ -177,8 +195,14 @@ pagerank_grid <- function(edge_list_df,
                                edge_to_col) {
   results_list <- vector("list", length(params_grid))
   model_names <- names(params_grid)
-  model <- if (length(params_grid) > 1L) .grid_pagerank() else pagerank
-  known <- setdiff(names(formals(pagerank)), "...")
+  # Quoted values in do.call() look up names in this frame. Keep the
+  # original bindings intact for grids that need independent calls.
+  if (length(params_grid) > 1L &&
+      !is.language(redirects_df) && !is.language(edge_from_col) &&
+      !is.language(edge_to_col) && .grid_static_args(common_args) &&
+      all(vapply(params_grid, .grid_static_args, logical(1)))) {
+    pagerank <- .grid_pagerank()
+  }
 
   for (i in seq_along(params_grid)) {
     call_args <- .build_grid_call_args(
@@ -190,14 +214,7 @@ pagerank_grid <- function(edge_list_df,
       common_args = common_args
     )
 
-    # Leave positional, abbreviated, forwarded and unevaluated arguments
-    # to the ordinary call path, including any subsequent models.
-    if (anyDuplicated(names(call_args)) > 0L ||
-        !all(names(call_args) %in% known) ||
-        any(vapply(call_args, is.language, logical(1)))) {
-      model <- pagerank
-    }
-    pr_result <- do.call(model, call_args)
+    pr_result <- do.call(pagerank, call_args)
 
     if ("model_id" %in% names(pr_result)) {
       stop(
