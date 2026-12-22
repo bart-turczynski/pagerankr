@@ -10,7 +10,7 @@
 
 ## Bug fixes
 
-* With `reverse = TRUE`, `pagerank()` now sends reverse walks entering an out-of-scope fold to the leak sink when `out_of_scope_fold = "leak"` (#19).
+* With `out_of_scope_fold = "leak"`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).
 * `pagerank_grid()` now fills absent columns with `NA` when combining models and rejects `model_id` as a custom node or score column name (#28).
 * With rurl versions after 3.1.0, `rurl_params = list(host_encoding = "keep")` no longer splits an IDN host from its punycode form (WHATWG URL, host parsing) (`PAGE-ipvachda`).
 * Case-insensitive matching of Screaming Frog headers, XPath regions, placement labels and hosts no longer depends on the locale (`PAGE-vzetnwuu`).

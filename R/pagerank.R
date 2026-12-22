@@ -974,8 +974,8 @@ pagerank <- function(
     as.character(edge_list_df[[edge_from_col]]),
     as.character(edge_list_df[[edge_to_col]])
   )))
-  # Route in walk direction. compute_pagerank() transposes the stored
-  # edges later, so a reverse walk enters the sink via the from column.
+  # Route in walk direction. The solver transposes the stored edges
+  # later, so a reverse walk enters the sink via the from column.
   leaked <- .route_leak_sources(
     edge_list_df = edge_list_df,
     all_vertex_universe = all_vertex_universe,

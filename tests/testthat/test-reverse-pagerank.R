@@ -270,6 +270,25 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
     }
   })
 
+  it("checks normalized weights at the source of each reverse leak step", {
+    edges <- data.frame(from = c("A", "B"), to = c("B", "A"), w = 1)
+    run <- function(edges, reverse) {
+      pagerank(edges,
+        canonicals_df = data.frame(from = "A", to = "outside"),
+        clean_edge_urls = FALSE, clean_canonical_urls = FALSE,
+        weight_col = "w", weight_expected_total = 1,
+        reverse = reverse, out_of_scope_fold = "leak"
+      )
+    }
+    rev_pr <- run(edges, TRUE)
+    fwd <- run(data.frame(from = edges$to, to = edges$from, w = 1), FALSE)
+    expect_identical(rev_pr$node_name, "B")
+    expect_equal(rev_pr$pagerank, fwd$pagerank)
+    expect_equal(attr(rev_pr, "transition_audit")$mass$leaked, 0.85)
+    edges$w[1] <- 0.5
+    expect_error(run(edges, TRUE), "total")
+  })
+
   it("preserves weighted reverse choices between a real page and a leak", {
     edges <- data.frame(
       from = factor(c("A", "B", "C", "D")),
