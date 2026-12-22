@@ -7,7 +7,8 @@
 #'   [pagerank()] call).
 #' @param params_grid A named list of named lists. Each inner list contains
 #'   parameter overrides for [pagerank()]. The top-level names become the
-#'   `model_id` values in the output.
+#'   `model_id` values in the output. The name `model_id` is reserved for
+#'   the grid and cannot be used for `pr_node_col` or `pr_value_col`.
 #' @param redirects_df An optional redirect data frame (passed to every call).
 #'   Default `NULL`.
 #' @param ... Common parameters shared across all models (e.g.,
@@ -146,6 +147,13 @@ pagerank_grid <- function(edge_list_df,
 
     pr_result <- do.call(pagerank, call_args)
 
+    if ("model_id" %in% names(pr_result)) {
+      stop(
+        "`model_id` is reserved for grid labels. ",
+        "Choose a different `pr_node_col` or `pr_value_col`.",
+        call. = FALSE
+      )
+    }
     if (nrow(pr_result) > 0) {
       pr_result$model_id <- model_names[i]
     } else {

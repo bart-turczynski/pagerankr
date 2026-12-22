@@ -19,7 +19,8 @@ pagerank_grid(
 
 \item{params_grid}{A named list of named lists. Each inner list contains
 parameter overrides for \code{\link[=pagerank]{pagerank()}}. The top-level names become the
-\code{model_id} values in the output.}
+\code{model_id} values in the output. The name \code{model_id} is reserved for
+the grid and cannot be used for \code{pr_node_col} or \code{pr_value_col}.}
 
 \item{redirects_df}{An optional redirect data frame (passed to every call).
 Default \code{NULL}.}

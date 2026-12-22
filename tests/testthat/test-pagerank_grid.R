@@ -57,6 +57,19 @@ describe("pagerank_grid basic functionality", {
     }
   })
 
+  it("rejects output names that would be overwritten by model_id", {
+    edges <- data.frame(from = "A", to = "B")
+    for (custom in list(
+      list(pr_node_col = "model_id"), list(pr_value_col = "model_id")
+    )) {
+      params <- list(plain = list(), custom = custom)
+      expect_error(
+        pagerank_grid(edges, params, clean_edge_urls = FALSE),
+        "model_id.*reserved"
+      )
+    }
+  })
+
   it("model_id column is first", {
     edges <- data.frame(from = "A", to = "B")
     params <- list(m1 = list(damping = 0.85))
