@@ -915,7 +915,7 @@ pagerank <- function(
     edge_list_df = edge_list_df,
     redirects_df = cleaned$redirects_df,
     canonicals_df = cleaned$canonicals_df,
-    effective_rurl_params = effective_rurl_params,
+    effective_rurl_params = cleaned$effective_rurl_params,
     sf_prefold_nodes = sf_prefold_nodes,
     n_input_rows = n_input_rows
   )
@@ -2132,6 +2132,23 @@ pagerank <- function(
     canonical_to_col
   )
 
+  # Only a scheme-dropping policy needs the original authority for filters.
+  # Capture the same columns before and after cleaning, before any folds.
+  collect_urls <- function() {
+    values <- function(df, cols) {
+      lapply(cols, function(col) as.character(df[[col]]))
+    }
+    unlist(c(
+      values(edge_list_df, edge_url_cols),
+      values(redirects_df, redirect_url_cols),
+      values(canonicals_df, canonical_url_cols)
+    ), use.names = FALSE)
+  }
+  track_inputs <- .drops_scheme(effective_rurl_params)
+  if (track_inputs) {
+    originals <- collect_urls()
+  }
+
   # Edge cleaning has no data-frame emptiness guard (edge_list_df is always a
   # data frame); redirect/canonical cleaning additionally require a non-empty
   # frame, matching the original inline conditions.
@@ -2161,7 +2178,16 @@ pagerank <- function(
     .warn_uncleaned_query_params(edge_list_df, edge_url_cols, clean_edge_urls)
   }
 
+  if (track_inputs) {
+    keys <- collect_urls()
+    changed <- which(keys != originals)
+    changed <- changed[!duplicated(keys[changed])]
+    attr(effective_rurl_params, "filter_inputs") <- stats::setNames(
+      originals[changed], keys[changed]
+    )
+  }
   list(
+    effective_rurl_params = effective_rurl_params,
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
     canonicals_df = canonicals_df

@@ -96,6 +96,7 @@ filter_links_by_domain <- function(edge_list_df,
   # Resolve the canonicalization profile (user rurl_params override per key) so
   # host/domain extraction here matches how node URLs were (or will be) cleaned.
   rurl_profile <- .resolve_rurl_params(rurl_params)
+  attr(rurl_profile, "filter_inputs") <- attr(rurl_params, "filter_inputs")
   # --- Validation ---
   .validate_filter_inputs(
     edge_list_df, from_col, to_col,
@@ -285,9 +286,7 @@ filter_links_by_domain <- function(edge_list_df,
     !is.null(rurl_profile$subdomain_levels_to_keep)
   # Keep the scheme on the intermediate URL. A stripped single-label host
   # such as intranet cannot be parsed again as a bare URL.
-  protocol <- rurl_profile$protocol_handling
-  if (project_host && length(protocol) == 1L &&
-      !is.na(pmatch(protocol, c("strip", "none")))) {
+  if (project_host && .drops_scheme(rurl_profile)) {
     rurl_profile$protocol_handling <- "keep"
   }
   parsed <- do.call(
@@ -376,7 +375,16 @@ filter_links_by_domain <- function(edge_list_df,
   if (length(unique_urls) == 0) {
     return(list(host_map = character(0), domain_map = character(0)))
   }
-  parsed <- .parse_for_filter(unique_urls, psl_section, rurl_profile)
+  # A stripped graph key may no longer be admissible on its own. Use
+  # the input that produced the key, including for post-fold targets.
+  inputs <- unique_urls
+  originals <- attr(rurl_profile, "filter_inputs")
+  if (length(originals)) {
+    at <- match(unique_urls, names(originals))
+    found <- !is.na(at)
+    inputs[found] <- originals[at[found]]
+  }
+  parsed <- .parse_for_filter(inputs, psl_section, rurl_profile)
   list(
     host_map = stats::setNames(parsed$host, unique_urls),
     domain_map = stats::setNames(parsed$domain_ascii, unique_urls)

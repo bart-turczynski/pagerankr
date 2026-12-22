@@ -133,6 +133,48 @@ test_that("a stripped single-label host still restricts the edge list", {
   expect_identical(out$to, links$to[1])
 })
 
+test_that("scoring filters stripped keys using their admitted URLs", {
+  for (host in c("intranet", "example.com")) {
+    prefix <- if (host == "intranet") "//" else "https://"
+    links <- data.frame(
+      from = paste0(prefix, host, "/a"),
+      to = c("https://old.org/b", "https://other.org/b")
+    )
+    redirects <- data.frame(
+      from = "https://old.org/b", to = paste0(prefix, host, "/b")
+    )
+    params <- list(protocol_handling = "strip", www_handling = "strip")
+    if (host == "example.com") params$scheme_policy <- "require"
+    for (score in list(pagerank, hits, salsa)) {
+      out <- score(
+        links, redirects_df = redirects, keep_hosts = paste0("https://", host),
+        rurl_params = params
+      )
+      expect_setequal(out$node_name, paste0(host, c("/a", "/b")))
+    }
+  }
+})
+
+test_that("computed stripping and abbreviated scheme options work", {
+  links <- data.frame(
+    from = "https://www.example.org/a",
+    to = c("https://example.org/b", "https://other.org/b")
+  )
+  out <- filter_links_by_domain(
+    links, keep_hosts = "https://example.org",
+    rurl_params = list(
+      protocol_handling = quote(paste0("str", "ip")),
+      scheme_policy = "require", www_handling = "strip"
+    )
+  )
+  expect_identical(out$to, links$to[1])
+  bare <- data.frame(from = "example.org/a", to = "ws://EXAMPLE.org:80/b")
+  expect_identical(
+    clean_url_columns(bare, scheme_pol = "require", scheme_acc = "web"),
+    bare
+  )
+})
+
 test_that("a subdomain limit alone scopes hosts by their cleaned spelling", {
   links <- data.frame(
     from = "https://sub.example.com/a",

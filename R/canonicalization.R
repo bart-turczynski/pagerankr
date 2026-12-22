@@ -196,6 +196,20 @@ canonical_profile <- function() {
     stop("`rurl_params` must be a list.", call. = FALSE)
   }
 
+  # These names used to reach rurl for partial matching. Match them
+  # before supplying defaults so an abbreviation still overrides one.
+  schemes <- c("scheme_policy", "scheme_acceptance")
+  matched <- pmatch(names(user_params), schemes, duplicates.ok = TRUE)
+  at <- which(!is.na(matched))
+  if (length(at)) {
+    names(user_params)[at] <- schemes[matched[at]]
+  }
+  # A grid may supply a call. Use its value for both the projection
+  # decision and the rurl call, evaluating it only once per model.
+  if (is.language(user_params$protocol_handling)) {
+    user_params$protocol_handling <- eval(user_params$protocol_handling)
+  }
+
   # Keep the shared profile stable. At the crawl boundary, ask for the
   # web schemes and HTTP inference that rurl 3.1.0 supplied by default.
   # WHATWG now rejects //host without a base even with inference enabled.
@@ -208,4 +222,9 @@ canonical_profile <- function() {
   # A NULL override delegates to rurl. Retain it through repeated resolution
   # in the wrappers and omit it only at the two calls into rurl.
   utils::modifyList(defaults, user_params, keep.null = TRUE)
+}
+
+.drops_scheme <- function(params) {
+  protocol <- params$protocol_handling
+  length(protocol) == 1L && !is.na(pmatch(protocol, c("strip", "none")))
 }

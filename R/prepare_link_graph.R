@@ -107,7 +107,7 @@
     exclude_domains = exclude_domains,
     keep_hosts = keep_hosts,
     exclude_hosts = exclude_hosts,
-    effective_rurl_params = effective_rurl_params
+    effective_rurl_params = cleaned$effective_rurl_params
   )
 
   # --- 2.5. Full vertex universe (before NA rows are stripped by dedup) ---
