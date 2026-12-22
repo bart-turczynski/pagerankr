@@ -514,9 +514,12 @@ simulate_changes <- function(edge_list_df,
     proposed_args$status_df <- synth
   } else {
     keep <- !(edge_key(existing[[url_col]]) %in% remove_keys)
-    proposed_args$status_df <- .rbind_aligned(
-      existing[keep, , drop = FALSE], synth
-    )
+    retained <- existing[keep, , drop = FALSE]
+    # Binding an integer 404 to a factor without that level produces NA.
+    if (is.factor(retained[[code_col]])) {
+      retained[[code_col]] <- as.character(retained[[code_col]])
+    }
+    proposed_args$status_df <- .rbind_aligned(retained, synth)
   }
   proposed_args$status_url_col <- url_col
   proposed_args$status_col <- code_col

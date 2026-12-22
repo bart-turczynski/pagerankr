@@ -1125,16 +1125,21 @@ describe("simulate_changes changeset identity under URL cleaning", {
   it("cleans a synthetic 404 once and preserves a distinct page status", {
     raw <- sim_u(c("a%252Fb", "a%2Fb", "a/b"))
     edges <- data.frame(from = sim_u(""), to = raw)
-    result <- simulate_changes(
-      edges, remove_urls = raw[1],
-      status_df = data.frame(url = raw[2], status_code = 503L),
-      rurl_params = list(path_encoding = "decode")
-    )
-    proposed <- attr(result, "proposed")
-    expect_setequal(
-      proposed$node_name[proposed$page_state == "response_dead"],
-      raw[2:3]
-    )
+    for (code in c("200", "503")) {
+      result <- simulate_changes(
+        edges, remove_urls = raw[1],
+        status_df = data.frame(url = raw[2], status_code = factor(code)),
+        rurl_params = list(path_encoding = "decode")
+      )
+      proposed <- attr(result, "proposed")
+      expect_equal(
+        result$node_status[result$node_name == raw[2]], "removed-dead"
+      )
+      expect_setequal(
+        proposed$node_name[proposed$page_state == "response_dead"],
+        if (code == "200") raw[2] else raw[2:3]
+      )
+    }
   })
 
   it("replaces a supplied status row in either spelling", {
