@@ -440,6 +440,11 @@
 #'
 #' ## HTTP response status
 #'
+#' Status URLs use the same `clean_edge_urls` and `rurl_params` settings as
+#' edge URLs. If several rows match one vertex, any code in `400:599` marks
+#' it response-dead once. Only surviving vertices count. A redirect or
+#' canonical target does not inherit the source's status.
+#'
 #' When `status_df` is provided, pages whose HTTP status code falls in
 #' `400:599` are recognized as **response-dead**: at crawl time they returned
 #' no content and expose no outgoing links, so they can collect authority
@@ -1628,7 +1633,9 @@ pagerank <- function(
   status_df,
   status_url_col,
   status_col,
-  vertex_universe
+  vertex_universe,
+  clean_edge_urls,
+  effective_rurl_params
 ) {
   if (is.null(status_df) || nrow(status_df) == 0) {
     return(character(0))
@@ -1636,7 +1643,14 @@ pagerank <- function(
   codes <- suppressWarnings(as.integer(as.character(status_df[[status_col]])))
   urls <- as.character(status_df[[status_url_col]])
   is_dead <- !is.na(codes) & codes >= 400L & codes <= 599L
-  dead_urls <- unique(urls[is_dead])
+  # Only dead rows can affect the graph. Clean them before intersecting
+  # so multiple spellings count once, regardless of status row order.
+  dead_urls <- urls[is_dead]
+  if (clean_edge_urls && length(dead_urls) > 0L) {
+    dead_urls <- .clean_cols_if(
+      data.frame(url = dead_urls), "url", TRUE, effective_rurl_params
+    )$url
+  }
   intersect(dead_urls, vertex_universe)
 }
 

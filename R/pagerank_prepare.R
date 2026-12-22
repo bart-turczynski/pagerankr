@@ -237,7 +237,9 @@
     status_df = status_df,
     status_url_col = status_url_col,
     status_col = status_col,
-    vertex_universe = all_vertex_universe
+    vertex_universe = all_vertex_universe,
+    clean_edge_urls = clean_edge_urls,
+    effective_rurl_params = .prep$effective_rurl_params
   )
 
   # --- Transition audit: account for rows dropped (dedup / NA / self-loops) ---

@@ -97,6 +97,50 @@ describe("status_df classification", {
   })
 })
 
+describe("status_df vertex identity", {
+  it("counts a cleaned vertex once if any spelling has a dead status", {
+    page <- "https://example.com/b"
+    edges <- data.frame(from = c("A", page), to = c(page, "A"))
+    statuses <- data.frame(
+      page = factor(c(page, "https://EXAMPLE.com:443/b", paste0(page, "#x"),
+        "https://example.com/missing", NA)),
+      code = c(200L, 404L, 503L, 404L, 500L)
+    )
+    expected <- pagerank(
+      edges, status_df = data.frame(url = page, status_code = 404L)
+    )
+    for (rows in list(statuses, statuses[5:1, ])) {
+      result <- pagerank(
+        edges, status_df = rows, status_url_col = "page", status_col = "code"
+      )
+      expect_equal(dead_count(result), 1L)
+      expect_identical(result$node_name, expected$node_name)
+      expect_equal(result$pagerank, expected$pagerank)
+      expect_equal(result$page_state[result$node_name == page], "response_dead")
+      expect_equal(result$wasted_mass, expected$wasted_mass)
+    }
+  })
+
+  it("follows edge cleaning settings and leaves folded sources behind", {
+    page <- "https://example.com/b"
+    edges <- data.frame(from = "A", to = c(page, "C"))
+    st <- data.frame(url = "https://EXAMPLE.com/b/", status_code = 404L)
+    strip <- list(trailing_slash_handling = "strip")
+    expect_equal(dead_count(pagerank(edges, status_df = st)), 0L)
+    cleaned <- pagerank(edges, status_df = st, rurl_params = strip)
+    expect_equal(dead_count(cleaned), 1L)
+    raw <- pagerank(
+      edges, status_df = st, rurl_params = strip, clean_edge_urls = FALSE
+    )
+    expect_equal(dead_count(raw), 0L)
+    folded <- pagerank(
+      edges, status_df = st, rurl_params = strip,
+      redirects_df = data.frame(from = page, to = "C")
+    )
+    expect_equal(dead_count(folded), 0L)
+  })
+})
+
 describe("status_df validation", {
   it("errors when the url column is missing", {
     st <- data.frame(page = "X", status_code = 404L)

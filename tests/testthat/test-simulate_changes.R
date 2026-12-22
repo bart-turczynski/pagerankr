@@ -436,11 +436,14 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
   })
 
   it("treats an unknown removed URL as a no-op but still records it", {
-    result <- simulate_changes(
-      base_edges,
-      remove_urls = "Ghost",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+    expect_warning(
+      result <- simulate_changes(
+        base_edges,
+        remove_urls = "Ghost",
+        clean_edge_urls = FALSE,
+        clean_redirect_urls = FALSE
+      ),
+      "`remove_urls`.*Ghost"
     )
     expect_false("Ghost" %in% result$node_name)
     expect_true(all(result$node_status == "normal"))
@@ -968,10 +971,13 @@ describe("simulate_changes changeset identity under URL cleaning", {
       ),
       "Ambiguous redirect in `redirect_urls_df`"
     )
-    result <- simulate_changes(
-      sim_url_edges(), redirect_urls_df = redir,
-      redirect_from_col = "src", redirect_to_col = "dst",
-      rurl_params = strip, clean_redirect = FALSE
+    expect_warning(
+      result <- simulate_changes(
+        sim_url_edges(), redirect_urls_df = redir,
+        redirect_from_col = "src", redirect_to_col = "dst",
+        rurl_params = strip, clean_redirect = FALSE
+      ),
+      "`redirect_urls_df`.*example.com/a/"
     )
     expect_identical(attr(result, "manifest")$redirects_applied, redir)
   })
@@ -1012,16 +1018,22 @@ describe("simulate_changes changeset identity under URL cleaning", {
   })
 
   it("keeps raw identity when cleaning is off", {
-    result <- sim_run(FALSE, remove_urls = sim_shout("b"))
+    expect_warning(
+      result <- sim_run(FALSE, remove_urls = sim_shout("b")),
+      "`remove_urls`.*EXAMPLE.com/b"
+    )
     expect_true(all(result$delta == 0))
     expect_true(all(result$node_status == "normal"))
   })
 
   it("follows a hand-rolled preset that turns cleaning off", {
-    result <- simulate_changes(
-      sim_url_edges(),
-      remove_urls = sim_shout("b"),
-      preset = list(clean_edge_urls = FALSE)
+    expect_warning(
+      result <- simulate_changes(
+        sim_url_edges(),
+        remove_urls = sim_shout("b"),
+        preset = list(clean_edge_urls = FALSE)
+      ),
+      "`remove_urls`.*EXAMPLE.com/b"
     )
     expect_true(all(result$delta == 0))
   })
@@ -1102,6 +1114,25 @@ describe("simulate_changes changeset identity under URL cleaning", {
     expect_length(attr(result, "manifest")$unknown_targets, 0L)
   })
 
+  it("reports each unknown node once using its first spelling", {
+    redir <- data.frame(from = sim_u("a"), to = sim_shout("new"))
+    add <- data.frame(from = sim_u("c"), to = sim_u(c("new", "other")))
+    expected <- c(sim_shout("new"), sim_u("other"))
+    expect_warning(
+      result <- sim_run(TRUE, redirect_urls_df = redir, add_links_df = add),
+      paste0("new nodes): ", toString(expected), "."), fixed = TRUE
+    )
+    expect_identical(attr(result, "manifest")$unknown_targets, expected)
+  })
+
+  it("keeps distinct unknown targets when link cleaning is off", {
+    add <- data.frame(
+      from = sim_u("c"), to = c(sim_shout("new"), sim_u("new"), sim_u("new"))
+    )
+    result <- sim_run(FALSE, add_links_df = add, on_unknown_target = "allow")
+    expect_identical(attr(result, "manifest")$unknown_targets, add$to[1:2])
+  })
+
   it("keys redirects under clean_redirect_urls, not clean_edge_urls", {
     redir <- data.frame(from = sim_shout("a"), to = sim_u("b"))
     result <- simulate_changes(
@@ -1122,18 +1153,39 @@ describe("simulate_changes changeset identity under URL cleaning", {
     expect_true(is.na(result$pagerank_proposed[result$node_name == sim_u("a")]))
   })
 
+  it("cleans a synthetic 404 once and preserves a distinct page status", {
+    raw <- sim_u(c("a%252Fb", "a%2Fb", "a/b"))
+    edges <- data.frame(from = sim_u(""), to = raw)
+    for (code in c("200", "503")) {
+      result <- simulate_changes(
+        edges, remove_urls = raw[1],
+        status_df = data.frame(url = raw[2], status_code = factor(code)),
+        rurl_params = list(path_encoding = "decode")
+      )
+      proposed <- attr(result, "proposed")
+      expect_equal(
+        result$node_status[result$node_name == raw[2]], "removed-dead"
+      )
+      expect_setequal(
+        proposed$node_name[proposed$page_state == "response_dead"],
+        if (code == "200") raw[2] else raw[2:3]
+      )
+    }
+  })
+
   it("replaces a supplied status row in either spelling", {
     status <- data.frame(
       url = c(sim_u("a"), sim_u("b"), sim_shout("b")),
       status_code = 200L
     )
     args <- .apply_removed_status(
-      list(status_df = status), sim_shout("b"), sim_u("b")
+      list(status_df = status), sim_shout("b"), sim_u("b"),
+      .simulate_identity(list())$edge
     )
     expect_identical(
       args$status_df,
       data.frame(
-        url = sim_u(c("a", "b")), status_code = c(200L, 404L)
+        url = c(sim_u("a"), sim_shout("b")), status_code = c(200L, 404L)
       )
     )
   })

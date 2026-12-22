@@ -6,10 +6,13 @@
 
 ## New features
 
+* `choice_sets()` keeps all displayed links, checks their count per impression and marks the selected link or exit, including impressions without clicks (#5).
 * New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
 
 ## Bug fixes
 
+* `pagerank()` now matches HTTP statuses from `status_df` and Screaming Frog using the same URL cleaning settings as the graph edges (#21).
+* `simulate_changes()` and `simulate_changes_screaming_frog()` warn when a removal or redirect source matches no node under the chosen URL cleaning settings (#23).
 * With `out_of_scope_fold = "leak"`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).
 * `pagerank_grid()` fills absent columns with `NA`, reserves `model_id` for labels and requires a common score column and consistent column types across models (#28).
 * With rurl versions after 3.1.0, `rurl_params = list(host_encoding = "keep")` no longer splits an IDN host from its punycode form (WHATWG URL, host parsing) (`PAGE-ipvachda`).
@@ -19,6 +22,7 @@
 * The PageRank convergence check no longer reports converged results as failed under `directed`, `vids`, `weights` or `personalized` in `...`, abbreviated or not; `personalized` there no longer gives an empty result (`PAGE-toknegdm`).
 * `simulate_changes()` matches changeset URLs on cleaned node keys, so a removal, redirect or link spelled differently no longer does nothing; a redirect onto its own node warns (`PAGE-dzqelsjv`).
 * `simulate_changes()` rejects conflicting targets for the same cleaned redirect source and reports equivalent redirects only once (#22).
+* `simulate_changes()` reports each unknown target node once in warnings, errors and the manifest, using its first spelling (#24).
 * With `remove_urls`, `simulate_changes()` now accepts the same unambiguous abbreviations for status arguments as `pagerank()` (#25).
 * `compare_pagerank()` errors on a duplicate node instead of multiplying rows, and gives a `NA` score a `NA` rank without counting its node as gained or lost (`PAGE-dzqelsjv`).
 * `topic_sensitive_pagerank()` warns, naming the topic, when a topic's seeds match no vertex; such a topic scored as uniform PageRank without notice (`PAGE-sxggigma`).

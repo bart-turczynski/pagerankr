@@ -23,6 +23,11 @@
 #'   \code{clean_redirect_urls} (redirects) is on, raw otherwise. So
 #'   \code{"https://EXAMPLE.com/a"} matches the node
 #'   \code{"https://example.com/a"} under the default cleaning.
+#'
+#'   A warning lists unmatched \code{remove_urls} entries and
+#'   \code{redirect_urls_df} sources once per node, using the first spelling.
+#'   This warning is independent of \code{on_unknown_target}. The manifest
+#'   still records the requested changes.
 #' @param redirect_urls_df Optional two-column \code{from}/\code{to} data frame
 #'   of URL-level redirects to model. Each row retires the \code{from} URL and
 #'   sends its inbound authority to \code{to} at 100\% pass-through. Retire
@@ -57,7 +62,9 @@
 #'   is not a node in the current graph (it may be a legitimate new page,
 #'   modeled as a new node that carries inbound authority with no outlinks yet).
 #'   One of \code{"warn"} (default, warn and proceed), \code{"error"}, or
-#'   \code{"allow"} (proceed silently).
+#'   \code{"allow"} (proceed silently). Warnings, errors and the manifest's
+#'   \code{unknown_targets} list each unknown node once, using the first
+#'   spelling encountered in redirects, then added links.
 #' @param ... Additional arguments passed to both \code{pagerank()} calls
 #'   (e.g., \code{clean_edge_urls}, \code{damping}, \code{nofollow_col},
 #'   \code{indexability_df}, etc.).
@@ -232,7 +239,7 @@ simulate_changes <- function(edge_list_df,
 
   # A URL cannot be both a 301 (redirect_urls_df) and a 404 (remove_urls): a
   # genuine contradiction, not a precedence question -- error rather than guess.
-  both <- remove_urls[keys$edge(remove_urls) %in% redirect_source_keys]
+  both <- remove_urls[remove_keys %in% redirect_source_keys]
   if (length(both) > 0) {
     stop("URL(s) in both `remove_urls` and `redirect_urls_df` ",
       "(a page cannot be both a 301 and a 404): ", toString(both), ".",
@@ -267,7 +274,7 @@ simulate_changes <- function(edge_list_df,
   proposed_args$edge_list_df <- proposed_edges
   proposed_args$redirects_df <- proposed_redirects
   proposed_args <- .apply_removed_status(
-    proposed_args, remove_urls, remove_keys
+    proposed_args, remove_urls, remove_keys, keys$edge
   )
   pr_proposed <- do.call(pagerank, proposed_args)
 
@@ -286,7 +293,124 @@ simulate_changes <- function(edge_list_df,
     remove_urls, add_links_df, remove_links_df, unknown_targets,
     redirect_from_col, keys$redirect
   )
+  .warn_missing_sources(
+    result, remove_keys, redirect_sources, redirect_source_keys,
+    edge_list_df, add_links_df, proposed_redirects,
+    edge_from_col, edge_to_col, keys
+  )
   result
+}
+
+
+# Check the union of both models, including pages introduced by the changeset.
+# A missing output row alone is inconclusive: a fold or filter can hide a
+# genuine endpoint. Only clean the inputs again for unresolved sources.
+.warn_missing_sources <- function(result, remove_keys, redirect_sources,
+                                  redirect_keys, edges, added, redirects,
+                                  from_col, to_col, keys) {
+  manifest <- attr(result, "manifest")
+  missing_remove <- !duplicated(remove_keys) &
+    !remove_keys %in% result$node_name
+  missing_redirect <- !redirect_keys %in% result$node_name
+  if (!any(missing_remove) && !any(missing_redirect)) {
+    return(invisible(NULL))
+  }
+
+  endpoints <- function(df) {
+    c(as.character(df[[from_col]]), as.character(df[[to_col]]))
+  }
+  nodes <- keys$edge(unique(c(endpoints(edges), endpoints(added))))
+  missing_remove <- missing_remove & !remove_keys %in% nodes
+  missing_redirect <- missing_redirect & !redirect_keys %in% nodes
+
+  # A fold can introduce a removed page before vids projects the result.
+  # Its intermediate targets can also feed a redirect without a direct edge.
+  if (any(missing_remove) || any(missing_redirect)) {
+    inputs <- .simulate_fold_inputs(nodes, redirects, keys)
+    missing_remove <- missing_remove & !remove_keys %in% inputs$nodes
+    missing_redirect <- missing_redirect & !redirect_keys %in% inputs$sources
+  }
+
+  details <- c(
+    if (any(missing_remove)) {
+      paste("`remove_urls`:", toString(manifest$urls_removed[missing_remove]))
+    },
+    if (any(missing_redirect)) {
+      paste("`redirect_urls_df`:", toString(redirect_sources[missing_redirect]))
+    }
+  )
+  if (length(details)) {
+    warning("Found no matching node for ",
+      paste(details, collapse = " and "), ".",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
+
+# Keep usable one-hop pairs so intermediate targets survive chain resolution.
+# Match .build_terminal_map() before considering overrides or forwarding.
+.simulate_fold_pairs <- function(df, key, setting, canonical = FALSE) {
+  if (!.df_has_rows(df)) {
+    return(data.frame(from = character(), to = character()))
+  }
+  prefix <- if (canonical) "canonical_" else "redirect_"
+  from <- key(df[[setting(paste0(prefix, "from_col"), "from")]])
+  to <- key(df[[setting(paste0(prefix, "to_col"), "to")]])
+  keep <- !is.na(from) & !is.na(to) & from != to
+  policy <- if (canonical) {
+    "canonical_duplicate_from_policy"
+  } else {
+    "duplicate_from_policy"
+  }
+  .preprocess_redirects(
+    data.frame(from = from[keep], to = to[keep]), "from", "to",
+    policy = match.arg(setting(policy), eval(formals(pagerank)[[policy]]))
+  )
+}
+
+.simulate_fold_inputs <- function(nodes, redirects, keys) {
+  setting <- keys$setting
+  baseline <- .simulate_fold_pairs(
+    setting("redirects_df"), keys$redirect, setting
+  )
+  proposed <- .simulate_fold_pairs(redirects, keys$redirect, setting)
+  canon <- .simulate_fold_pairs(
+    setting("canonicals_df"), keys$canonical, setting, canonical = TRUE
+  )
+  prior <- setting("prior_df")
+  prior_urls <- keys$edge(prior[[setting("prior_url_col", "url")]])
+  conflict <- match.arg(
+    setting("canonical_conflict_policy"),
+    eval(formals(pagerank)$canonical_conflict_policy)
+  )
+  if (conflict == "canonical_wins") {
+    proposed <- proposed[!proposed$from %in% canon$from, ]
+  } else {
+    canon <- canon[!canon$from %in% proposed$from, ]
+  }
+  pairs <- rbind(proposed, canon)
+  # Only folds reachable from a real endpoint create graph nodes. Priors
+  # can also feed redirects, even when unmatched priors are not injected.
+  successor <- match(pairs$to, pairs$from, nomatch = 0L)
+  follow <- function(roots) {
+    reached <- pairs$from %in% roots
+    front <- which(reached)
+    while (length(front)) {
+      front <- successor[front]
+      front <- front[front != 0L]
+      front <- front[!reached[front]]
+      reached[front] <- TRUE
+    }
+    pairs$to[reached]
+  }
+  folded <- follow(nodes)
+  weighted <- c(prior_urls, follow(prior_urls))
+  list(
+    nodes = c(folded, if (isTRUE(setting("prior_inject_unmatched"))) weighted),
+    sources = c(baseline$from, folded, weighted)
+  )
 }
 
 
@@ -297,8 +421,9 @@ simulate_changes <- function(edge_list_df,
 #' else `pagerank()`'s default `TRUE`) and returns two functions mapping raw
 #' URLs to the node keys `pagerank()` will score: `edge` (under
 #' `clean_edge_urls`) and `redirect` (under `clean_redirect_urls`), both
-#' through the same resolved `rurl_params` profile. With cleaning off a key is
-#' the raw string. The arguments are first bound to `pagerank()`'s formals
+#' through the same resolved `rurl_params` profile. The canonical key and
+#' setting lookup support the fold checks for missing sources. With cleaning
+#' off a key is the raw string. Arguments are bound to `pagerank()`'s formals
 #' with R's own matching, so an abbreviation `pagerank()` accepts
 #' (`clean_edge = FALSE`, `rurl = list(...)`) is read as that setting.
 #' @noRd
@@ -323,7 +448,14 @@ simulate_changes <- function(edge_list_df,
   }
   list(
     edge = key_fn(flag("clean_edge_urls")),
-    redirect = key_fn(flag("clean_redirect_urls"))
+    redirect = key_fn(flag("clean_redirect_urls")),
+    canonical = key_fn(flag("clean_canonical_urls")),
+    # As in .pr_apply_preset(), an explicitly disabled table stays disabled.
+    setting = function(name, default = NULL) {
+      if (name %in% names(args)) return(args[[name]])
+      if (is.list(preset) && name %in% names(preset)) return(preset[[name]])
+      default
+    }
   )
 }
 
@@ -475,13 +607,12 @@ simulate_changes <- function(edge_list_df,
 #' non-removed URLs are preserved. Uses the caller's resolved `status_url_col` /
 #' `status_col` (defaulting to `"url"` / `"status_code"`, matching `pagerank()`)
 #' so a supplied status table and the synthetic dead rows share a schema. This
-#' mutates the proposed arguments only; the baseline keeps each page live.
-#' `pagerank()` matches `status_df` URLs against vertex names verbatim, so the
-#' synthetic rows carry the cleaned keys (`remove_keys`), and a supplied row is
-#' replaced when its URL equals either the raw or the cleaned spelling.
+#' mutates the proposed arguments only. Match on edge keys, but pass the raw
+#' URLs to `pagerank()` so it cleans them only once (decoding a path twice
+#' can identify a different page).
 #' @noRd
 .apply_removed_status <- function(proposed_args, remove_urls,
-                                  remove_keys = remove_urls) {
+                                  remove_keys, edge_key) {
   if (length(remove_urls) == 0) {
     return(proposed_args)
   }
@@ -505,7 +636,7 @@ simulate_changes <- function(edge_list_df,
   }
 
   synth <- stats::setNames(
-    list(as.character(remove_keys), rep(404L, length(remove_keys))),
+    list(as.character(remove_urls), rep(404L, length(remove_urls))),
     c(url_col, code_col)
   )
   synth <- data.frame(synth, check.names = FALSE)
@@ -514,11 +645,13 @@ simulate_changes <- function(edge_list_df,
   if (is.null(existing) || nrow(existing) == 0) {
     proposed_args$status_df <- synth
   } else {
-    replaced <- union(remove_urls, remove_keys)
-    keep <- !(as.character(existing[[url_col]]) %in% replaced)
-    proposed_args$status_df <- .rbind_aligned(
-      existing[keep, , drop = FALSE], synth
-    )
+    keep <- !(edge_key(existing[[url_col]]) %in% remove_keys)
+    retained <- existing[keep, , drop = FALSE]
+    # Binding an integer 404 to a factor without that level produces NA.
+    if (is.factor(retained[[code_col]])) {
+      retained[[code_col]] <- as.character(retained[[code_col]])
+    }
+    proposed_args$status_df <- .rbind_aligned(retained, synth)
   }
   proposed_args$status_url_col <- url_col
   proposed_args$status_col <- code_col
@@ -529,8 +662,8 @@ simulate_changes <- function(edge_list_df,
 #' Redirect / link targets that are not yet nodes in the current graph
 #'
 #' Compares node keys (`keys$redirect` for redirect targets, `keys$edge` for
-#' link targets and the graph's endpoints) and returns the raw spellings of the
-#' targets whose key is not a current node.
+#' link targets and the graph's endpoints) and returns the first raw spelling
+#' of each unknown node.
 #' @noRd
 .simulate_unknown_targets <- function(edge_list_df, redirect_urls_df,
                                       add_links_df, edge_from_col,
@@ -557,7 +690,7 @@ simulate_changes <- function(edge_list_df,
     as.character(edge_list_df[[edge_from_col]]),
     as.character(edge_list_df[[edge_to_col]])
   )))
-  unique(targets[!(target_keys %in% known_nodes)])
+  targets[!duplicated(target_keys) & !(target_keys %in% known_nodes)]
 }
 
 

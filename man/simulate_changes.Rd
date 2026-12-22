@@ -40,7 +40,12 @@ scores: cleaned through the same \code{rurl_params} profile when
 \code{clean_edge_urls} (links, \code{remove_urls}) or
 \code{clean_redirect_urls} (redirects) is on, raw otherwise. So
 \code{"https://EXAMPLE.com/a"} matches the node
-\code{"https://example.com/a"} under the default cleaning.}
+\code{"https://example.com/a"} under the default cleaning.
+
+A warning lists unmatched \code{remove_urls} entries and
+\code{redirect_urls_df} sources once per node, using the first spelling.
+This warning is independent of \code{on_unknown_target}. The manifest
+still records the requested changes.}
 
 \item{redirect_urls_df}{Optional two-column \code{from}/\code{to} data frame
 of URL-level redirects to model. Each row retires the \code{from} URL and
@@ -79,7 +84,9 @@ Default \code{NULL}.}
 is not a node in the current graph (it may be a legitimate new page,
 modeled as a new node that carries inbound authority with no outlinks yet).
 One of \code{"warn"} (default, warn and proceed), \code{"error"}, or
-\code{"allow"} (proceed silently).}
+\code{"allow"} (proceed silently). Warnings, errors and the manifest's
+\code{unknown_targets} list each unknown node once, using the first
+spelling encountered in redirects, then added links.}
 
 \item{...}{Additional arguments passed to both \code{pagerank()} calls
 (e.g., \code{clean_edge_urls}, \code{damping}, \code{nofollow_col},
