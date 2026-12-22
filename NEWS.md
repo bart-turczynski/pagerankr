@@ -11,6 +11,7 @@
 ## Bug fixes
 
 * `pagerank()` now matches HTTP statuses from `status_df` and Screaming Frog using the same URL cleaning settings as the graph edges (#21).
+* `simulate_changes()` and `simulate_changes_screaming_frog()` warn when a removal or redirect source matches no node under the chosen URL cleaning settings (#23).
 * With `out_of_scope_fold = "leak"`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).
 * `pagerank_grid()` fills absent columns with `NA`, reserves `model_id` for labels and requires a common score column and consistent column types across models (#28).
 * With rurl versions after 3.1.0, `rurl_params = list(host_encoding = "keep")` no longer splits an IDN host from its punycode form (WHATWG URL, host parsing) (`PAGE-ipvachda`).

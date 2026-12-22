@@ -436,11 +436,14 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
   })
 
   it("treats an unknown removed URL as a no-op but still records it", {
-    result <- simulate_changes(
-      base_edges,
-      remove_urls = "Ghost",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+    expect_warning(
+      result <- simulate_changes(
+        base_edges,
+        remove_urls = "Ghost",
+        clean_edge_urls = FALSE,
+        clean_redirect_urls = FALSE
+      ),
+      "`remove_urls`.*Ghost"
     )
     expect_false("Ghost" %in% result$node_name)
     expect_true(all(result$node_status == "normal"))
@@ -968,10 +971,13 @@ describe("simulate_changes changeset identity under URL cleaning", {
       ),
       "Ambiguous redirect in `redirect_urls_df`"
     )
-    result <- simulate_changes(
-      sim_url_edges(), redirect_urls_df = redir,
-      redirect_from_col = "src", redirect_to_col = "dst",
-      rurl_params = strip, clean_redirect = FALSE
+    expect_warning(
+      result <- simulate_changes(
+        sim_url_edges(), redirect_urls_df = redir,
+        redirect_from_col = "src", redirect_to_col = "dst",
+        rurl_params = strip, clean_redirect = FALSE
+      ),
+      "`redirect_urls_df`.*example.com/a/"
     )
     expect_identical(attr(result, "manifest")$redirects_applied, redir)
   })
@@ -1012,16 +1018,22 @@ describe("simulate_changes changeset identity under URL cleaning", {
   })
 
   it("keeps raw identity when cleaning is off", {
-    result <- sim_run(FALSE, remove_urls = sim_shout("b"))
+    expect_warning(
+      result <- sim_run(FALSE, remove_urls = sim_shout("b")),
+      "`remove_urls`.*EXAMPLE.com/b"
+    )
     expect_true(all(result$delta == 0))
     expect_true(all(result$node_status == "normal"))
   })
 
   it("follows a hand-rolled preset that turns cleaning off", {
-    result <- simulate_changes(
-      sim_url_edges(),
-      remove_urls = sim_shout("b"),
-      preset = list(clean_edge_urls = FALSE)
+    expect_warning(
+      result <- simulate_changes(
+        sim_url_edges(),
+        remove_urls = sim_shout("b"),
+        preset = list(clean_edge_urls = FALSE)
+      ),
+      "`remove_urls`.*EXAMPLE.com/b"
     )
     expect_true(all(result$delta == 0))
   })

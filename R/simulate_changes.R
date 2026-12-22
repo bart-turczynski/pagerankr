@@ -23,6 +23,11 @@
 #'   \code{clean_redirect_urls} (redirects) is on, raw otherwise. So
 #'   \code{"https://EXAMPLE.com/a"} matches the node
 #'   \code{"https://example.com/a"} under the default cleaning.
+#'
+#'   A warning lists unmatched \code{remove_urls} entries and
+#'   \code{redirect_urls_df} sources once per node, using the first spelling.
+#'   This warning is independent of \code{on_unknown_target}. The manifest
+#'   still records the requested changes.
 #' @param redirect_urls_df Optional two-column \code{from}/\code{to} data frame
 #'   of URL-level redirects to model. Each row retires the \code{from} URL and
 #'   sends its inbound authority to \code{to} at 100\% pass-through. Retire
@@ -234,7 +239,7 @@ simulate_changes <- function(edge_list_df,
 
   # A URL cannot be both a 301 (redirect_urls_df) and a 404 (remove_urls): a
   # genuine contradiction, not a precedence question -- error rather than guess.
-  both <- remove_urls[keys$edge(remove_urls) %in% redirect_source_keys]
+  both <- remove_urls[remove_keys %in% redirect_source_keys]
   if (length(both) > 0) {
     stop("URL(s) in both `remove_urls` and `redirect_urls_df` ",
       "(a page cannot be both a 301 and a 404): ", toString(both), ".",
@@ -288,7 +293,59 @@ simulate_changes <- function(edge_list_df,
     remove_urls, add_links_df, remove_links_df, unknown_targets,
     redirect_from_col, keys$redirect
   )
+  .warn_missing_sources(
+    result, remove_keys, redirect_sources, redirect_source_keys,
+    edge_list_df, add_links_df, proposed_redirects,
+    edge_from_col, edge_to_col, redirect_to_col, keys
+  )
   result
+}
+
+
+# Check the union of both models, including pages introduced by the changeset.
+# A missing output row alone is inconclusive: a fold or filter can hide a
+# genuine endpoint. Only clean the inputs again for unresolved sources.
+.warn_missing_sources <- function(result, remove_keys, redirect_sources,
+                                  redirect_keys, edges, added, redirects,
+                                  from_col, to_col, redirect_to_col, keys) {
+  manifest <- attr(result, "manifest")
+  missing_remove <- !duplicated(remove_keys) &
+    !remove_keys %in% result$node_name
+  missing_redirect <- !redirect_keys %in% result$node_name &
+    !redirect_sources %in% manifest$redirects_overrode
+  if (!any(missing_remove) && !any(missing_redirect)) {
+    return(invisible(NULL))
+  }
+
+  endpoints <- function(df) {
+    c(as.character(df[[from_col]]), as.character(df[[to_col]]))
+  }
+  nodes <- keys$edge(unique(c(endpoints(edges), endpoints(added))))
+  missing_remove <- missing_remove & !remove_keys %in% nodes
+  missing_redirect <- missing_redirect & !redirect_keys %in% nodes
+
+  # A redirect can also forward another fold's target or a prior's weight
+  # without its source ever appearing on an edge.
+  if (any(missing_redirect)) {
+    inputs <- c(keys$redirect(redirects[[redirect_to_col]]), keys$fold_inputs())
+    missing_redirect <- missing_redirect & !redirect_keys %in% inputs
+  }
+
+  details <- c(
+    if (any(missing_remove)) {
+      paste("`remove_urls`:", toString(manifest$urls_removed[missing_remove]))
+    },
+    if (any(missing_redirect)) {
+      paste("`redirect_urls_df`:", toString(redirect_sources[missing_redirect]))
+    }
+  )
+  if (length(details)) {
+    warning("Found no matching node for ",
+      paste(details, collapse = " and "), ".",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
 }
 
 
@@ -299,7 +356,9 @@ simulate_changes <- function(edge_list_df,
 #' else `pagerank()`'s default `TRUE`) and returns two functions mapping raw
 #' URLs to the node keys `pagerank()` will score: `edge` (under
 #' `clean_edge_urls`) and `redirect` (under `clean_redirect_urls`), both
-#' through the same resolved `rurl_params` profile. With cleaning off a key is
+#' through the same resolved `rurl_params` profile. `fold_inputs` supplies
+#' prior URLs and canonical targets that can feed a redirect without an edge.
+#' With cleaning off a key is
 #' the raw string. The arguments are first bound to `pagerank()`'s formals
 #' with R's own matching, so an abbreviation `pagerank()` accepts
 #' (`clean_edge = FALSE`, `rurl = list(...)`) is read as that setting.
@@ -323,9 +382,26 @@ simulate_changes <- function(edge_list_df,
     force(clean)
     function(x) .simulate_key(x, clean, profile)
   }
+  edge <- key_fn(flag("clean_edge_urls"))
+  canonical <- key_fn(flag("clean_canonical_urls"))
+  fold_inputs <- function() {
+    column <- function(table, name) {
+      df <- setting(table)
+      if (.df_has_rows(df)) {
+        col <- setting(name)
+        if (is.null(col)) col <- formals(pagerank)[[name]]
+        df[[col]]
+      }
+    }
+    c(
+      edge(column("prior_df", "prior_url_col")),
+      canonical(column("canonicals_df", "canonical_to_col"))
+    )
+  }
   list(
-    edge = key_fn(flag("clean_edge_urls")),
-    redirect = key_fn(flag("clean_redirect_urls"))
+    edge = edge,
+    redirect = key_fn(flag("clean_redirect_urls")),
+    fold_inputs = fold_inputs
   )
 }
 
