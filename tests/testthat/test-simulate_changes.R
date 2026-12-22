@@ -539,6 +539,28 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     expect_identical(abbreviated, exact)
   })
 
+  it("uses preset status settings unless explicitly overridden", {
+    status <- data.frame(url = "C", status_code = 200L, code = 503L)
+    result <- simulate_changes(
+      base_edges, remove_urls = "B", clean_edge_urls = FALSE,
+      status_d = status, preset = list(status_col = "code")
+    )
+    proposed <- attr(result, "proposed")
+    expect_setequal(
+      proposed$node_name[proposed$page_state == "response_dead"], c("B", "C")
+    )
+
+    preset <- list(
+      status_df = data.frame(u = "C", code = 503L),
+      status_url_col = "u", status_col = "unused"
+    )
+    overridden <- simulate_changes(
+      base_edges, remove_urls = "B", clean_edge_urls = FALSE,
+      preset = preset, status_c = "code"
+    )
+    expect_identical(overridden, result)
+  })
+
   it("leaves ambiguous status arguments for pagerank to reject", {
     expect_error(
       simulate_changes(base_edges, remove_urls = "B", status = "u"),
