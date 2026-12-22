@@ -123,6 +123,63 @@ test_that("small changes in visits can matter for time shares", {
   expect_lt(fit$browserank[1], 3e-12)
 })
 
+test_that("a rare path can change time shares after all pages are reached", {
+  edges <- data.frame(
+    from = c("A", "A", "A", "A", "B", "C"),
+    to = c("A", "B", "C", "D", "C", "D"),
+    w = c(1, 1e-15, 1e-30, 1e-30, 1, 1)
+  )
+  exits <- c(A = 0, B = 0, C = 0, D = 0)
+  times <- c(A = 1, B = 1, C = 1, D = 1e15)
+  out <- compute_browserank(edges, exits, times,
+    prior_df = data.frame(url = "A", weight = 1), weight_col = "w"
+  )
+  # For each A visit, all three routes to D together contribute about
+  # 1e-15 visits to D. The two tiny shortcuts arrive before the main flow.
+  expect_equal(out$browserank[out$node_name == "D"], 0.5, tolerance = 1e-12)
+  expect_true(attr(out, "convergence")$tol_met)
+
+  # With positive entrances everywhere solve the damped visit equations.
+  edges <- data.frame(
+    from = c("A", "A", "B", "C", "D"), to = c("A", "B", "C", "D", "A"),
+    w = c(1e13, 1, 1, 1, 1)
+  )
+  starts <- data.frame(url = names(times), weight = c(1e20, 1, 1, 1))
+  times["D"] <- 8e13
+  out <- compute_browserank(edges, exits + 0.5, times,
+    prior_df = starts, weight_col = "w"
+  )
+  walk <- rbind(
+    A = c(1e13, 1, 0, 0) / (1e13 + 1), B = c(0, 0, 1, 0),
+    C = c(0, 0, 0, 1), D = c(1, 0, 0, 0)
+  )
+  p <- starts$weight / sum(starts$weight)
+  visits <- solve(diag(4) - 0.5 * t(walk), 0.5 * p)
+  mass <- times * visits
+  scores <- stats::setNames(out$browserank, out$node_name)
+  expect_equal(scores[names(times)], mass / sum(mass), tolerance = 1e-11)
+  expect_true(attr(out, "convergence")$tol_met)
+})
+
+test_that("positive visit probabilities cannot silently round to zero", {
+  exits <- c(A = 0, B = 0)
+  times <- c(A = 1e-200, B = 1e200)
+  prior <- data.frame(url = c("A", "B"), weight = c(1e200, 1e-200))
+  expect_error(compute_browserank(data.frame(), exits, times,
+    vertices_df = data.frame(node_name = names(times)), prior_df = prior
+  ), "underflow")
+  edges <- data.frame(from = "A", to = c("A", "B"), w = prior$weight)
+  expect_error(compute_browserank(edges, exits, times,
+    prior_df = data.frame(url = "A", weight = 1), weight_col = "w"
+  ), "underflow")
+  # The transition is representable but the flow into B is too small.
+  edges$w <- c(1, 1e-200)
+  prior$weight <- c(1e-200, 1)
+  expect_error(compute_browserank(edges, exits, times,
+    prior_df = prior, weight_col = "w"
+  ), "underflow")
+})
+
 test_that("a cycling visit walk returns the last iterate with a warning", {
   edges <- data.frame(from = c("A", "B"), to = c("B", "A"))
   expect_warning(

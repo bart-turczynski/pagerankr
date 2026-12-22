@@ -11,19 +11,24 @@
 #' generator is `diag(1 / t) %*% (P - I)`. The stationary time shares are
 #' proportional to the stationary visit shares times `t`. Changing the
 #' unit of time leaves scores unchanged. Equal times recover the discrete
-#' walk. With equal exit probabilities `q` as well, this gives weighted
-#' [compute_pagerank()] with damping `1 - q` and the same entrances.
+#' walk. With equal exit probabilities `q` as well, the transition matrix
+#' matches weighted [compute_pagerank()] with damping `1 - q` and the same
+#' entrances. At zero exit probability its default PRPACK solver can
+#' return `NaN` even when the visit walk has a unique stationary solution.
 #'
 #' Power iteration starts at the entrance distribution. Zero exits can
 #' allow cycles or multiple stationary distributions in the visit walk.
 #' For visits `x` and one further step `y`, `residual` is `sum(abs(y - x))`.
-#' The additional `dwell_residual` is the relative change in time mass,
-#' `sum(t * abs(y - x)) / sum(t * pmax(x, y))`. It guards against small
-#' changes on long visits. Convergence requires both checks to pass and
-#' `support_stable` to be true (no page goes from zero to positive share).
-#' This lets rare paths reach long visits further downstream.
+#' To account for changes that could reach a long visit later, set
+#' `m = pmax(x, y)` and `s = sum(m * t) / max(t)`. The additional
+#' `dwell_residual` sums `abs(y - x) / pmax(m, s)` over visited pages.
+#' This checks each change relative to the page's visit share or, for
+#' very rare pages, its potential impact at the longest mean time.
+#' Convergence requires both residuals to meet `eps`.
 #' A small residual establishes neither uniqueness nor a general error bound.
 #' Use plain numeric edge and entrance weights and unambiguous column names.
+#' If a positive probability rounds to zero during normalization or the
+#' visit walk, the solver stops with an underflow error.
 #'
 #' @inheritParams compute_exit_pagerank
 #' @param dwell_time Named plain numeric vector of positive finite mean
@@ -106,6 +111,15 @@ compute_browserank <- function(edge_list_df, exit_prob, dwell_time,
 .dwell_residual <- function(x, y, dwell_time) {
   peak <- pmax(x, y)
   keep <- peak > 0
-  share <- .residence_share(peak[keep], dwell_time[keep])
-  sum(share * (abs(y[keep] - x[keep]) / peak[keep]))
+  # A change on a short visit can flow into a long one several steps later.
+  # Scale before summing. If the floor underflows, positive peaks still
+  # give a finite relative change, including for newly reached pages.
+  floor_share <- sum(peak * (dwell_time / max(dwell_time)))
+  sum(abs(y[keep] - x[keep]) / pmax(peak[keep], floor_share))
+}
+
+.check_browse_underflow <- function(probability, positive) {
+  if (any(probability == 0 & positive)) {
+    stop("BrowseRank probability underflow in the visit walk.", call. = FALSE)
+  }
 }

@@ -87,6 +87,12 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
     return(.empty_pagerank_result("node_name", "pagerank"))
   }
 
+  if (!is.null(dwell_time) && !is.null(prior_df) && nrow(prior_df) > 0) {
+    index <- match(as.character(prior_df[["url"]]), nodes)
+    .check_browse_underflow(entrance[index],
+      !is.na(index) & prior_df[["weight"]] > 0
+    )
+  }
   fit <- .solve_exit_pagerank(graph, exits, entrance, eps, niter, dwell_time)
   out <- data.frame(node_name = nodes, pagerank = fit$scores)
   if (!is.null(dwell_time)) {
@@ -168,10 +174,21 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   }
   exits[totals == 0] <- 1
   follow <- (weights / totals[from]) * (1 - exits[from])
+  if (!is.null(dwell_time)) {
+    .check_browse_underflow(follow, weights > 0 & exits[from] < 1)
+  }
 
   # Keep the reset separate so even a dense prior costs one vector per step.
   step <- function(x) {
-    sum(x * exits) * entrance + incoming(x[from] * follow)
+    reset <- x * exits
+    starts <- sum(reset) * entrance
+    traffic <- x[from] * follow
+    if (!is.null(dwell_time)) {
+      .check_browse_underflow(reset, x > 0 & exits > 0)
+      .check_browse_underflow(starts, any(reset > 0) & entrance > 0)
+      .check_browse_underflow(traffic, x[from] > 0 & follow > 0)
+    }
+    starts + incoming(traffic)
   }
 
   candidate <- step(entrance)
@@ -182,8 +199,7 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
     tol_met <- residual <= eps
     if (!is.null(dwell_time) && (tol_met || iter == niter)) {
       dwell_residual <- .dwell_residual(scores, candidate, dwell_time)
-      support_stable <- !any(scores == 0 & candidate > 0)
-      tol_met <- tol_met && dwell_residual <= eps && support_stable
+      tol_met <- tol_met && dwell_residual <= eps
     }
     if (tol_met) break
   }
@@ -198,7 +214,6 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   )
   if (!is.null(dwell_time)) {
     convergence$dwell_residual <- dwell_residual
-    convergence$support_stable <- support_stable
   }
   list(scores = scores, convergence = convergence)
 }

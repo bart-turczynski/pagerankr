@@ -84,19 +84,24 @@ With visit transition matrix \code{P} and mean times \code{t}, the continuous-ti
 generator is \code{diag(1 / t) \%*\% (P - I)}. The stationary time shares are
 proportional to the stationary visit shares times \code{t}. Changing the
 unit of time leaves scores unchanged. Equal times recover the discrete
-walk. With equal exit probabilities \code{q} as well, this gives weighted
-\code{\link[=compute_pagerank]{compute_pagerank()}} with damping \code{1 - q} and the same entrances.
+walk. With equal exit probabilities \code{q} as well, the transition matrix
+matches weighted \code{\link[=compute_pagerank]{compute_pagerank()}} with damping \code{1 - q} and the same
+entrances. At zero exit probability its default PRPACK solver can
+return \code{NaN} even when the visit walk has a unique stationary solution.
 
 Power iteration starts at the entrance distribution. Zero exits can
 allow cycles or multiple stationary distributions in the visit walk.
 For visits \code{x} and one further step \code{y}, \code{residual} is \code{sum(abs(y - x))}.
-The additional \code{dwell_residual} is the relative change in time mass,
-\code{sum(t * abs(y - x)) / sum(t * pmax(x, y))}. It guards against small
-changes on long visits. Convergence requires both checks to pass and
-\code{support_stable} to be true (no page goes from zero to positive share).
-This lets rare paths reach long visits further downstream.
+To account for changes that could reach a long visit later, set
+\code{m = pmax(x, y)} and \code{s = sum(m * t) / max(t)}. The additional
+\code{dwell_residual} sums \code{abs(y - x) / pmax(m, s)} over visited pages.
+This checks each change relative to the page's visit share or, for
+very rare pages, its potential impact at the longest mean time.
+Convergence requires both residuals to meet \code{eps}.
 A small residual establishes neither uniqueness nor a general error bound.
 Use plain numeric edge and entrance weights and unambiguous column names.
+If a positive probability rounds to zero during normalization or the
+visit walk, the solver stops with an underflow error.
 }
 \examples{
 links <- data.frame(from = c("A", "B"), to = c("B", "A"))
