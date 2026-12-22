@@ -1,3 +1,161 @@
+# Count one entry to the cleaning stage per preparation, and retain each
+# report before stacking drops its individual diagnostics.
+grid_probe <- function() {
+  seen <- new.env(parent = emptyenv())
+  seen$count <- 0L
+  seen$reports <- list()
+  clean <- .pagerank_clean_inputs
+  report <- .pagerank_report
+  local_mocked_bindings(
+    .pagerank_clean_inputs = function(...) {
+      seen$count <- seen$count + 1L
+      clean(...)
+    },
+    .pagerank_report = function(...) {
+      result <- report(...)
+      seen$reports <- c(seen$reports, list(result))
+      result
+    },
+    .env = parent.frame()
+  )
+  seen
+}
+
+describe("pagerank_grid graph preparation", {
+  edges <- data.frame(
+    from = c("C", "A", "B", "A", "A"), to = c("A", "B", "C", "D", "A")
+  )
+
+  it("prepares once but scores and diagnoses every effective damping", {
+    prior <- data.frame(key = c("C", "B"), value = c(1, 3))
+    common <- list(
+      edge_list_df = edges, clean_edge_urls = FALSE, preset = "declared",
+      status_df = data.frame(url = "D", status_code = 404),
+      prior_df = prior, prior_url_col = "key", prior_weight_col = "value",
+      prior_verbose = FALSE
+    )
+    params <- list(
+      low = list(damping = 0.5), shared = list(self_loops = "drop"),
+      high = list(damping = 0.95), again = list(damping = 0.5),
+      default = list(damping = NULL)
+    )
+    expected <- lapply(c(0.5, 0.7, 0.95, 0.5, 0.85), function(d) {
+      do.call(pagerank, c(common, list(damping = d)))
+    })
+    seen <- grid_probe()
+    grid <- do.call(pagerank_grid, c(
+      common, list(params_grid = params, damping = 0.7)
+    ))
+    expect_identical(seen$count, 1L)
+    expect_equal(seen$reports, expected, tolerance = 1e-12)
+    expect_identical(grid$model_id, rep(names(params), each = 4L))
+    for (i in seq_along(params)) {
+      rows <- grid$model_id == names(params)[i]
+      single <- expected[[i]]
+      expect_identical(grid$node_name[rows], single$node_name)
+      by_name <- match(single$node_name, grid$node_name[rows])
+      for (column in names(single)) {
+        expect_equal(
+          grid[[column]][rows][by_name], single[[column]], tolerance = 1e-12
+        )
+      }
+    }
+    pagerank_grid(edges, params, clean_edge_urls = FALSE)
+    expect_identical(seen$count, 2L)
+  })
+
+  it("prepares independently when a model changes a common policy", {
+    params <- list(a = list(), b = list(self_loops = "keep"), c = list())
+    seen <- grid_probe()
+    grid <- pagerank_grid(
+      edges, params, clean_edge_urls = FALSE, self_loops = "drop"
+    )
+    expect_identical(seen$count, 3L)
+    expect_identical(grid$model_id, rep(names(params), each = 4L))
+    expect_identical(seen$reports[[1L]], seen$reports[[3L]])
+    expect_equal(seen$reports[[2L]], pagerank(
+      edges, clean_edge_urls = FALSE, self_loops = "keep"
+    ), tolerance = 1e-12)
+  })
+
+  it("repeats preparation warnings and preserves solver failures", {
+    query <- data.frame(from = "A?q=1", to = "B")
+    params <- list(a = list(damping = 0.7), b = list())
+    seen <- grid_probe()
+    warnings <- new.env(parent = emptyenv())
+    capture <- function(...) {
+      warnings$text <- character()
+      withCallingHandlers(
+        pagerank_grid(query, params, clean_edge_urls = FALSE, ...),
+        warning = function(w) {
+          warnings$text <- c(warnings$text, conditionMessage(w))
+          invokeRestart("muffleWarning")
+        }
+      )
+    }
+    capture()
+    expect_identical(seen$count, 1L)
+    expect_length(warnings$text, 2L)
+    expect_match(warnings$text, "query parameters")
+    failed <- capture(unknown_option = TRUE)
+    expect_identical(seen$count, 3L)
+    expect_identical(nrow(failed), 0L)
+    expect_length(warnings$text, 4L)
+    expect_match(warnings$text[c(1, 3)], "query parameters")
+    expect_match(warnings$text[c(2, 4)], "computation failed")
+  })
+
+  it("evaluates dynamic URL policies per model, including presets", {
+    urls <- data.frame(from = "https://www.example.org/a",
+                       to = "https://example.org/b")
+    seen <- grid_probe()
+    policy <- function() {
+      if (seen$count == 1L) "keep" else "strip"
+    }
+    options <- list(rurl_params = list(www_handling = as.call(list(policy))))
+    for (args in list(options, list(preset = options))) {
+      seen$count <- 0L
+      grid <- do.call(pagerank_grid, c(
+        list(urls, list(a = list(), b = list())), args
+      ))
+      expect_identical(seen$count, 2L)
+      www <- grepl("www", grid$node_name, fixed = TRUE)
+      expect_identical(unique(grid$model_id[www]), "a")
+    }
+  })
+
+  it("keeps cache bindings out of quoted argument lookup", {
+    params <- list(a = list(), b = list(
+      damping = quote(get0("model", inherits = FALSE, ifnotfound = 0.7))
+    ))
+    grid <- pagerank_grid(edges, params, clean_edge_urls = FALSE)
+    single <- pagerank(edges, clean_edge_urls = FALSE, damping = 0.7)
+    expect_equal(grid$pagerank[grid$model_id == "b"], single$pagerank,
+                 tolerance = 1e-12)
+  })
+
+  it("handles empty graphs and validates later damping values", {
+    seen <- grid_probe()
+    params <- list(a = list(), b = list(damping = 0.7))
+    grid <- pagerank_grid(edges[0, ], params, clean_edge_urls = FALSE)
+    expect_identical(seen$count, 1L)
+    expect_identical(grid, data.frame(
+      model_id = character(), node_name = character(), pagerank = numeric()
+    ))
+    isolates <- data.frame(from = c("B", "A"), to = NA_character_)
+    kept <- pagerank_grid(
+      isolates, params, clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+    )
+    expect_identical(seen$count, 2L)
+    expect_identical(kept$node_name, rep(c("A", "B"), 2L))
+    expect_equal(kept$pagerank, rep(0.5, 4L), tolerance = 1e-12)
+    params$b$damping <- 2
+    expect_error(
+      pagerank_grid(edges, params, clean_edge_urls = FALSE), "damping"
+    )
+  })
+})
+
 describe("pagerank_grid basic functionality", {
   it("runs multiple parameter sets and returns combined results", {
     edges <- data.frame(

@@ -511,6 +511,62 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     # Exactly B flips dead; A/C/D keep their supplied 200s.
     expect_equal(audit$dropped$n_status_dead, 1L)
   })
+
+  it("builds a status table with an abbreviated URL column argument", {
+    result <- simulate_changes(
+      base_edges, remove_urls = "B", clean_edge_urls = FALSE, status_url = "u"
+    )
+    proposed <- attr(result, "proposed")
+    expect_equal(
+      proposed$page_state[proposed$node_name == "B"], "response_dead"
+    )
+  })
+
+  it("uses pagerank's status argument names and abbreviations for removals", {
+    status <- data.frame(u = c("B", "C"), code = c(200L, 503L))
+    exact <- simulate_changes(
+      base_edges, remove_urls = "B", clean_edge_urls = FALSE,
+      status_df = status, status_url_col = "u", status_col = "code"
+    )
+    proposed <- attr(exact, "proposed")
+    expect_setequal(
+      proposed$node_name[proposed$page_state == "response_dead"], c("B", "C")
+    )
+    abbreviated <- simulate_changes(
+      base_edges, remove_urls = "B", clean_edge_urls = FALSE,
+      status_d = status, status_url = "u", status_c = "code"
+    )
+    expect_identical(abbreviated, exact)
+  })
+
+  it("uses preset status settings unless explicitly overridden", {
+    status <- data.frame(url = "C", status_code = 200L, code = 503L)
+    result <- simulate_changes(
+      base_edges, remove_urls = "B", clean_edge_urls = FALSE,
+      status_d = status, preset = list(status_col = "code")
+    )
+    proposed <- attr(result, "proposed")
+    expect_setequal(
+      proposed$node_name[proposed$page_state == "response_dead"], c("B", "C")
+    )
+
+    preset <- list(
+      status_df = data.frame(u = "C", code = 503L),
+      status_url_col = "u", status_col = "unused"
+    )
+    overridden <- simulate_changes(
+      base_edges, remove_urls = "B", clean_edge_urls = FALSE,
+      preset = preset, status_c = "code"
+    )
+    expect_identical(overridden, result)
+  })
+
+  it("leaves ambiguous status arguments for pagerank to reject", {
+    expect_error(
+      simulate_changes(base_edges, remove_urls = "B", status = "u"),
+      "matches multiple formal arguments"
+    )
+  })
 })
 
 # --- Standalone reproduction ------------------------------------------------

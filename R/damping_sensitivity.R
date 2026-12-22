@@ -88,10 +88,17 @@ damping_sensitivity <- function(edge_list_df,
 
   per_alpha <- vector("list", length(alphas))
   summary_rows <- vector("list", length(alphas))
+  sweep <- .ds_prepare_sweep(edge_list_df, alphas, dots)
 
   for (i in seq_along(alphas)) {
     alpha <- alphas[i]
-    res <- do.call(pagerank, c(list(edge_list_df, damping = alpha), dots))
+    if (is.null(sweep)) {
+      res <- do.call(pagerank, c(list(edge_list_df, damping = alpha), dots))
+    } else {
+      sweep$prepared$damping <- alpha
+      res <- do.call(.pagerank_score(sweep$prepared), sweep$solver)
+      if (!sweep$reuse) sweep <- NULL
+    }
     meta <- .ds_conv_meta(attr(res, "convergence"), alpha)
     per_alpha[[i]] <- .ds_per_alpha_df(res, alpha, meta)
     summary_rows[[i]] <- .ds_summary_df(alpha, meta, nrow(res))
@@ -100,6 +107,66 @@ damping_sensitivity <- function(edge_list_df,
   result <- .ds_assemble(per_alpha, empty_cols)
   attr(result, "convergence") <- do.call(rbind, summary_rows)
   result
+}
+
+# Only exact, named options with known destinations can skip pagerank()'s
+# argument matching. Leave presets, custom weighting policies, unevaluated
+# calls and unfamiliar options to the public wrapper on every iteration.
+.ds_prepare_sweep <- function(edges, alphas, dots) {
+  if (length(alphas) == 1L || is.object(alphas)) return(NULL)
+  policy <- c(
+    "clean_edge_urls", "self_loops", "duplicate_edge_policy",
+    "drop_isolates_flag", "reverse", "weight_col", "edge_from_col",
+    "edge_to_col", "prior_df", "prior_url_col", "prior_weight_col",
+    "prior_alpha", "prior_verbose", "status_df", "nofollow_col"
+  )
+  solver <- c("algo", "eps", "niter", "vids", "directed", "weights")
+  keys <- names(dots)
+  if (length(keys) != length(dots) || anyDuplicated(keys)) return(NULL)
+  if (!all(keys %in% c(policy, solver))) return(NULL)
+  if (!all(vapply(c(list(edges), dots), .ds_plain_input, logical(1)))) {
+    return(NULL)
+  }
+
+  # A warning or message from preparation belongs to each call. Let it
+  # through for the first alpha and prepare independently thereafter.
+  sweep <- new.env(parent = emptyenv())
+  sweep$reuse <- TRUE
+  disable <- function(cnd) sweep$reuse <- FALSE
+  sweep$solver <- dots[keys %in% solver]
+  sweep$prepared <- withCallingHandlers(
+    .ds_prepare(edges, alphas[1L], dots[keys %in% policy]),
+    warning = disable, message = disable
+  )
+  sweep
+}
+
+.ds_plain_input <- function(x) {
+  if (identical(class(x), "data.frame")) {
+    return(all(vapply(x, function(col) !is.object(col) && is.atomic(col),
+                      logical(1))))
+  }
+  is.null(x) || (!is.object(x) && is.atomic(x))
+}
+
+# Read the public defaults before overlaying the fixed sweep arguments.
+# The only vector defaults are match.arg choices. No supported option can
+# select a placement preset or conflict with an explicit weight column.
+.ds_prepare <- function(edges, alpha, policy) {
+  defaults <- as.list(formals(pagerank))
+  defaults[c("edge_list_df", "...")] <- NULL
+  defaults <- lapply(defaults, eval, envir = baseenv())
+  args <- defaults
+  args[names(policy)] <- policy
+  for (key in names(defaults)[lengths(defaults) > 1L]) {
+    args[[key]] <- match.arg(args[[key]], defaults[[key]])
+  }
+  args$edge_list_df <- edges
+  args$damping <- alpha
+  args["placement_preset_source"] <- list(NULL)
+  checks <- names(formals(.validate_pagerank_args))
+  do.call(.validate_pagerank_args, args[checks])
+  do.call(.pagerank_prepare, args)
 }
 
 #' Validate `damping_sensitivity()` inputs
