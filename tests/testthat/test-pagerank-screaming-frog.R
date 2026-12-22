@@ -739,6 +739,18 @@ describe("pagerank_screaming_frog() HTTP status pass-through", {
     )
   })
 
+  it("matches raw internal status rows to cleaned link destinations", {
+    internal <- sf_pr_status_internal_fixture()
+    internal$Address[3] <- "https://EXAMPLE.com:443/dead"
+    bundle <- screaming_frog_bundle(
+      internal, sf_pr_status_links_fixture(), "all_outlinks"
+    )
+    result <- pagerank_screaming_frog(bundle)
+    dead <- result$node_name == "https://example.com/dead"
+    expect_equal(result$page_state[dead], "response_dead")
+    expect_equal(attr(result, "transition_audit")$dropped$n_status_dead, 1L)
+  })
+
   it("preset = 'raw' scores a 4xx page as an ordinary vertex", {
     bundle <- sf_pr_status_bundle_fixture()
     result <- pagerank_screaming_frog(bundle, preset = "raw")

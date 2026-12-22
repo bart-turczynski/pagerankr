@@ -267,7 +267,7 @@ simulate_changes <- function(edge_list_df,
   proposed_args$edge_list_df <- proposed_edges
   proposed_args$redirects_df <- proposed_redirects
   proposed_args <- .apply_removed_status(
-    proposed_args, remove_urls, remove_keys
+    proposed_args, remove_urls, remove_keys, keys$edge
   )
   pr_proposed <- do.call(pagerank, proposed_args)
 
@@ -475,13 +475,12 @@ simulate_changes <- function(edge_list_df,
 #' non-removed URLs are preserved. Uses the caller's resolved `status_url_col` /
 #' `status_col` (defaulting to `"url"` / `"status_code"`, matching `pagerank()`)
 #' so a supplied status table and the synthetic dead rows share a schema. This
-#' mutates the proposed arguments only; the baseline keeps each page live.
-#' `pagerank()` matches `status_df` URLs against vertex names verbatim, so the
-#' synthetic rows carry the cleaned keys (`remove_keys`), and a supplied row is
-#' replaced when its URL equals either the raw or the cleaned spelling.
+#' mutates the proposed arguments only. Match on edge keys, but pass the raw
+#' URLs to `pagerank()` so it cleans them only once (decoding a path twice
+#' can identify a different page).
 #' @noRd
 .apply_removed_status <- function(proposed_args, remove_urls,
-                                  remove_keys = remove_urls) {
+                                  remove_keys, edge_key) {
   if (length(remove_urls) == 0) {
     return(proposed_args)
   }
@@ -505,7 +504,7 @@ simulate_changes <- function(edge_list_df,
   }
 
   synth <- stats::setNames(
-    list(as.character(remove_keys), rep(404L, length(remove_keys))),
+    list(as.character(remove_urls), rep(404L, length(remove_urls))),
     c(url_col, code_col)
   )
   synth <- data.frame(synth, check.names = FALSE)
@@ -514,8 +513,7 @@ simulate_changes <- function(edge_list_df,
   if (is.null(existing) || nrow(existing) == 0) {
     proposed_args$status_df <- synth
   } else {
-    replaced <- union(remove_urls, remove_keys)
-    keep <- !(as.character(existing[[url_col]]) %in% replaced)
+    keep <- !(edge_key(existing[[url_col]]) %in% remove_keys)
     proposed_args$status_df <- .rbind_aligned(
       existing[keep, , drop = FALSE], synth
     )

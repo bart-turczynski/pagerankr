@@ -619,6 +619,11 @@ page is both robots-blocked and noindex, it is treated as robots-blocked.
 
 \subsection{HTTP response status}{
 
+Status URLs use the same \code{clean_edge_urls} and \code{rurl_params} settings as
+edge URLs. If several rows match one vertex, any code in \code{400:599} marks
+it response-dead once. Only surviving vertices count. A redirect or
+canonical target does not inherit the source's status.
+
 When \code{status_df} is provided, pages whose HTTP status code falls in
 \code{400:599} are recognized as \strong{response-dead}: at crawl time they returned
 no content and expose no outgoing links, so they can collect authority
