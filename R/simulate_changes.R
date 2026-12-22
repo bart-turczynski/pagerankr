@@ -296,7 +296,7 @@ simulate_changes <- function(edge_list_df,
   .warn_missing_sources(
     result, remove_keys, redirect_sources, redirect_source_keys,
     edge_list_df, add_links_df, proposed_redirects,
-    edge_from_col, edge_to_col, redirect_to_col, keys
+    edge_from_col, edge_to_col, keys
   )
   result
 }
@@ -307,12 +307,11 @@ simulate_changes <- function(edge_list_df,
 # genuine endpoint. Only clean the inputs again for unresolved sources.
 .warn_missing_sources <- function(result, remove_keys, redirect_sources,
                                   redirect_keys, edges, added, redirects,
-                                  from_col, to_col, redirect_to_col, keys) {
+                                  from_col, to_col, keys) {
   manifest <- attr(result, "manifest")
   missing_remove <- !duplicated(remove_keys) &
     !remove_keys %in% result$node_name
-  missing_redirect <- !redirect_keys %in% result$node_name &
-    !redirect_sources %in% manifest$redirects_overrode
+  missing_redirect <- !redirect_keys %in% result$node_name
   if (!any(missing_remove) && !any(missing_redirect)) {
     return(invisible(NULL))
   }
@@ -324,11 +323,12 @@ simulate_changes <- function(edge_list_df,
   missing_remove <- missing_remove & !remove_keys %in% nodes
   missing_redirect <- missing_redirect & !redirect_keys %in% nodes
 
-  # A redirect can also forward another fold's target or a prior's weight
-  # without its source ever appearing on an edge.
-  if (any(missing_redirect)) {
-    inputs <- c(keys$redirect(redirects[[redirect_to_col]]), keys$fold_inputs())
-    missing_redirect <- missing_redirect & !redirect_keys %in% inputs
+  # A fold can introduce a removed page before vids projects the result.
+  # Its intermediate targets can also feed a redirect without a direct edge.
+  if (any(missing_remove) || any(missing_redirect)) {
+    inputs <- .simulate_fold_inputs(nodes, redirects, keys)
+    missing_remove <- missing_remove & !remove_keys %in% inputs$nodes
+    missing_redirect <- missing_redirect & !redirect_keys %in% inputs$sources
   }
 
   details <- c(
@@ -349,6 +349,71 @@ simulate_changes <- function(edge_list_df,
 }
 
 
+# Keep usable one-hop pairs so intermediate targets survive chain resolution.
+# Match .build_terminal_map() before considering overrides or forwarding.
+.simulate_fold_pairs <- function(df, key, setting, canonical = FALSE) {
+  if (!.df_has_rows(df)) {
+    return(data.frame(from = character(), to = character()))
+  }
+  prefix <- if (canonical) "canonical_" else "redirect_"
+  from <- key(df[[setting(paste0(prefix, "from_col"), "from")]])
+  to <- key(df[[setting(paste0(prefix, "to_col"), "to")]])
+  keep <- !is.na(from) & !is.na(to) & from != to
+  policy <- if (canonical) {
+    "canonical_duplicate_from_policy"
+  } else {
+    "duplicate_from_policy"
+  }
+  .preprocess_redirects(
+    data.frame(from = from[keep], to = to[keep]), "from", "to",
+    policy = match.arg(setting(policy), eval(formals(pagerank)[[policy]]))
+  )
+}
+
+.simulate_fold_inputs <- function(nodes, redirects, keys) {
+  setting <- keys$setting
+  baseline <- .simulate_fold_pairs(
+    setting("redirects_df"), keys$redirect, setting
+  )
+  proposed <- .simulate_fold_pairs(redirects, keys$redirect, setting)
+  canon <- .simulate_fold_pairs(
+    setting("canonicals_df"), keys$canonical, setting, canonical = TRUE
+  )
+  prior <- setting("prior_df")
+  prior_urls <- keys$edge(prior[[setting("prior_url_col", "url")]])
+  conflict <- match.arg(
+    setting("canonical_conflict_policy"),
+    eval(formals(pagerank)$canonical_conflict_policy)
+  )
+  if (conflict == "canonical_wins") {
+    proposed <- proposed[!proposed$from %in% canon$from, ]
+  } else {
+    canon <- canon[!canon$from %in% proposed$from, ]
+  }
+  pairs <- rbind(proposed, canon)
+  # Only folds reachable from a real endpoint create graph nodes. Priors
+  # can also feed redirects, even when unmatched priors are not injected.
+  successor <- match(pairs$to, pairs$from, nomatch = 0L)
+  follow <- function(roots) {
+    reached <- pairs$from %in% roots
+    front <- which(reached)
+    while (length(front)) {
+      front <- successor[front]
+      front <- front[front != 0L]
+      front <- front[!reached[front]]
+      reached[front] <- TRUE
+    }
+    pairs$to[reached]
+  }
+  folded <- follow(nodes)
+  weighted <- c(prior_urls, follow(prior_urls))
+  list(
+    nodes = c(folded, if (isTRUE(setting("prior_inject_unmatched"))) weighted),
+    sources = c(baseline$from, folded, weighted)
+  )
+}
+
+
 #' Identity key functions for matching a changeset against the graph
 #'
 #' Reads the effective cleaning settings from the baseline `pagerank()`
@@ -356,10 +421,9 @@ simulate_changes <- function(edge_list_df,
 #' else `pagerank()`'s default `TRUE`) and returns two functions mapping raw
 #' URLs to the node keys `pagerank()` will score: `edge` (under
 #' `clean_edge_urls`) and `redirect` (under `clean_redirect_urls`), both
-#' through the same resolved `rurl_params` profile. `fold_inputs` supplies
-#' prior URLs and canonical targets that can feed a redirect without an edge.
-#' With cleaning off a key is
-#' the raw string. The arguments are first bound to `pagerank()`'s formals
+#' through the same resolved `rurl_params` profile. The canonical key and
+#' setting lookup support the fold checks for missing sources. With cleaning
+#' off a key is the raw string. Arguments are bound to `pagerank()`'s formals
 #' with R's own matching, so an abbreviation `pagerank()` accepts
 #' (`clean_edge = FALSE`, `rurl = list(...)`) is read as that setting.
 #' @noRd
@@ -382,26 +446,16 @@ simulate_changes <- function(edge_list_df,
     force(clean)
     function(x) .simulate_key(x, clean, profile)
   }
-  edge <- key_fn(flag("clean_edge_urls"))
-  canonical <- key_fn(flag("clean_canonical_urls"))
-  fold_inputs <- function() {
-    column <- function(table, name) {
-      df <- setting(table)
-      if (.df_has_rows(df)) {
-        col <- setting(name)
-        if (is.null(col)) col <- formals(pagerank)[[name]]
-        df[[col]]
-      }
-    }
-    c(
-      edge(column("prior_df", "prior_url_col")),
-      canonical(column("canonicals_df", "canonical_to_col"))
-    )
-  }
   list(
-    edge = edge,
+    edge = key_fn(flag("clean_edge_urls")),
     redirect = key_fn(flag("clean_redirect_urls")),
-    fold_inputs = fold_inputs
+    canonical = key_fn(flag("clean_canonical_urls")),
+    # As in .pr_apply_preset(), an explicitly disabled table stays disabled.
+    setting = function(name, default = NULL) {
+      if (name %in% names(args)) return(args[[name]])
+      if (is.list(preset) && name %in% names(preset)) return(preset[[name]])
+      default
+    }
   )
 }
 
