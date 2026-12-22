@@ -77,7 +77,10 @@
     clean_redirect_urls = clean_redirect_urls,
     clean_canonical_urls = clean_canonical_urls,
     effective_rurl_params = effective_rurl_params,
-    warn_uncleaned_edges = FALSE
+    warn_uncleaned_edges = FALSE,
+    filter_active = .has_url_filters(
+      keep_domains, exclude_domains, keep_hosts, exclude_hosts
+    )
   )
 
   # --- 2. Redirect + canonical resolution (one composed fold map) ---

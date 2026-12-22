@@ -43,8 +43,13 @@
 #'   `"all"` it is `user.github.io`.
 #' @param rurl_params A list of `rurl` canonicalization arguments overriding
 #'   pagerankr's profile per key, used when extracting hosts/domains from both
-#'   the edge URLs and the keep/ignore values. Pass the **same** profile used to
-#'   clean the graph so the comparison keys are derived identically. The
+#'   the edge URLs and the keep/ignore values. For raw inputs, pass the same
+#'   profile used to clean the graph. For already cleaned URLs, supply
+#'   selectors in their cleaned form and omit transformations that would
+#'   change the host again. For example, after stripping `www.` from
+#'   `www.www.example.com`, use `keep_hosts = "www.example.com"` with the
+#'   default `www_handling = "none"`. Filter before stripping the scheme
+#'   if the resulting strings cannot be parsed as URLs. The
 #'   host-relevant knobs are `host_encoding` (`"idna"`, the profile's value, or
 #'   `"unicode"` makes `münchen.de` and `xn--mnchen-3ya.de` match; for `"keep"`
 #'   see [canonical_profile()]), `www_handling`, `subdomain_levels_to_keep`,
@@ -277,6 +282,37 @@ filter_links_by_domain <- function(edge_list_df,
 # canonicalization profile (`rurl_profile`), the SAME knobs that clean the node
 # URLs, so filter keys and node keys are derived identically. `tld_source`
 # (= `psl_section`) selects the PSL section for the registrable domain.
+
+.has_url_filters <- function(...) {
+  !all(vapply(list(...), is.null, logical(1)))
+}
+
+# Keep original authorities for edges and reachable fold targets only.
+# An unrelated redirect can otherwise turn an opaque token into a host
+# just because its target has the same spelling after scheme removal.
+.filter_url_inputs <- function(keys, originals, targets, from, to) {
+  valid <- which(!is.na(from) & !is.na(to) & from != to)
+  if (length(valid)) {
+    # Follow chains without rescanning the crawl or revisiting loops.
+    sources <- unique(from[valid])
+    by_source <- split(valid, match(from[valid], sources))
+    next_source <- match(to, sources)
+    seen <- sources %in% keys
+    frontier <- which(seen)
+    while (length(frontier)) {
+      rows <- unlist(by_source[frontier], use.names = FALSE)
+      next_ids <- unique(next_source[rows])
+      frontier <- next_ids[which(!seen[next_ids])]
+      seen[frontier] <- TRUE
+    }
+    rows <- unlist(by_source[seen], use.names = FALSE)
+    keys <- c(keys, to[rows])
+    originals <- c(originals, targets[rows])
+  }
+  changed <- which(keys != originals)
+  changed <- changed[!duplicated(keys[changed])]
+  stats::setNames(originals[changed], keys[changed])
+}
 
 #' Parse a vector of strings for filtering under the canonicalization profile
 #' @noRd

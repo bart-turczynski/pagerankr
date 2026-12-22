@@ -1155,7 +1155,8 @@ describe("simulate_changes changeset identity under URL cleaning", {
 
   check_removal <- function(raw, keys, params) {
     edges <- data.frame(from = sim_u(""), to = raw)
-    expect_identical(do.call(clean_url_columns, c(list(edges), params))$to, keys)
+    cleaned <- do.call(clean_url_columns, c(list(edges), params))
+    expect_identical(cleaned$to, keys)
     for (code in c("200", "503")) {
       result <- simulate_changes(
         edges, remove_urls = raw[1],

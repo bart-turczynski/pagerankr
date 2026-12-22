@@ -122,7 +122,10 @@
     clean_edge_urls = clean_edge_urls,
     clean_redirect_urls = clean_redirect_urls,
     clean_canonical_urls = clean_canonical_urls,
-    rurl_params = rurl_params
+    rurl_params = rurl_params,
+    filter_active = .has_url_filters(
+      keep_domains, exclude_domains, keep_hosts, exclude_hosts
+    )
   )
   current_edge_list <- .prep$edge_list_df
 

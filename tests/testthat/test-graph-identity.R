@@ -132,6 +132,10 @@ test_that("scoring filters remove a www label only once", {
     links, keep_hosts = host, rurl_params = params
   )
   expect_identical(filtered$to, links$to[1])
+  cleaned <- clean_url_columns(links, www_handling = "strip")
+  # Already projected inputs and selectors need no further www stripping.
+  once <- filter_links_by_domain(cleaned, keep_hosts = "www.example.com")
+  expect_identical(once$to, cleaned$to[1])
   expected <- paste0("https://www.example.com/", c("a", "b"))
   for (score in list(pagerank, hits, salsa)) {
     kept <- score(links, keep_hosts = host, rurl_params = params)
@@ -140,6 +144,39 @@ test_that("scoring filters remove a www label only once", {
       links, exclude_hosts = "example.com", rurl_params = params
     )
     expect_setequal(excluded$node_name, expected)
+  }
+})
+
+test_that("unused folds cannot make an opaque endpoint pass a host filter", {
+  links <- data.frame(
+    from = "https://example.com/a",
+    to = c("example.com/b", "https://example.com/c")
+  )
+  params <- list(scheme_policy = "require", protocol_handling = "strip")
+  unused <- data.frame(from = "https://old.org/x", to = "https://example.com/b")
+  for (score in list(pagerank, hits, salsa)) {
+    run <- function(...) {
+      score(
+        links, keep_hosts = "https://example.com", rurl_params = params, ...
+      )$node_name
+    }
+    expected <- c("example.com/a", "example.com/c")
+    expect_setequal(run(), expected)
+    expect_setequal(run(redirects_df = unused), expected)
+    expect_setequal(run(canonicals_df = unused), expected)
+  }
+})
+
+test_that("unfiltered scoring skips the original URL lookup", {
+  local_mocked_bindings(
+    .filter_url_inputs = function(...) stop("unexpected filter lookup")
+  )
+  links <- data.frame(
+    from = "https://example.com/a", to = "https://example.com/b"
+  )
+  for (score in list(pagerank, hits, salsa)) {
+    result <- score(links, rurl_params = list(protocol_handling = "strip"))
+    expect_setequal(result$node_name, c("example.com/a", "example.com/b"))
   }
 })
 
@@ -163,7 +200,8 @@ test_that("scoring filters stripped keys using their admitted URLs", {
       to = c("https://old.org/b", "https://other.org/b")
     )
     redirects <- data.frame(
-      from = "https://old.org/b", to = paste0(prefix, host, "/b")
+      from = c("https://old.org/b", "https://old.org/c"),
+      to = c("https://old.org/c", paste0(prefix, host, "/b"))
     )
     params <- list(protocol_handling = "strip", www_handling = "strip")
     if (host == "example.com") params$scheme_policy <- "require"

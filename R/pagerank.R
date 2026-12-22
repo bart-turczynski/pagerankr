@@ -887,7 +887,8 @@ pagerank <- function(
   clean_edge_urls,
   clean_redirect_urls,
   clean_canonical_urls,
-  rurl_params
+  rurl_params,
+  filter_active = FALSE
 ) {
   n_input_rows <- nrow(edge_list_df)
   effective_rurl_params <- .resolve_rurl_params(rurl_params)
@@ -904,7 +905,8 @@ pagerank <- function(
     clean_edge_urls = clean_edge_urls,
     clean_redirect_urls = clean_redirect_urls,
     clean_canonical_urls = clean_canonical_urls,
-    effective_rurl_params = effective_rurl_params
+    effective_rurl_params = effective_rurl_params,
+    filter_active = filter_active
   )
   edge_list_df <- cleaned$edge_list_df
   sf_prefold_nodes <- unique(stats::na.omit(c(
@@ -2117,7 +2119,8 @@ pagerank <- function(
   clean_redirect_urls,
   clean_canonical_urls,
   effective_rurl_params,
-  warn_uncleaned_edges = TRUE
+  warn_uncleaned_edges = TRUE,
+  filter_active = FALSE
 ) {
   # Determine edge, redirect, and canonical URL columns for cleaning
   edge_url_cols <- intersect(c(edge_from_col, edge_to_col), names(edge_list_df))
@@ -2134,21 +2137,19 @@ pagerank <- function(
 
   # Filters need the original authority when cleaning drops the scheme
   # or could strip another www label on a second pass.
-  # Capture the same columns before and after cleaning, before any folds.
-  collect_urls <- function() {
-    values <- function(df, cols) {
-      lapply(cols, function(col) as.character(df[[col]]))
-    }
-    unlist(c(
-      values(edge_list_df, edge_url_cols),
-      values(redirects_df, redirect_url_cols),
-      values(canonicals_df, canonical_url_cols)
-    ), use.names = FALSE)
-  }
-  track_inputs <- .drops_scheme(effective_rurl_params) ||
-    !identical(effective_rurl_params$www_handling, "none")
+  track_inputs <- filter_active && (
+    .drops_scheme(effective_rurl_params) ||
+      !identical(effective_rurl_params$www_handling, "none")
+  )
   if (track_inputs) {
-    originals <- collect_urls()
+    edge_urls <- function() {
+      unlist(lapply(edge_url_cols, function(col) {
+        as.character(edge_list_df[[col]])
+      }), use.names = FALSE)
+    }
+    originals <- edge_urls()
+    targets <- c(as.character(redirects_df[[redirect_to_col]]),
+                 as.character(canonicals_df[[canonical_to_col]]))
   }
 
   # Edge cleaning has no data-frame emptiness guard (edge_list_df is always a
@@ -2181,11 +2182,12 @@ pagerank <- function(
   }
 
   if (track_inputs) {
-    keys <- collect_urls()
-    changed <- which(keys != originals)
-    changed <- changed[!duplicated(keys[changed])]
-    attr(effective_rurl_params, "filter_inputs") <- stats::setNames(
-      originals[changed], keys[changed]
+    attr(effective_rurl_params, "filter_inputs") <- .filter_url_inputs(
+      edge_urls(), originals, targets,
+      c(as.character(redirects_df[[redirect_from_col]]),
+        as.character(canonicals_df[[canonical_from_col]])),
+      c(as.character(redirects_df[[redirect_to_col]]),
+        as.character(canonicals_df[[canonical_to_col]]))
     )
   }
   list(
