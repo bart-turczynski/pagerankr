@@ -1,0 +1,161 @@
+#' PageRank with page-specific exit probabilities
+#'
+#' Estimate the share of visits to each page in a discrete browsing model.
+#' At page `i` the visitor starts a new session with probability
+#' `exit_prob[i]`. Otherwise they follow an outgoing link in proportion to
+#' its weight. A page without outgoing links always starts a new session.
+#' Each new session starts from the same entrance distribution.
+#'
+#' @details
+#' Supply processed edges, exit probabilities and entrances using the same
+#' final page names. This function performs no URL cleaning or folding.
+#' A common exit probability `q` gives the [compute_pagerank()] walk with
+#' damping `1 - q` and the same prior. Scores count visits regardless of
+#' time spent on a page.
+#'
+#' Power iteration starts at the entrance distribution. With zero exit
+#' probabilities the walk may cycle or have multiple stationary distributions.
+#' The residual measures how much one more step changes the returned scores.
+#' A small residual does not establish uniqueness.
+#'
+#' @inheritParams compute_pagerank
+#' @param exit_prob Named numeric vector of finite probabilities in `[0, 1]`.
+#'   Name every vertex exactly once, including isolates and dangling pages.
+#'   Use `numeric(0)` for an empty graph.
+#' @param prior_df Optional entrance counts with columns `url` and `weight`,
+#'   as returned by [ga4_entrance_teleport()]. Counts must be finite and
+#'   nonnegative. [align_prior_to_vertices()] adds duplicate counts, ignores
+#'   unmatched pages and warns before using uniform entrances if no positive
+#'   count matches. The default `NULL` gives uniform entrances.
+#' @param weight_col Optional numeric edge weight column. Weights must be
+#'   finite and nonnegative with positive finite totals per source. By
+#'   default each edge has equal weight, including parallel edges.
+#' @param eps Positive finite tolerance for the full L1 residual.
+#' @param niter Maximum number of power iterations, a positive integer.
+#' @return A data frame with `node_name` and `pagerank` in graph order
+#'   (explicit vertex order or first appearances in sources then targets).
+#'   With a prior, `prior_weight` gives the entrance share. Nonempty results
+#'   carry a [pagerank_convergence] attribute named `"convergence"` with
+#'   `algo = "power"`. If the residual still exceeds `eps` after `niter`
+#'   steps, the function warns and returns the last scores with
+#'   `tol_met = FALSE`.
+#' @export
+#' @examples
+#' links <- data.frame(from = c("A", "B"), to = c("B", "A"))
+#' starts <- data.frame(url = "A", entrances = 10)
+#' compute_exit_pagerank(links, c(B = 0.8, A = 0.2),
+#'   prior_df = ga4_entrance_teleport(starts)
+#' )
+compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
+                                  prior_df = NULL, weight_col = NULL,
+                                  from_col = "from", to_col = "to",
+                                  vertex_col_name = "node_name",
+                                  eps = 1e-12, niter = 1000L) {
+  if (is.null(eps) || is.null(niter)) {
+    stop("`eps` and `niter` must be supplied as numbers.", call. = FALSE)
+  }
+  .assert_positive_number_or_null(eps)
+  niter <- .coerce_niter_or_null(niter)
+  vew_check_col_name(from_col, "from_col")
+  vew_check_col_name(to_col, "to_col")
+  vew_check_col_name(vertex_col_name, "vertex_col_name")
+  .validate_edge_df(edge_list_df, from_col, to_col)
+  .validate_vertices_df(vertices_df, vertex_col_name)
+  .validate_weight_col(weight_col, edge_list_df)
+  if (!is.null(weight_col) && !is.null(dim(edge_list_df[[weight_col]]))) {
+    stop("`weight_col` must select a numeric vector.", call. = FALSE)
+  }
+  graph <- .build_pagerank_input(
+    edge_list_df, vertices_df, vertex_col_name, from_col, to_col, weight_col,
+    weight_expected_total = NULL, weight_tolerance = sqrt(.Machine$double.eps),
+    weight_validation = "error", reverse = FALSE
+  )
+  nodes <- if (is.null(graph)) character() else igraph::V(graph)$name
+  exits <- .align_exit_prob(exit_prob, nodes)
+  entrance <- .exit_entrance_prior(prior_df, nodes)
+  if (is.null(graph)) {
+    return(.empty_pagerank_result("node_name", "pagerank"))
+  }
+
+  fit <- .solve_exit_pagerank(graph, exits, entrance, eps, niter)
+  out <- data.frame(node_name = nodes, pagerank = fit$scores)
+  if (!is.null(prior_df)) out$prior_weight <- entrance
+  attr(out, "convergence") <- fit$convergence
+  out
+}
+
+.align_exit_prob <- function(exit_prob, nodes) {
+  if (!is.numeric(exit_prob) || !is.null(dim(exit_prob)) ||
+      !all(is.finite(exit_prob)) || any(exit_prob < 0 | exit_prob > 1)) {
+    stop("`exit_prob` must be a numeric vector of probabilities in [0, 1].",
+      call. = FALSE
+    )
+  }
+  keys <- names(exit_prob)
+  if (length(exit_prob) != length(nodes) || anyDuplicated(keys) ||
+      anyNA(keys) || !all(nzchar(keys)) || !setequal(keys, nodes)) {
+    stop("`exit_prob` must name every graph vertex exactly once.",
+      call. = FALSE
+    )
+  }
+  unname(exit_prob[nodes])
+}
+
+.exit_entrance_prior <- function(prior_df, nodes) {
+  if (is.null(prior_df)) return(rep(1 / length(nodes), length(nodes)))
+  .align_validate(prior_df, "url", "weight", 0)
+  if (nrow(prior_df) > 0) {
+    w <- prior_df[["weight"]]
+    if (!is.numeric(w) || !is.null(dim(w)) || !all(is.finite(w)) ||
+        any(w < 0) || !is.finite(sum(w))) {
+      stop("`prior_df` must have finite nonnegative counts and a finite sum.",
+        call. = FALSE
+      )
+    }
+  }
+  align_prior_to_vertices(nodes, prior_df)
+}
+
+.solve_exit_pagerank <- function(graph, exits, entrance, eps, niter) {
+  edges <- igraph::as_edgelist(graph, names = FALSE)
+  from <- edges[, 1]
+  to <- edges[, 2]
+  targets <- unique(to)
+  weights <- .effective_pagerank_weights(graph)
+  totals <- igraph::strength(graph, mode = "out", weights = weights)
+  if (!all(is.finite(totals))) {
+    stop("Outgoing weight totals must be finite.", call. = FALSE)
+  }
+  exits[totals == 0] <- 1
+  follow <- (weights / totals[from]) * (1 - exits[from])
+
+  # Keep the reset separate so even a dense prior costs one vector per step.
+  step <- function(x) {
+    y <- sum(x * exits) * entrance
+    if (length(to) > 0) {
+      incoming <- rowsum(x[from] * follow, to, reorder = FALSE)
+      y[targets] <- y[targets] + incoming[, 1]
+    }
+    y
+  }
+
+  candidate <- step(entrance)
+  for (iter in seq_len(niter)) {
+    scores <- candidate / sum(candidate)
+    candidate <- step(scores)
+    residual <- sum(abs(candidate - scores))
+    if (residual <= eps) break
+  }
+  if (residual > eps) {
+    warning("Exit PageRank did not converge after ", niter, " iterations.",
+      call. = FALSE
+    )
+  }
+  list(
+    scores = scores,
+    convergence = new_pagerank_convergence(
+      algo = "power", iters = iter, residual = residual, tol = eps,
+      tol_met = residual <= eps, eps = eps, niter = niter
+    )
+  )
+}

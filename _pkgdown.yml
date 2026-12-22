@@ -144,6 +144,7 @@ reference:
       - ga4_page_transitions
       - smooth_transitions
       - ga4_entrance_teleport
+      - compute_exit_pagerank
       - simulate_changes
       - simulate_changes_screaming_frog
 
