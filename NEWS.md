@@ -10,6 +10,7 @@
 
 ## Bug fixes
 
+* With `reverse = TRUE`, `pagerank()` now sends reverse walks entering an out-of-scope fold to the leak sink when `out_of_scope_fold = "leak"` (#19).
 * With rurl versions after 3.1.0, `rurl_params = list(host_encoding = "keep")` no longer splits an IDN host from its punycode form (WHATWG URL, host parsing) (`PAGE-ipvachda`).
 * Case-insensitive matching of Screaming Frog headers, XPath regions, placement labels and hosts no longer depends on the locale (`PAGE-vzetnwuu`).
 * Help pages render their Markdown formatting instead of showing it as literal text (`PAGE-iyfuhqyz`).

@@ -214,6 +214,7 @@
     exclude_hosts = exclude_hosts,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col,
+    reverse = reverse,
     effective_rurl_params = .prep$effective_rurl_params,
     used_leak_sink = used_leak_sink,
     leak_sources = .fold$leak_sources,

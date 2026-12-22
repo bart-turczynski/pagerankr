@@ -247,27 +247,58 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
     )
   })
 
-  it("pins out_of_scope_fold = 'leak' under reverse: nothing leaks", {
-    # Limitation, pinned as today's behavior: under reverse the leak sink's
-    # edges are transposed with the rest, so the sink passes mass on instead
-    # of absorbing it. Forward, the same input leaks ~0.79 of the mass.
-    oos <- data.frame(
-      from = c("http://x/", "http://y/", "http://a/"),
-      to = c("http://a/", "http://a/", "http://z/")
-    )
-    can <- data.frame(from = "http://a/", to = "http://c/")
+  it("leaks only walks entering the folded page in the scored direction", {
+    oos <- data.frame(from = c("X", "Y", "A"), to = c("A", "A", "Z"))
+    can <- data.frame(from = "A", to = "outside")
     run <- function(reverse) {
       pagerank(oos,
         canonicals_df = can, out_of_scope_fold = "leak",
+        clean_edge_urls = FALSE, clean_canonical_urls = FALSE,
         drop_isolates_flag = FALSE, reverse = reverse
       )
     }
-    fwd_mass <- attr(run(FALSE), "transition_audit")$mass
-    expect_equal(fwd_mass$leaked, 34 / 43, tolerance = 1e-9)
-    rev_pr <- run(TRUE)
-    rev_mass <- attr(rev_pr, "transition_audit")$mass
-    expect_equal(rev_mass$leaked, 0)
-    expect_equal(rev_mass$reported, 1, tolerance = 1e-9)
-    expect_equal(rev_pr$pagerank, rep(1 / 3, 3), tolerance = 1e-9)
+    # X and Y feed the sink forward, only Z in reverse. Each feeder
+    # contributes d / (1 - d) = 17/3 times its own mass to the sink.
+    for (reverse in c(FALSE, TRUE)) {
+      pr <- run(reverse)
+      leaked <- if (reverse) 17 / 26 else 34 / 43
+      expect_identical(pr$node_name, c("X", "Y", "Z"))
+      expect_walk(pr, "pagerank", c(X = 1, Y = 1, Z = 1) * (1 - leaked) / 3)
+      mass <- attr(pr, "transition_audit")$mass
+      expect_equal(mass$leaked, leaked, tolerance = 1e-9)
+      expect_equal(mass$reported, 1 - leaked, tolerance = 1e-9)
+    }
+  })
+
+  it("preserves weighted reverse choices between a real page and a leak", {
+    edges <- data.frame(
+      from = c("A", "B", "C", "D"), to = c("C", "C", "B", "A"),
+      w = c(3, 1, 2, 1)
+    )
+    run <- function(policy) {
+      pagerank(edges,
+        canonicals_df = data.frame(from = "A", to = "outside"),
+        clean_edge_urls = FALSE, clean_canonical_urls = FALSE,
+        weight_col = "w", reverse = TRUE, out_of_scope_fold = policy
+      )
+    }
+    # C sends 3/4 to the sink and 1/4 to B. A -> D disappears in the
+    # reversed walk, leaving D isolated and the sink absorbing.
+    leak <- run("leak")
+    want <- walk_scores(
+      c("B", "C", "sink"), c("C", "C", "B", "sink"),
+      c("sink", "B", "C", "sink"), c(B = 1, C = 1, sink = 0), c(3, 1, 2, 1)
+    )
+    expect_identical(leak$node_name, c("B", "C"))
+    expect_walk(leak, "pagerank", want[c("B", "C")])
+    expect_equal(attr(leak, "transition_audit")$mass$leaked, want[["sink"]])
+
+    keep <- run("keep")
+    expect_identical(keep$node_name, c("A", "B", "C", "D"))
+    expect_walk(keep, "pagerank", walk_scores(
+      c("A", "B", "C", "D"), edges$to, edges$from,
+      c(A = 1, B = 1, C = 1, D = 1), edges$w
+    ))
+    expect_equal(attr(keep, "transition_audit")$mass$leaked, 0)
   })
 })
