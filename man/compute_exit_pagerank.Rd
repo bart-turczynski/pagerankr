@@ -24,7 +24,7 @@ typically with columns "from" and "to" (or as specified by \code{from_col},
 It should contain only edges to be included in the graph. NAs in these
 columns will be omitted before graph construction.}
 
-\item{exit_prob}{Named numeric vector of finite probabilities in \verb{[0, 1]}.
+\item{exit_prob}{Named plain numeric vector of probabilities in \verb{[0, 1]}.
 Name every vertex exactly once, including isolates and dangling pages.
 Use \code{numeric(0)} for an empty graph.}
 

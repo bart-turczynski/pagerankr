@@ -120,6 +120,25 @@ describe("removing baseline redirects", {
     ), "same node")
   })
 
+  it("rejects a 404 when dropping a redirect exposes a canonical", {
+    canon <- data.frame(src = upper("a"), dst = url("c"))
+    simulate <- function(target, removed) {
+      canon$dst <- target
+      simulate_changes(
+        edges, redirects_df = base, canonicals_df = canon,
+        canonical_from_col = "src", canonical_to_col = "dst",
+        remove_redirects = url("a"), remove_urls = removed
+      )
+    }
+    expect_error(simulate(url("c"), upper("a")), "canonical.*404")
+    folded <- attr(simulate(url("c"), NULL), "proposed")
+    expect_false(url("a") %in% folded$node_name)
+    dead <- simulate(url("a"), upper("a"))
+    expect_identical(dead$node_status[dead$node_name == url("a")],
+      "removed-dead"
+    )
+  })
+
   it("allows a 404 and reports only new changeset targets", {
     status <- data.frame(url = upper(c("a", "c")), status_code = factor(200))
     result <- simulate_changes(

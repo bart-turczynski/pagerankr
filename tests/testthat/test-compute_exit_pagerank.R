@@ -134,7 +134,7 @@ test_that("invalid exit maps, counts, weights and controls are rejected", {
   exits <- c(A = 0, B = 1)
   for (bad in list(
     unname(exits), c(A = 0), stats::setNames(exits, c("A", "A")),
-    c(A = 0, C = 1),
+    c(A = 0, C = 1), structure(exits, class = "integer64"),
     c(exits, C = 0), c(A = NA, B = 1), c(A = Inf, B = 0),
     c(A = -0.1, B = 0), c(A = 0, B = 2), c(A = "1", B = "0")
   )) {

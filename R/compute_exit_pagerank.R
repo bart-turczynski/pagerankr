@@ -19,7 +19,7 @@
 #' A small residual does not establish uniqueness.
 #'
 #' @inheritParams compute_pagerank
-#' @param exit_prob Named numeric vector of finite probabilities in `[0, 1]`.
+#' @param exit_prob Named plain numeric vector of probabilities in `[0, 1]`.
 #'   Name every vertex exactly once, including isolates and dangling pages.
 #'   Use `numeric(0)` for an empty graph.
 #' @param prior_df Optional entrance counts with columns `url` and `weight`,
@@ -85,9 +85,10 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
 }
 
 .align_exit_prob <- function(exit_prob, nodes) {
-  if (!is.numeric(exit_prob) || !is.null(dim(exit_prob)) ||
+  if (is.object(exit_prob) || !is.numeric(exit_prob) ||
+      !is.null(dim(exit_prob)) ||
       !all(is.finite(exit_prob)) || any(exit_prob < 0 | exit_prob > 1)) {
-    stop("`exit_prob` must be a numeric vector of probabilities in [0, 1].",
+    stop("`exit_prob` must be a plain numeric vector with values in [0, 1].",
       call. = FALSE
     )
   }

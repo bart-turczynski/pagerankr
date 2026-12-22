@@ -115,7 +115,8 @@ Default \code{"proposed"}.}
 sources. The proposed model drops all redirects from each matching
 source, using \code{clean_redirect_urls} and \code{rurl_params} for
 matching. Links and HTTP status stay unchanged. To replace a redirect
-with a 404, also pass the source to \code{remove_urls}. To repoint it,
+with a 404, also pass the source to \code{remove_urls}. This fails if
+a canonical would send that page to another URL. To repoint a redirect,
 use \code{redirect_urls_df} alone. Asking to remove and set a redirect
 for the same node is an error. Missing values are ignored. A warning
 lists sources with no baseline redirect, even for known pages.}
