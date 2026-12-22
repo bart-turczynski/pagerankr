@@ -34,16 +34,14 @@
 #'     two nodes. Later versions return the ASCII host that WHATWG host parsing
 #'     gives, so they are one node, as under `"idna"`.
 #'
-#'   **Why `whatwg`, and why `path_encoding = "keep"`.** These two are the only
-#'   knobs here that do not simply mirror a `rurl` default, and they are the
-#'   load-bearing pair. `path_encoding` is a *presentation* dial -- `rurl`'s own
-#'   documentation says only `"keep"` preserves a profile's canonical identity
-#'   path verbatim, and that `"encode"`/`"decode"` "may re-encode or decode
-#'   reserved octets (so `%2F` may fold to a path-separating `/`)". pagerankr
-#'   pinned `"decode"` for several releases and thereby merged `/a%2Fb` with
-#'   `/a/b`: two different resources, one node. Identity semantics live on
-#'   `url_standard` instead, which reaches a profile-internal path-identity axis
-#'   no presentation dial can touch.
+#'   **Why `whatwg`, and why `path_encoding = "keep"`.** `url_standard` sets
+#'   the rules for path identity. `"keep"` preserves the resulting path
+#'   verbatim, so `/a%252Fb`, `/a%2Fb` and `/a/b` are three distinct nodes.
+#'   An explicit `path_encoding = "decode"` follows `rurl`'s presentation
+#'   rules. With `rurl` 3.1.0, one cleaning pass maps `/a%252Fb` to `/a%2Fb`
+#'   and `/a%2Fb` to `/a/b`. Later versions preserve both escapes. Both
+#'   versions decode unreserved characters such as `%7E` to `~` under this
+#'   option. Apply cleaning only once when using it.
 #'
 #'   `"whatwg"` rather than `"rfc3986"` because pagerankr models what a search
 #'   engine sees. Measured over the node-key fixture, `whatwg` additionally

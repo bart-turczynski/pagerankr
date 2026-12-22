@@ -48,16 +48,14 @@ two nodes. Later versions return the ASCII host that WHATWG host parsing
 gives, so they are one node, as under \code{"idna"}.
 }
 
-\strong{Why \code{whatwg}, and why \code{path_encoding = "keep"}.} These two are the only
-knobs here that do not simply mirror a \code{rurl} default, and they are the
-load-bearing pair. \code{path_encoding} is a \emph{presentation} dial -- \code{rurl}'s own
-documentation says only \code{"keep"} preserves a profile's canonical identity
-path verbatim, and that \code{"encode"}/\code{"decode"} "may re-encode or decode
-reserved octets (so \verb{\%2F} may fold to a path-separating \code{/})". pagerankr
-pinned \code{"decode"} for several releases and thereby merged \verb{/a\%2Fb} with
-\verb{/a/b}: two different resources, one node. Identity semantics live on
-\code{url_standard} instead, which reaches a profile-internal path-identity axis
-no presentation dial can touch.
+\strong{Why \code{whatwg}, and why \code{path_encoding = "keep"}.} \code{url_standard} sets
+the rules for path identity. \code{"keep"} preserves the resulting path
+verbatim, so \verb{/a\%252Fb}, \verb{/a\%2Fb} and \verb{/a/b} are three distinct nodes.
+An explicit \code{path_encoding = "decode"} follows \code{rurl}'s presentation
+rules. With \code{rurl} 3.1.0, one cleaning pass maps \verb{/a\%252Fb} to \verb{/a\%2Fb}
+and \verb{/a\%2Fb} to \verb{/a/b}. Later versions preserve both escapes. Both
+versions decode unreserved characters such as \verb{\%7E} to \code{~} under this
+option. Apply cleaning only once when using it.
 
 \code{"whatwg"} rather than \code{"rfc3986"} because pagerankr models what a search
 engine sees. Measured over the node-key fixture, \code{whatwg} additionally
