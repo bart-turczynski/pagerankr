@@ -38,7 +38,7 @@ the exported functions by the same layers.
 - Defaults are faithful: the untransformed choice shows the site as crawled.
   Log priors, folds and weighting are documented opt-ins.
 - Base R does the data manipulation; igraph does the graph algorithms; rurl
-  does URL identity. No other hard dependency.
+  does URL identity. The recommended survival package fits link choices.
 
 ## Where else to look
 
