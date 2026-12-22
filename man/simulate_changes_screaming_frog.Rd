@@ -20,7 +20,8 @@ simulate_changes_screaming_frog(
   preset = NULL,
   ...,
   label_baseline = "baseline",
-  label_proposed = "proposed"
+  label_proposed = "proposed",
+  remove_redirects = NULL
 )
 }
 \arguments{
@@ -50,6 +51,9 @@ calls (e.g. \code{self_loops}, \code{nofollow_action}, \code{damping}, \code{pos
 
 \item{label_baseline, label_proposed}{Labels for the two models in the
 comparison output. Defaults \code{"baseline"} / \code{"proposed"}.}
+
+\item{remove_redirects}{Sources of crawled redirects to remove from the
+proposed model. See \code{\link[=simulate_changes]{simulate_changes()}} for matching and conflicts.}
 }
 \value{
 The \code{\link[=simulate_changes]{simulate_changes()}} output: a \code{\link[=compare_pagerank]{compare_pagerank()}} table with a

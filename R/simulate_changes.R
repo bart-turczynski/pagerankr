@@ -1,7 +1,7 @@
 #' @title Simulate the PageRank Impact of Link and Redirect Changes
 #' @description Compares PageRank before and after proposed changes to the link
 #'   graph, at both the edge level (adding/removing links) and the URL level
-#'   (retiring a page behind a redirect, or repointing an existing redirect).
+#'   (retiring a page, repointing a redirect or removing one).
 #'   The whole graph is recomputed and a before/after table is returned;
 #'   interpretation is left to the caller. This is a faithful recompute
 #'   primitive, not a ranking or target-optimization engine.
@@ -58,6 +58,15 @@
 #'   \code{remove_links_df}. Default \code{NULL}.
 #' @param redirects_df Optional data frame of existing redirects (baseline).
 #'   Default \code{NULL}.
+#' @param remove_redirects Optional character vector of baseline redirect
+#'   sources. The proposed model drops all redirects from each matching
+#'   source, using \code{clean_redirect_urls} and \code{rurl_params} for
+#'   matching. Links and HTTP status stay unchanged. To replace a redirect
+#'   with a 404, also pass the source to \code{remove_urls}. This fails if
+#'   a canonical would send that page to another URL. To repoint a redirect,
+#'   use \code{redirect_urls_df} alone. Asking to remove and set a redirect
+#'   for the same node is an error. Missing values are ignored. A warning
+#'   lists sources with no baseline redirect, even for known pages.
 #' @param on_unknown_target How to treat a redirect or link \emph{target} that
 #'   is not a node in the current graph (it may be a legitimate new page,
 #'   modeled as a new node that carries inbound authority with no outlinks yet).
@@ -106,7 +115,9 @@
 #'       removal is surfaced by default.}
 #'     \item{manifest}{A named list describing the changeset: redirects applied,
 #'       which sources overrode a prior redirect, URLs removed, link add/remove
-#'       counts, and any unknown targets.}
+#'       counts, and any unknown targets. When redirect removals are requested,
+#'       \code{redirects_removed} lists matched sources once per node,
+#'       using the first requested spelling.}
 #'   }
 #'
 #' @seealso \code{\link{simulate_changes_screaming_frog}} for the Screaming Frog
@@ -134,6 +145,11 @@
 #' retire <- data.frame(from = "About", to = "Home")
 #' simulate_changes(edges, redirect_urls_df = retire, clean_edge_urls = FALSE)
 #'
+#' # Stop redirecting About to Home and keep the original links
+#' simulate_changes(edges, redirects_df = retire, remove_redirects = "About",
+#'   clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+#' )
+#'
 #' # Model the About page 404-ing: inbound authority flows in and evaporates
 #' simulate_changes(edges, remove_urls = "About", clean_edge_urls = FALSE)
 simulate_changes <- function(edge_list_df,
@@ -149,7 +165,8 @@ simulate_changes <- function(edge_list_df,
                              redirect_from_col = "from",
                              redirect_to_col = "to",
                              label_baseline = "baseline",
-                             label_proposed = "proposed") {
+                             label_proposed = "proposed",
+                             remove_redirects = NULL) {
   on_unknown_target <- match.arg(on_unknown_target)
 
   if (!is.data.frame(edge_list_df)) {
@@ -180,6 +197,7 @@ simulate_changes <- function(edge_list_df,
     add_links_df = add_links_df,
     remove_links_df = remove_links_df,
     redirect_urls_df = redirect_urls_df,
+    remove_redirects = remove_redirects,
     remove_urls = remove_urls,
     on_unknown_target = on_unknown_target,
     edge_from_col = edge_from_col,
@@ -207,7 +225,8 @@ simulate_changes <- function(edge_list_df,
                                      on_unknown_target,
                                      edge_from_col, edge_to_col,
                                      redirect_from_col, redirect_to_col,
-                                     label_baseline, label_proposed) {
+                                     label_baseline, label_proposed,
+                                     remove_redirects = NULL) {
   edge_list_df <- baseline_args$edge_list_df
   baseline_redirects <- baseline_args$redirects_df
 
@@ -236,6 +255,10 @@ simulate_changes <- function(edge_list_df,
     redirect_urls_df, redirect_from_col
   )
   redirect_source_keys <- keys$redirect(redirect_sources)
+  removal <- .remove_baseline_redirects(
+    baseline_redirects, remove_redirects, redirect_source_keys,
+    redirect_from_col, redirect_to_col, keys$redirect
+  )
 
   # A URL cannot be both a 301 (redirect_urls_df) and a 404 (remove_urls): a
   # genuine contradiction, not a precedence question -- error rather than guess.
@@ -260,7 +283,7 @@ simulate_changes <- function(edge_list_df,
     edge_from_col, edge_to_col, keys$edge
   )
   proposed_redirects <- .build_proposed_redirects(
-    baseline_redirects, redirect_urls_df, redirect_from_col, redirect_to_col,
+    removal$remaining, redirect_urls_df, redirect_from_col, redirect_to_col,
     keys$redirect
   )
 
@@ -270,6 +293,9 @@ simulate_changes <- function(edge_list_df,
   # outedges and evaporates their inbound authority (the first consumer of the
   # PAGE-qzskzcfd dead-class mechanism). Removal affects the proposed model.
   pr_baseline <- do.call(pagerank, baseline_args)
+  if (length(removal$removed) && length(remove_keys)) {
+    .check_redirect_removal_404(removal$removed, remove_keys, keys)
+  }
   proposed_args <- baseline_args
   proposed_args$edge_list_df <- proposed_edges
   proposed_args$redirects_df <- proposed_redirects
@@ -288,11 +314,13 @@ simulate_changes <- function(edge_list_df,
   )
 
   attr(result, "proposed") <- pr_proposed
-  attr(result, "manifest") <- .build_change_manifest(
+  manifest <- .build_change_manifest(
     redirect_urls_df, baseline_redirects, redirect_sources,
     remove_urls, add_links_df, remove_links_df, unknown_targets,
     redirect_from_col, keys$redirect
   )
+  manifest$redirects_removed <- removal$removed
+  attr(result, "manifest") <- manifest
   .warn_missing_sources(
     result, remove_keys, redirect_sources, redirect_source_keys,
     edge_list_df, add_links_df, proposed_redirects,
@@ -586,12 +614,12 @@ simulate_changes <- function(edge_list_df,
 #' `character(0)` for `NULL` / empty input; otherwise a de-duplicated,
 #' `NA`-dropped character vector.
 #' @noRd
-.validate_remove_urls <- function(remove_urls) {
+.validate_remove_urls <- function(remove_urls, arg_name = "remove_urls") {
   if (is.null(remove_urls) || length(remove_urls) == 0) {
     return(character(0))
   }
   if (!is.character(remove_urls) && !is.factor(remove_urls)) {
-    stop("`remove_urls` must be a character vector of URLs or NULL.",
+    stop("`", arg_name, "` must be a character vector of URLs or NULL.",
       call. = FALSE
     )
   }

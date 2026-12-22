@@ -75,9 +75,10 @@ reference:
       - pagerank_stability
       - pagerank_convergence
 
-  - title: "Personalized and reverse PageRank"
-    desc: "Bias scores toward trusted or topical seed pages and feeder paths."
+  - title: "CheiRank and personalized PageRank"
+    desc: "Measure global outflow or bias scores toward trusted pages and topic clusters."
     contents:
+      - cheirank
       - seed_prior
       - trustrank
       - topic_sensitive_pagerank
@@ -139,9 +140,11 @@ reference:
     desc: "Blend GA4 transitions with structural links and model changes."
     contents:
       - choice_sets
+      - reasonable_surfer
       - ga4_page_transitions
       - smooth_transitions
       - ga4_entrance_teleport
+      - compute_exit_pagerank
       - simulate_changes
       - simulate_changes_screaming_frog
 

@@ -118,9 +118,9 @@ hubs.
 `pagerankr` has three ways to look "backward" along links; pick by what you
 need:
 
-- **`pagerank(reverse = TRUE)`** — *global* outflow centrality (the inverse /
-  CheiRank-style PageRank). "Which pages funnel authority outward *anywhere* on
-  the site." No cluster bias.
+- **`cheirank(edges)`** measures *global* outflow centrality. Which pages
+  distribute authority across the site? It returns the same data frame as
+  `pagerank(edges, reverse = TRUE)`, with scores in the `pagerank` column.
 - **`topic_feeder_pagerank()`** — the same idea, **biased to a cluster**: not
   "good hub in general" but "good hub *for the AI-Agent cluster*". This is the
   one you want for the question at the top of this vignette.

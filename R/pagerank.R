@@ -32,11 +32,9 @@
 #'   Either "drop" (default) or "keep".
 #' @param drop_isolates_flag Logical, whether to drop isolated nodes before
 #'   PageRank computation. Defaults to TRUE.
-#' @param reverse Logical. If `TRUE`, PageRank is computed on the transposed
-#'   (edge-reversed) graph, yielding reverse / inverse PageRank instead of the
-#'   usual inflow score. Default `FALSE`. See the "Reverse / inverse PageRank"
-#'   section in Details for what it measures and which other arguments are
-#'   compatible.
+#' @param reverse Logical. If `TRUE`, compute [cheirank()] on the reversed
+#'   link graph. Default `FALSE`. See the "CheiRank" section in Details for
+#'   what it measures and which other arguments are compatible.
 #' @param damping The PageRank damping factor \eqn{\alpha} (the random surfer's
 #'   continue probability; the teleport probability is \eqn{1 - \alpha}). A
 #'   single number in `[0, 1]`, default `0.85` — the field convention from Brin
@@ -467,40 +465,30 @@
 #' that are present in the graph are counted in the returned `transition_audit`
 #' (`config$has_status` and `n_status_dead`).
 #'
-#' ## Reverse / inverse PageRank (`reverse = TRUE`)
+#' ## CheiRank (`reverse = TRUE`)
 #'
-#' Standard PageRank measures **inflow** importance ("who points to me"). With
-#' `reverse = TRUE` the link graph is transposed before computation, yielding
-#' **outflow centrality** ("does this page funnel authority outward"). This is
-#' the *reverse PageRank* of Bar-Yossef & Mashiach (CIKM 2008), equivalent to
-#' the **CheiRank** of the transposed Google matrix, and the PageRank-flavored
-#' analog of the *hub* score in Kleinberg's HITS. The sibling `semantic`
-#' project consumes this as an outflow signal.
+#' Standard PageRank measures **inflow** importance ("who points to me").
+#' [cheirank()] measures **outflow centrality** by running PageRank on the
+#' reversed link graph. This is the *reverse PageRank* of Bar-Yossef &
+#' Mashiach (CIKM 2008). `cheirank(edges)` and
+#' `pagerank(edges, reverse = TRUE)` return the same result.
 #'
-#' Only edge orientation is flipped; URL cleaning, redirect folding,
-#' duplicate-edge policy, edge weights, domain/host filtering, and the teleport
-#' prior all behave identically (they are direction-agnostic). To obtain it
-#' directly from an edge list, swapping the from/to columns and running ordinary
-#' `pagerank()` is equivalent — `reverse = TRUE` just performs that flip
-#' internally so weight, redirect, and sink handling cannot be mis-wired by a
-#' manual swap.
-#'
-#' **This is unrelated to the TIPR / personalized-prior feature (`prior_df`).**
-#' That seeds the *teleport* vector with external authority (e.g. backlinks) but
-#' still computes inflow PageRank on the forward graph; `reverse` is a pure
-#' *graph operation* on edge direction. The two are orthogonal and may be
-#' combined.
+#' Supply links in their original direction. The walk follows them backward,
+#' keeping each weight with its edge. You can still supply a teleport prior
+#' with `prior_df`. For a walk seeded on a target cluster, see
+#' [topic_feeder_pagerank()].
 #'
 #' **Direction-sensitive features are rejected under `reverse = TRUE`** because
 #' their semantics do not transpose:
 #' \describe{
-#'   \item{`nofollow_action = "evaporate"`}{Errors. The evaporation sink models
+#'   \item{`nofollow_action = "evaporate"`}{Errors when `nofollow_col` is set.
+#'     The evaporation sink models
 #'     a *source* wasting its outgoing budget; reversed, it would inject rank
 #'     instead. Use `"drop"` — the correct treatment of a nofollowed link for
 #'     outflow centrality, since it funnels no authority outward — or `"keep"`.}
-#'   \item{`indexability_df`}{Errors. noindex and robots.txt blocking (route
-#'     the page's outgoing budget to the waste sink) encode forward crawl/index
-#'     behavior with no meaningful transpose.}
+#'   \item{`indexability_df`, `status_df`}{Nonempty tables cause an error.
+#'     Routing a blocked or failed page's outgoing budget to a waste sink
+#'     assumes a forward walk.}
 #' }
 #'
 #' ## Duplicate edge policy
@@ -634,9 +622,8 @@
 #' )
 #' print(pr_nf)
 #'
-#' # Reverse / inverse PageRank (outflow centrality, a.k.a. CheiRank):
-#' # a page that funnels authority outward scores high.
-#' pr_reverse <- pagerank(edges, redirects_df = redirects, reverse = TRUE)
+#' # CheiRank measures global outflow centrality.
+#' pr_reverse <- cheirank(edges, redirects_df = redirects)
 #' print(pr_reverse)
 pagerank <- function(
   edge_list_df,
@@ -1491,7 +1478,7 @@ pagerank <- function(
   invisible(NULL)
 }
 
-#' Reverse / inverse PageRank (CheiRank) compatibility guards.
+#' CheiRank compatibility guards.
 #'
 #' Reversal transposes only the link graph. Features whose semantics depend on
 #' the *direction of authority flow* do not transpose cleanly and are rejected

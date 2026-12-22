@@ -736,6 +736,10 @@ tspr[, c("node_name", "blended")]
 
 ### Distinguishing related functions
 
+**`cheirank()`** follows links backward to measure outflow across the site.
+By default it uses a uniform teleport distribution, so you can find hubs
+without choosing a target cluster.
+
 **`topic_feeder_pagerank()`** answers the complementary question: which
 pages *outside* a cluster send the most PageRank authority *into* it?
 It operates on the reverse graph and seeds the teleport prior on the cluster
@@ -911,6 +915,7 @@ values that may contain query strings or fragments.
 | `damping_sensitivity()` | Sweep PageRank across a range of damping factors |
 | `pagerank_stability()` | Alpha-stability report: rank correlation across damping grid |
 | `topic_sensitive_pagerank()` | Per-topic personalized PageRank with blended scores |
+| `cheirank()` | Global outflow centrality, equivalent to `pagerank(reverse = TRUE)` |
 | `topic_feeder_pagerank()` | Reverse-graph seeded PageRank: find pages that feed a target cluster |
 | `trustrank()` | TrustRank: seed-biased PageRank from a trusted seed set |
 | `seed_prior()` | Build a teleport prior concentrated on seed URLs (shared by trustrank and topic_feeder_pagerank) |

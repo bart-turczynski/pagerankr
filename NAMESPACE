@@ -17,10 +17,12 @@ export(audit_redirects)
 export(auto_grid)
 export(build_fold_map)
 export(canonical_profile)
+export(cheirank)
 export(choice_sets)
 export(clean_url_columns)
 export(cli)
 export(compare_pagerank)
+export(compute_exit_pagerank)
 export(compute_hits)
 export(compute_pagerank)
 export(compute_salsa)
@@ -33,6 +35,7 @@ export(ga4_page_transitions)
 export(get_unique_edges)
 export(hits)
 export(launch_pagerank_explorer)
+export(model_link_weights)
 export(new_transition_audit)
 export(pagerank)
 export(pagerank_grid)
@@ -42,6 +45,7 @@ export(pr_entropy)
 export(pr_gini)
 export(pr_preset)
 export(pr_top_k_share)
+export(reasonable_surfer)
 export(resolve_canonical_urls)
 export(resolve_canonicals)
 export(resolve_folded_urls)
@@ -98,4 +102,10 @@ importFrom(rurl,
   get_clean_url,
   get_domain,
   get_host
+)
+importFrom(survival,
+  Surv,
+  coxph,
+  ridge,
+  strata
 )
