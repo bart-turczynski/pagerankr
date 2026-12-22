@@ -33,9 +33,9 @@ commit](https://img.shields.io/gitlab/last-commit/bart-turczynski%2Fpagerankr)](
 list, a redirect report or a Screaming Frog crawl export, and it
 resolves redirects and canonicals, builds the link graph, and scores how
 authority flows through the site’s internal links. Beyond PageRank it
-computes HITS, SALSA, TrustRank and topic-sensitive PageRank, compares
-models across parameter sweeps, simulates proposed link and redirect
-changes, and exports the graph for other tools. It is for SEO
+computes CheiRank, HITS, SALSA, TrustRank and topic-sensitive PageRank,
+compares models across parameter sweeps, simulates proposed link and
+redirect changes, and exports the graph for other tools. It is for SEO
 practitioners and analysts who want to measure internal linking from the
 crawls they already have.
 

@@ -75,9 +75,10 @@ reference:
       - pagerank_stability
       - pagerank_convergence
 
-  - title: "Personalized and reverse PageRank"
-    desc: "Bias scores toward trusted or topical seed pages and feeder paths."
+  - title: "CheiRank and personalized PageRank"
+    desc: "Measure global outflow or bias scores toward trusted pages and topic clusters."
     contents:
+      - cheirank
       - seed_prior
       - trustrank
       - topic_sensitive_pagerank

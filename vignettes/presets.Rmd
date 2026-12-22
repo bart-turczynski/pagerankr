@@ -56,7 +56,7 @@ it does. Nothing is hidden: the table below is the whole registry.
 |---|---|---|
 | `"raw"` | `self_loops = "keep"`, `drop_isolates_flag = FALSE`, `nofollow_action = "keep"`, `out_of_scope_fold = "keep"` | The graph exactly as crawled. Nothing is applied; `rel=nofollow` votes like any other link. The faithful baseline. |
 | `"declared"` | `self_loops = "drop"`, `drop_isolates_flag = TRUE`, `nofollow_action = "evaporate"`, `robots_blocked_action = "show"`, `out_of_scope_fold = "relabel"` | The graph after honoring what the site *declares* — nofollow, canonicals, redirects, robots. A **pure pin of today's defaults**. |
-| `"reversed"` | `reverse = TRUE` | Every edge flipped: a page scores highly when it points *at* well-connected pages. The feeder view. |
+| `"reversed"` | `reverse = TRUE` | CheiRank measures outflow centrality by following links backward. |
 | `"content"` | `placement_weights = c(content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1)` | Links in the main content keep their full vote; links in site chrome are discounted to a tenth. |
 
 ### `"raw"` — the faithful baseline
@@ -88,14 +88,15 @@ Note the boundary: a preset sets **policy, never data**. `"declared"` turns on
 themselves (`canonicals_df`, `redirects_df`, `indexability_df`) are still yours
 to supply.
 
-### `"reversed"` — the feeder view
+### `"reversed"` — CheiRank
 
 ```{r}
 pagerank(edges, preset = "reversed")
 ```
 
-`topic_feeder_pagerank()` already reverses the graph itself, so
-`preset = "reversed"` is a harmless no-op there rather than an error.
+`cheirank(edges)` gives the same scores. Both `cheirank()` and
+`topic_feeder_pagerank()` already reverse the graph, so adding
+`preset = "reversed"` leaves their scores unchanged.
 
 ### `"content"` — stop letting the navigation rank the site
 
@@ -198,7 +199,7 @@ attr(
 ```
 
 This holds through every wrapper that forwards `...` to `pagerank()` —
-`trustrank()`, `topic_sensitive_pagerank()`, `topic_feeder_pagerank()` and
+`cheirank()`, `trustrank()`, `topic_sensitive_pagerank()`, `topic_feeder_pagerank()` and
 `pagerank_screaming_frog()` — with one boundary: arguments a wrapper sets
 *itself* are wrapper-owned, and a preset cannot change those.
 

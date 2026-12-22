@@ -79,13 +79,10 @@ names.
 Default "node_name".}
 
 \item{reverse}{Logical. If \code{TRUE}, edge orientation is flipped before the
-graph is built, so PageRank is computed on the transposed graph. This is
-the reverse / inverse PageRank (a.k.a. CheiRank): instead of inflow
-importance ("who points to me"), it measures outflow centrality ("does this
-page funnel authority outward"). Vertices, weights, and the teleport prior
-are unaffected by the flip; only edge direction is reversed. Default
-\code{FALSE}. See \code{\link[=pagerank]{pagerank()}} for the higher-level wrapper and the caveats on
-combining \code{reverse = TRUE} with direction-sensitive features.}
+graph is built. This computes CheiRank, a measure of outflow centrality.
+Vertices, weights, and the teleport prior are unaffected by the flip.
+Default \code{FALSE}. See \code{\link[=cheirank]{cheirank()}} for the higher-level wrapper and
+\code{\link[=pagerank]{pagerank()}} for restrictions on direction-sensitive features.}
 
 \item{weight_col}{Optional name of a numeric column in \code{edge_list_df}
 containing

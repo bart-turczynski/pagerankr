@@ -103,11 +103,9 @@ its transpose, biased to a cluster.}
 personalization plumbing, opposite flow direction. G2 finds a cluster's
 \emph{authorities}; this finds its \emph{feeders}. They are complementary, not
 substitutes.}
-\item{Inverse PageRank (\code{pagerank(reverse = TRUE)})}{The \strong{global},
-unseeded outflow centrality — "which pages funnel authority outward
-anywhere on the site". Feeder PageRank adds the cluster bias: not "good
-hub in general" but "good hub \emph{for this cluster}". With no \code{seeds} you
-would just call \code{pagerank(reverse = TRUE)} directly.}
+\item{\code{\link[=cheirank]{cheirank()}}}{Measures \strong{global} outflow centrality by default.
+Use it to find hubs across the site. Feeder PageRank focuses the
+same reversed walk on the cluster you supply.}
 \item{HITS hubs (\code{\link[=hits]{hits()}})}{Also an outflow notion, but a co-computed
 eigenvector pair (hub <-> authority) with no teleport prior and no
 damped-surfer / dangling handling. Feeder PageRank is the

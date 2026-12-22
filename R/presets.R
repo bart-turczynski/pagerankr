@@ -30,11 +30,9 @@
 #'     that the declared **data** (`redirects_df`, `canonicals_df`,
 #'     `indexability_df`) still has to be supplied by the caller -- a preset
 #'     sets policy, never data.}
-#'   \item{`"reversed"`}{The graph with every edge flipped (`reverse = TRUE`),
-#'     yielding reverse / inverse PageRank: a page scores highly when it points
-#'     *at* well-connected pages rather than when it is pointed at. The feeder
-#'     view. Note that [topic_feeder_pagerank()] already reverses the graph
-#'     itself, so this preset is a no-op there rather than an error.}
+#'   \item{`"reversed"`}{Sets `reverse = TRUE` to compute CheiRank.
+#'     Both [cheirank()] and [topic_feeder_pagerank()] already reverse
+#'     the graph, so this preset leaves their scores unchanged.}
 #'   \item{`"content"`}{Weights edges by the page region they were found in:
 #'     links in the main content keep their full vote, while links in
 #'     navigation, header, footer and aside are discounted to a tenth. Site
@@ -77,7 +75,7 @@
 #' ```
 #'
 #' This holds through the wrappers that forward `...` to [pagerank()]
-#' ([trustrank()], [topic_sensitive_pagerank()],
+#' ([cheirank()], [trustrank()], [topic_sensitive_pagerank()],
 #' [topic_feeder_pagerank()], [pagerank_screaming_frog()]), with one
 #' boundary: arguments a wrapper sets itself are wrapper-owned and a preset
 #' cannot change them.

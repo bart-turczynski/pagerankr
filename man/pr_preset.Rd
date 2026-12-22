@@ -45,11 +45,9 @@ pinned to the bundle as documented even if a future default moves. Note
 that the declared \strong{data} (\code{redirects_df}, \code{canonicals_df},
 \code{indexability_df}) still has to be supplied by the caller -- a preset
 sets policy, never data.}
-\item{\code{"reversed"}}{The graph with every edge flipped (\code{reverse = TRUE}),
-yielding reverse / inverse PageRank: a page scores highly when it points
-\emph{at} well-connected pages rather than when it is pointed at. The feeder
-view. Note that \code{\link[=topic_feeder_pagerank]{topic_feeder_pagerank()}} already reverses the graph
-itself, so this preset is a no-op there rather than an error.}
+\item{\code{"reversed"}}{Sets \code{reverse = TRUE} to compute CheiRank.
+Both \code{\link[=cheirank]{cheirank()}} and \code{\link[=topic_feeder_pagerank]{topic_feeder_pagerank()}} already reverse
+the graph, so this preset leaves their scores unchanged.}
 \item{\code{"content"}}{Weights edges by the page region they were found in:
 links in the main content keep their full vote, while links in
 navigation, header, footer and aside are discounted to a tenth. Site
@@ -95,7 +93,7 @@ pagerank(edges, preset = "raw", nofollow_action = "drop")  # "drop" wins
 }\if{html}{\out{</div>}}
 
 This holds through the wrappers that forward \code{...} to \code{\link[=pagerank]{pagerank()}}
-(\code{\link[=trustrank]{trustrank()}}, \code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}},
+(\code{\link[=cheirank]{cheirank()}}, \code{\link[=trustrank]{trustrank()}}, \code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}},
 \code{\link[=topic_feeder_pagerank]{topic_feeder_pagerank()}}, \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}), with one
 boundary: arguments a wrapper sets itself are wrapper-owned and a preset
 cannot change them.
