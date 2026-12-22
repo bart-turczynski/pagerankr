@@ -2552,8 +2552,10 @@ pagerank <- function(
   }
   if (nrow(edge_list_df) > 0) {
     if (edge_to_col %in% names(edge_list_df)) {
-      to_leak_mask <- edge_list_df[[edge_to_col]] %in% leak_sources
-      edge_list_df[[edge_to_col]][to_leak_mask] <- leak_sink_name
+      # With URL cleaning off, a factor may lack the synthetic sink level.
+      destinations <- as.character(edge_list_df[[edge_to_col]])
+      destinations[destinations %in% leak_sources] <- leak_sink_name
+      edge_list_df[[edge_to_col]] <- destinations
     }
     if (edge_from_col %in% names(edge_list_df)) {
       from_leak_mask <- edge_list_df[[edge_from_col]] %in% leak_sources

@@ -272,7 +272,8 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
 
   it("preserves weighted reverse choices between a real page and a leak", {
     edges <- data.frame(
-      from = c("A", "B", "C", "D"), to = c("C", "C", "B", "A"),
+      from = factor(c("A", "B", "C", "D")),
+      to = factor(c("C", "C", "B", "A")),
       w = c(3, 1, 2, 1)
     )
     run <- function(policy) {
@@ -284,7 +285,7 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
     }
     # C sends 3/4 to the sink and 1/4 to B. A -> D disappears in the
     # reversed walk, leaving D isolated and the sink absorbing.
-    leak <- run("leak")
+    expect_no_warning(leak <- run("leak"))
     want <- walk_scores(
       c("B", "C", "sink"), c("C", "C", "B", "sink"),
       c("sink", "B", "C", "sink"), c(B = 1, C = 1, sink = 0), c(3, 1, 2, 1)
