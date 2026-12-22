@@ -16,6 +16,8 @@
 #'   node identity (cleaned as `pagerank()` cleans them, before any folding),
 #'   using `from`/`to` columns. A modeled `remove_urls` 404 composes on top of
 #'   the bundle's real crawled status.
+#' @param remove_redirects Sources of crawled redirects to remove from the
+#'   proposed model. See [simulate_changes()] for matching and conflicts.
 #' @param on_unknown_target How to treat a redirect or link target absent from
 #'   the current graph. See [simulate_changes()].
 #' @param accepted_placements,link_origins,placement_weights,weight_col Bundle
@@ -83,7 +85,8 @@ simulate_changes_screaming_frog <- function(bundle,
                                             preset = NULL,
                                             ...,
                                             label_baseline = "baseline",
-                                            label_proposed = "proposed") {
+                                            label_proposed = "proposed",
+                                            remove_redirects = NULL) {
   on_unknown_target <- match.arg(on_unknown_target)
 
   prep <- .sf_prepare_pr_args(
@@ -97,6 +100,7 @@ simulate_changes_screaming_frog <- function(bundle,
     add_links_df = add_links_df,
     remove_links_df = remove_links_df,
     redirect_urls_df = redirect_urls_df,
+    remove_redirects = remove_redirects,
     remove_urls = remove_urls,
     on_unknown_target = on_unknown_target,
     edge_from_col = "from",

@@ -18,7 +18,8 @@ simulate_changes(
   redirect_from_col = "from",
   redirect_to_col = "to",
   label_baseline = "baseline",
-  label_proposed = "proposed"
+  label_proposed = "proposed",
+  remove_redirects = NULL
 )
 }
 \arguments{
@@ -109,6 +110,15 @@ Default \code{"baseline"}.}
 
 \item{label_proposed}{Label for the proposed model in the comparison output.
 Default \code{"proposed"}.}
+
+\item{remove_redirects}{Optional character vector of baseline redirect
+sources. The proposed model drops all redirects from each matching
+source, using \code{clean_redirect_urls} and \code{rurl_params} for
+matching. Links and HTTP status stay unchanged. To replace a redirect
+with a 404, also pass the source to \code{remove_urls}. To repoint it,
+use \code{redirect_urls_df} alone. Asking to remove and set a redirect
+for the same node is an error. Missing values are ignored. A warning
+lists sources with no baseline redirect, even for known pages.}
 }
 \value{
 The output of \code{\link{compare_pagerank}} (per-node deltas,
@@ -136,13 +146,15 @@ comparison role is "removed" \emph{because} its proposed health state is
 removal is surfaced by default.}
 \item{manifest}{A named list describing the changeset: redirects applied,
 which sources overrode a prior redirect, URLs removed, link add/remove
-counts, and any unknown targets.}
+counts, and any unknown targets. When redirect removals are requested,
+\code{redirects_removed} lists matched sources once per node,
+using the first requested spelling.}
 }
 }
 \description{
 Compares PageRank before and after proposed changes to the link
 graph, at both the edge level (adding/removing links) and the URL level
-(retiring a page behind a redirect, or repointing an existing redirect).
+(retiring a page, repointing a redirect or removing one).
 The whole graph is recomputed and a before/after table is returned;
 interpretation is left to the caller. This is a faithful recompute
 primitive, not a ranking or target-optimization engine.
@@ -168,6 +180,11 @@ attr(result, "summary")
 # Retire the About page behind a redirect to Home
 retire <- data.frame(from = "About", to = "Home")
 simulate_changes(edges, redirect_urls_df = retire, clean_edge_urls = FALSE)
+
+# Stop redirecting About to Home and keep the original links
+simulate_changes(edges, redirects_df = retire, remove_redirects = "About",
+  clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+)
 
 # Model the About page 404-ing: inbound authority flows in and evaporates
 simulate_changes(edges, remove_urls = "About", clean_edge_urls = FALSE)
