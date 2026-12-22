@@ -116,13 +116,38 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   align_prior_to_vertices(nodes, prior_df)
 }
 
+# Long sequential sums can push the residual above eps even at stationarity.
+# Precompute a tree of short sums once, then reuse it on every walk step.
+.exit_group_sum <- function(index, n) {
+  counts <- tabulate(index, nbins = n)
+  if (any(counts > 32L)) {
+    ord <- order(index, method = "radix")
+    # Within each vertex, start a block on edges 1, 33, 65, ...
+    first <- sequence(counts) %% 32L == 1L
+    block <- cumsum(first)
+    combine <- .exit_group_sum(index[ord[first]], n)
+    return(function(x) {
+      combine(rowsum(x[ord], block, reorder = FALSE)[, 1])
+    })
+  }
+  vertices <- unique(index)
+  function(x) {
+    out <- numeric(n)
+    if (length(index) > 0) {
+      out[vertices] <- rowsum(x, index, reorder = FALSE)[, 1]
+    }
+    out
+  }
+}
+
 .solve_exit_pagerank <- function(graph, exits, entrance, eps, niter) {
   edges <- igraph::as_edgelist(graph, names = FALSE)
   from <- edges[, 1]
   to <- edges[, 2]
-  targets <- unique(to)
+  n <- length(exits)
+  incoming <- .exit_group_sum(to, n)
   weights <- .effective_pagerank_weights(graph)
-  totals <- igraph::strength(graph, mode = "out", weights = weights)
+  totals <- .exit_group_sum(from, n)(weights)
   if (!all(is.finite(totals))) {
     stop("Outgoing weight totals must be finite.", call. = FALSE)
   }
@@ -131,12 +156,7 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
 
   # Keep the reset separate so even a dense prior costs one vector per step.
   step <- function(x) {
-    y <- sum(x * exits) * entrance
-    if (length(to) > 0) {
-      incoming <- rowsum(x[from] * follow, to, reorder = FALSE)
-      y[targets] <- y[targets] + incoming[, 1]
-    }
-    y
+    sum(x * exits) * entrance + incoming(x[from] * follow)
   }
 
   candidate <- step(entrance)

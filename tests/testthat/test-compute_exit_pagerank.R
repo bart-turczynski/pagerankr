@@ -109,6 +109,26 @@ test_that("capped iteration reports the residual of the returned scores", {
   expect_equal(attr(cycle, "convergence")$residual, 2)
 })
 
+test_that("many parallel links preserve a stationary walk's residual", {
+  # Tighten eps to expose sequential rounding on a small fixture. Each
+  # vertex sends half its mass to each target, even with fractional weights.
+  edges <- data.frame(
+    from = rep(c("A", "B"), each = 2000),
+    to = rep(c("B", "A"), 2000),
+    w = 0.1
+  )
+  for (weight in list(NULL, "w")) {
+    result <- compute_exit_pagerank(edges, c(A = 0, B = 0),
+      weight_col = weight, eps = 1e-14, niter = 2
+    )
+    expect_equal(result$pagerank, c(0.5, 0.5))
+    conv <- attr(result, "convergence")
+    expect_true(conv$tol_met)
+    expect_identical(conv$iters, 1L)
+    expect_lte(conv$residual, 1e-14)
+  }
+})
+
 test_that("invalid exit maps, counts, weights and controls are rejected", {
   edges <- data.frame(from = "A", to = "B", w = 0)
   exits <- c(A = 0, B = 1)
