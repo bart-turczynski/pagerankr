@@ -167,6 +167,61 @@ test_that("unused folds cannot make an opaque endpoint pass a host filter", {
   }
 })
 
+test_that("discarded mappings cannot supply a host for an opaque node", {
+  links <- data.frame(
+    from = "https://example.com/a",
+    to = c("example.com/b", "https://example.com/c")
+  )
+  chosen <- data.frame(from = links$to[2], to = "https://example.com/d")
+  ignored <- data.frame(from = links$to[2], to = "https://example.com/b")
+  params <- list(scheme_policy = "require", protocol_handling = "strip")
+  for (score in list(pagerank, hits, salsa)) {
+    run <- function(...) {
+      score(
+        links, keep_hosts = "https://example.com", rurl_params = params, ...
+      )$node_name
+    }
+    expected <- c("example.com/a", "example.com/d")
+    expect_setequal(
+      run(redirects_df = chosen, canonicals_df = ignored), expected
+    )
+    expect_setequal(
+      run(redirects_df = rbind(chosen, ignored),
+          duplicate_from_policy = "first_wins"),
+      expected
+    )
+    # Both routes end on the same key. Only the rejected route gives
+    # that key a parseable authority.
+    routes <- data.frame(
+      from = c(links$to[2], links$to[2], chosen$to),
+      to = c(links$to[1], chosen$to, ignored$to)
+    )
+    expect_length(
+      run(redirects_df = routes, duplicate_from_policy = "first_wins"), 0L
+    )
+  }
+})
+
+test_that("a computed www policy is shared by cleaning and filtering", {
+  links <- data.frame(
+    from = "https://www.example.com/a", to = "https://example.com/b"
+  )
+  state <- new.env()
+  state$calls <- 0L
+  policy <- function() {
+    state$calls <- state$calls + 1L
+    if (state$calls == 1L) "strip" else "none"
+  }
+  result <- pagerank(
+    links, keep_hosts = "example.com",
+    rurl_params = list(www_handling = as.call(list(policy)))
+  )
+  expect_identical(state$calls, 1L)
+  expect_setequal(
+    result$node_name, paste0("https://example.com/", c("a", "b"))
+  )
+})
+
 test_that("unfiltered scoring skips the original URL lookup", {
   local_mocked_bindings(
     .filter_url_inputs = function(...) stop("unexpected filter lookup")

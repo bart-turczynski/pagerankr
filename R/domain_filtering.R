@@ -290,8 +290,37 @@ filter_links_by_domain <- function(edge_list_df,
 # Keep original authorities for edges and reachable fold targets only.
 # An unrelated redirect can otherwise turn an opaque token into a host
 # just because its target has the same spelling after scheme removal.
-.filter_url_inputs <- function(keys, originals, targets, from, to) {
-  valid <- which(!is.na(from) & !is.na(to) & from != to)
+.filter_url_inputs <- function(params, map, signal, duplicate_from_policy,
+                               canonical_duplicate_from_policy) {
+  candidates <- attr(params, "filter_candidates")
+  if (is.null(candidates)) return(params)
+  attr(params, "filter_candidates") <- NULL
+  keys <- candidates$keys
+  originals <- candidates$originals
+  from <- candidates$from
+  to <- candidates$to
+  # Only follow the chosen signal to the terminal actually used by the
+  # scorers. Discarded duplicates and conflicts cannot admit an endpoint.
+  valid <- which(
+    from != to & signal[from] == candidates$signal &
+      map[from] == .apply_fold_map(to, map)
+  )
+  # Distinct first hops can converge on the same terminal. Use the same
+  # duplicate policy as the fold builder before following such a chain.
+  if (anyDuplicated(from[valid])) {
+    selected <- function(kind, policy) {
+      rows <- which(candidates$signal == kind & from != to)
+      if (!length(rows)) return(integer())
+      hops <- data.frame(from = from[rows], to = to[rows])
+      chosen <- .preprocess_redirects(hops, "from", "to", policy)
+      destination <- chosen$to[match(hops$from, chosen$from)]
+      rows[which(hops$to == destination)]
+    }
+    valid <- intersect(valid, c(
+      selected("redirect", duplicate_from_policy),
+      selected("canonical", canonical_duplicate_from_policy)
+    ))
+  }
   if (length(valid)) {
     # Follow chains without rescanning the crawl or revisiting loops.
     sources <- unique(from[valid])
@@ -307,11 +336,14 @@ filter_links_by_domain <- function(edge_list_df,
     }
     rows <- unlist(by_source[seen], use.names = FALSE)
     keys <- c(keys, to[rows])
-    originals <- c(originals, targets[rows])
+    originals <- c(originals, candidates$targets[rows])
   }
   changed <- which(keys != originals)
   changed <- changed[!duplicated(keys[changed])]
-  stats::setNames(originals[changed], keys[changed])
+  attr(params, "filter_inputs") <- stats::setNames(
+    originals[changed], keys[changed]
+  )
+  params
 }
 
 #' Parse a vector of strings for filtering under the canonicalization profile

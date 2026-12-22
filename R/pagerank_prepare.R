@@ -199,6 +199,12 @@
     effective_rurl_params = .prep$effective_rurl_params
   )
   used_leak_sink <- .fold$used_leak_sink
+  if (!is.null(attr(.prep$effective_rurl_params, "filter_candidates"))) {
+    .prep$effective_rurl_params <- .filter_url_inputs(
+      .prep$effective_rurl_params, .fold$fold_map, .fold$fold_signal,
+      duplicate_from_policy, canonical_duplicate_from_policy
+    )
+  }
 
   # --- 2.5-2.8. Scope the post-fold namespace + prepare the prior ---
   # See .pagerank_scope_and_prior: applies domain/host filtering (AFTER the

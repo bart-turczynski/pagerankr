@@ -84,7 +84,7 @@
   )
 
   # --- 2. Redirect + canonical resolution (one composed fold map) ---
-  current_edge_list <- .compose_and_apply_fold_map(
+  folded <- .compose_and_apply_fold_map(
     edge_list_df = cleaned$edge_list_df,
     redirects_df = cleaned$redirects_df,
     canonicals_df = cleaned$canonicals_df,
@@ -103,14 +103,17 @@
 
   # --- 2.7. Domain / host filtering ---
   current_edge_list <- .filter_graph_domains(
-    edge_list_df = current_edge_list,
+    edge_list_df = folded$edges,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col,
     keep_domains = keep_domains,
     exclude_domains = exclude_domains,
     keep_hosts = keep_hosts,
     exclude_hosts = exclude_hosts,
-    effective_rurl_params = cleaned$effective_rurl_params
+    effective_rurl_params = .filter_url_inputs(
+      cleaned$effective_rurl_params, folded$map, folded$signal,
+      duplicate_from_policy, canonical_duplicate_from_policy
+    )
   )
 
   # --- 2.5. Full vertex universe (before NA rows are stripped by dedup) ---
@@ -157,7 +160,7 @@
 #' empty. This is the plain fold applier; [pagerank()] uses its own richer
 #' `.resolve_fold_and_apply()` that additionally classifies out-of-scope folds,
 #' routes leak sources, and detects fold-target collisions.
-#' @return The (possibly relabeled) edge list.
+#' @return The relabeled edges and the fold decisions for host filtering.
 #' @keywords internal
 #' @noRd
 .compose_and_apply_fold_map <- function(edge_list_df,
@@ -178,7 +181,7 @@
   has_canonicals <- .df_has_rows(canonicals_df)
 
   if (!has_redirects && !has_canonicals) {
-    return(edge_list_df)
+    return(list(edges = edge_list_df))
   }
 
   fold <- .compose_fold_map(
@@ -197,7 +200,7 @@
   fold_map <- fold$map
 
   if (length(fold_map) == 0) {
-    return(edge_list_df)
+    return(list(edges = edge_list_df))
   }
 
   for (col_name in c(edge_from_col, edge_to_col)) {
@@ -207,7 +210,7 @@
       )
     }
   }
-  edge_list_df
+  list(edges = edge_list_df, map = fold_map, signal = fold$signal)
 }
 
 #' Apply optional domain / host filtering to the shared edge list.

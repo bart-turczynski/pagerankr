@@ -202,10 +202,15 @@ canonical_profile <- function() {
   if (length(at)) {
     names(user_params)[at] <- schemes[matched[at]]
   }
-  # A grid may supply a call. Use its value for both the projection
-  # decision and the rurl call, evaluating it only once per model.
-  if (is.language(user_params$protocol_handling)) {
-    user_params$protocol_handling <- eval(user_params$protocol_handling)
+  # A grid may supply calls. Share each projection policy between
+  # cleaning and filtering, evaluating it only once per model.
+  projection <- c(
+    "protocol_handling", "www_handling", "subdomain_levels_to_keep"
+  )
+  for (key in projection) {
+    if (is.language(user_params[[key]])) {
+      user_params[key] <- list(eval(user_params[[key]]))
+    }
   }
 
   # Keep the shared profile stable. At the crawl boundary, ask for the

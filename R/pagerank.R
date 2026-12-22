@@ -2182,12 +2182,14 @@ pagerank <- function(
   }
 
   if (track_inputs) {
-    attr(effective_rurl_params, "filter_inputs") <- .filter_url_inputs(
-      edge_urls(), originals, targets,
-      c(as.character(redirects_df[[redirect_from_col]]),
-        as.character(canonicals_df[[canonical_from_col]])),
-      c(as.character(redirects_df[[redirect_to_col]]),
-        as.character(canonicals_df[[canonical_to_col]]))
+    attr(effective_rurl_params, "filter_candidates") <- list(
+      keys = edge_urls(), originals = originals, targets = targets,
+      from = c(as.character(redirects_df[[redirect_from_col]]),
+               as.character(canonicals_df[[canonical_from_col]])),
+      to = c(as.character(redirects_df[[redirect_to_col]]),
+             as.character(canonicals_df[[canonical_to_col]])),
+      signal = c(rep("redirect", length(redirects_df[[redirect_to_col]])),
+                 rep("canonical", length(canonicals_df[[canonical_to_col]])))
     )
   }
   list(
@@ -2315,6 +2317,7 @@ pagerank <- function(
   )
   fold_map <- fold$map
   out$fold_map <- fold_map
+  out$fold_signal <- fold$signal
 
   if (length(fold$signal) > 0) {
     out$audit_has_redirects <- any(fold$signal == "redirect")
