@@ -17,6 +17,7 @@
     )
   }
 
+  .assert_df_or_null(baseline, "redirects_df")
   matched <- rep(FALSE, length(keys))
   if (.df_has_rows(baseline)) {
     from <- redirect_key(baseline[[from_col]])

@@ -60,6 +60,15 @@ describe("removing baseline redirects", {
     expect_true(all(raw$delta == 0))
   })
 
+  it("validates the baseline before looking up sources", {
+    expect_error(
+      simulate_changes(
+        edges, redirects_df = "bad", remove_redirects = url("a")
+      ),
+      "`redirects_df` must be a data frame"
+    )
+  })
+
   it("warns once for missing rules, even on known pages", {
     ignored <- data.frame(from = url(c("a", "b")), to = c(upper("a"), NA))
     expect_warning(
