@@ -58,6 +58,17 @@ test_that("ARPACK solver populates the empirical iteration count", {
   expect_false(anyNA(sens$iters))
   expect_true(all(sens$iters >= 1L))
   expect_true(all(sens$converged))
+  for (a in unique(sens$alpha)) {
+    ref <- pagerank(
+      edges, damping = a, algo = "arpack", clean_edge_urls = FALSE
+    )
+    block <- sens[sens$alpha == a, ]
+    expect_equal(block$score[match(ref$node_name, block$url)], ref$pagerank,
+                 tolerance = 1e-10)
+    conv <- attr(ref, "convergence")
+    expect_identical(unique(block$converged), conv$tol_met)
+    expect_lt(abs(unique(block$residual) - conv$residual), 1e-10)
+  }
 })
 
 test_that("convergence summary attribute has one row per alpha", {
@@ -140,4 +151,99 @@ test_that("empty graph yields an empty tidy frame with correct columns", {
   ))
   # Summary still reports one row per alpha (with n_nodes = 0).
   expect_identical(attr(sens, "convergence")$n_nodes, c(0L, 0L))
+})
+
+test_that("a sweep prepares once and diagnoses each distinct alpha", {
+  count <- new.env()
+  count$preparations <- 0L
+  count$diagnostics <- 0L
+  prepare <- .pagerank_prepare
+  diagnose <- .build_convergence_attr
+  local_mocked_bindings(
+    .pagerank_prepare = function(...) {
+      count$preparations <- count$preparations + 1L
+      prepare(...)
+    },
+    .build_convergence_attr = function(...) {
+      count$diagnostics <- count$diagnostics + 1L
+      diagnose(...)
+    }
+  )
+
+  damping_sensitivity(edges, c(0.99, 0.6, 0.6), clean_edge_urls = FALSE)
+  expect_identical(count$preparations, 1L)
+  expect_identical(count$diagnostics, 2L)
+  pagerank_stability(edges, c(0.99, 0.6), clean_edge_urls = FALSE)
+  expect_identical(count$preparations, 2L)
+  expect_identical(count$diagnostics, 5L)
+
+  # Options outside the supported set still reach the public wrapper.
+  damping_sensitivity(
+    edges, c(0.6, 0.8), clean_edge_urls = FALSE, pr_value_col = "value"
+  )
+  expect_identical(count$preparations, 4L)
+})
+
+test_that("projected sweeps retain full diagnostics and scores by name", {
+  opts <- list(
+    clean_edge_urls = FALSE, vids = c("C", "A"),
+    status_df = data.frame(url = "B", status_code = 404),
+    prior_df = data.frame(url = c("C", "A"), weight = c(1, 3)),
+    prior_verbose = FALSE
+  )
+  alphas <- c(0.65, 0.85, 0.999)
+  sens <- do.call(damping_sensitivity, c(list(edges, rev(alphas)), opts))
+  summary <- attr(sens, "convergence")
+  expect_identical(summary$alpha, alphas)
+  for (i in seq_along(alphas)) {
+    a <- alphas[i]
+    ref <- do.call(pagerank, c(list(edges, damping = a), opts))
+    conv <- attr(ref, "convergence")
+    block <- sens[sens$alpha == a, ]
+    ord <- order(-ref$pagerank, ref$node_name)
+    expect_identical(block$url, ref$node_name[ord])
+    expect_equal(block$score[match(ref$node_name, block$url)], ref$pagerank,
+                 tolerance = 1e-12)
+    expect_identical(summary$n_nodes[i], nrow(ref))
+    expect_identical(summary$algo[i], conv$algo)
+    expect_identical(summary$iters[i], conv$iters)
+    expect_identical(summary$tol[i], conv$tol)
+    expect_identical(summary$converged[i], conv$tol_met)
+    expect_identical(summary$residual[i], conv$residual)
+    expect_equal(summary$iters_estimate[i], ceiling(log10(conv$tol) / log10(a)))
+    for (field in c("iters", "iters_estimate", "residual", "converged")) {
+      expect_identical(block[[field]], rep(summary[[field]][i], nrow(ref)))
+    }
+  }
+})
+
+test_that("preparation and solver warnings repeat in standalone order", {
+  query <- edges
+  query$from[1] <- "A?x"
+  alphas <- c(0.7, 0.999)
+  capture <- function(expr) {
+    seen <- new.env()
+    seen$warnings <- character()
+    value <- withCallingHandlers(expr, warning = function(w) {
+      seen$warnings <- c(seen$warnings, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+    list(value = value, warnings = seen$warnings)
+  }
+  for (args in list(
+    list(edges, clean_edge_urls = FALSE, vids = "Z"),
+    list(query, clean_edge_urls = FALSE, vids = "Z"),
+    list(query, clean_edge_urls = FALSE, unknown_option = TRUE)
+  )) {
+    refs <- capture(lapply(alphas, function(a) {
+      do.call(pagerank, c(args, list(damping = a)))
+    }))
+    got <- capture(do.call(damping_sensitivity, c(args, list(alphas = alphas))))
+    expect_length(refs$warnings, if (identical(args[[1]], query)) 4L else 2L)
+    expect_identical(got$warnings, refs$warnings)
+    expect_identical(nrow(got$value), 0L)
+    summary <- attr(got$value, "convergence")
+    expect_identical(summary$n_nodes, c(0L, 0L))
+    expect_true(all(is.na(summary$residual)))
+  }
 })
