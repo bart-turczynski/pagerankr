@@ -18,6 +18,7 @@
 * `simulate_changes()` matches changeset URLs on cleaned node keys, so a removal, redirect or link spelled differently no longer does nothing; a redirect onto its own node warns (`PAGE-dzqelsjv`).
 * `compare_pagerank()` errors on a duplicate node instead of multiplying rows, and gives a `NA` score a `NA` rank without counting its node as gained or lost (`PAGE-dzqelsjv`).
 * `topic_sensitive_pagerank()` warns, naming the topic, when a topic's seeds match no vertex; such a topic scored as uniform PageRank without notice (`PAGE-sxggigma`).
+* `topic_sensitive_pagerank()` now rejects negative seed weights and names the affected topic (#20).
 
 # pagerankr 0.1.1
 

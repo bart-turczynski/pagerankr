@@ -27,8 +27,8 @@ should apply the same hyperlink-only filter before scoring.}
 defines that topic's teleport seed set and is either:
 \describe{
 \item{a character vector of seed URLs}{each seed gets equal weight \code{1};}
-\item{a data frame}{with a URL column and a numeric weight column (see
-\code{topic_url_col} / \code{topic_weight_col}) for weighted seeds.}
+\item{a data frame}{with a URL column and a numeric column of
+non-negative seed weights (see \code{topic_url_col} / \code{topic_weight_col}).}
 }
 The list names become the per-topic score column names in the result, so
 they must be non-empty, unique, and must not be the reserved names
