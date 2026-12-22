@@ -2132,7 +2132,8 @@ pagerank <- function(
     canonical_to_col
   )
 
-  # Only a scheme-dropping policy needs the original authority for filters.
+  # Filters need the original authority when cleaning drops the scheme
+  # or could strip another www label on a second pass.
   # Capture the same columns before and after cleaning, before any folds.
   collect_urls <- function() {
     values <- function(df, cols) {
@@ -2144,7 +2145,8 @@ pagerank <- function(
       values(canonicals_df, canonical_url_cols)
     ), use.names = FALSE)
   }
-  track_inputs <- .drops_scheme(effective_rurl_params)
+  track_inputs <- .drops_scheme(effective_rurl_params) ||
+    !identical(effective_rurl_params$www_handling, "none")
   if (track_inputs) {
     originals <- collect_urls()
   }

@@ -121,6 +121,28 @@ test_that("stripping protocols does not invalidate admitted hosts", {
   expect_identical(out$to, links$to[1])
 })
 
+test_that("scoring filters remove a www label only once", {
+  links <- data.frame(
+    from = "https://www.www.example.com/a",
+    to = c("https://www.www.example.com/b", "https://www.example.com/b")
+  )
+  params <- list(www_handling = "strip")
+  host <- "www.www.example.com"
+  filtered <- filter_links_by_domain(
+    links, keep_hosts = host, rurl_params = params
+  )
+  expect_identical(filtered$to, links$to[1])
+  expected <- paste0("https://www.example.com/", c("a", "b"))
+  for (score in list(pagerank, hits, salsa)) {
+    kept <- score(links, keep_hosts = host, rurl_params = params)
+    expect_setequal(kept$node_name, expected)
+    excluded <- score(
+      links, exclude_hosts = "example.com", rurl_params = params
+    )
+    expect_setequal(excluded$node_name, expected)
+  }
+})
+
 test_that("a stripped single-label host still restricts the edge list", {
   links <- data.frame(
     from = "https://intranet/a",
