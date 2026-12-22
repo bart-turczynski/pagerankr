@@ -126,6 +126,47 @@ pagerank_grid <- function(edge_list_df,
   call_args
 }
 
+# Keep pagerank() in charge of preset expansion, argument matching, validation
+# and scoring. Only this grid's local copy sees the memoized preparation
+# stage. Neither the package namespace nor a subsequent grid shares its state.
+.grid_pagerank <- function() {
+  cache <- new.env(parent = emptyenv())
+  cache$conditions <- list()
+  remember <- function(cnd) {
+    cache$conditions <- c(cache$conditions, list(cnd))
+  }
+  prepare <- function(damping, ...) {
+    # Compare the actual matched policy inputs, including provenance. Stop
+    # reusing on the first change, even if a later model switches back.
+    inputs <- list(...)
+    args <- c(inputs, list(damping = damping))
+    if (is.null(cache$inputs)) {
+      cache$inputs <- inputs
+      cache$prepared <- withCallingHandlers(
+        do.call(.pagerank_prepare, args, quote = TRUE),
+        warning = remember, message = remember
+      )
+      return(cache$prepared)
+    }
+    if (is.null(cache$prepared) || !identical(inputs, cache$inputs)) {
+      cache$prepared <- NULL
+      return(do.call(.pagerank_prepare, args, quote = TRUE))
+    }
+    for (cnd in cache$conditions) {
+      if (inherits(cnd, "warning")) warning(cnd) else message(cnd)
+    }
+    prepared <- cache$prepared
+    prepared$damping <- damping
+    prepared
+  }
+
+  model <- pagerank
+  environment(model) <- list2env(
+    list(.pagerank_prepare = prepare), parent = environment(pagerank)
+  )
+  model
+}
+
 #' Run [pagerank()] for every parameter set in the grid
 #' @noRd
 .run_pagerank_grid <- function(edge_list_df,
@@ -136,6 +177,8 @@ pagerank_grid <- function(edge_list_df,
                                edge_to_col) {
   results_list <- vector("list", length(params_grid))
   model_names <- names(params_grid)
+  model <- if (length(params_grid) > 1L) .grid_pagerank() else pagerank
+  known <- setdiff(names(formals(pagerank)), "...")
 
   for (i in seq_along(params_grid)) {
     call_args <- .build_grid_call_args(
@@ -147,7 +190,14 @@ pagerank_grid <- function(edge_list_df,
       common_args = common_args
     )
 
-    pr_result <- do.call(pagerank, call_args)
+    # Leave positional, abbreviated, forwarded and unevaluated arguments
+    # to the ordinary call path, including any subsequent models.
+    if (anyDuplicated(names(call_args)) > 0L ||
+        !all(names(call_args) %in% known) ||
+        any(vapply(call_args, is.language, logical(1)))) {
+      model <- pagerank
+    }
+    pr_result <- do.call(model, call_args)
 
     if ("model_id" %in% names(pr_result)) {
       stop(
