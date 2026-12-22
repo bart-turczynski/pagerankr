@@ -485,15 +485,16 @@ simulate_changes <- function(edge_list_df,
   if (length(remove_urls) == 0) {
     return(proposed_args)
   }
-  url_col <- if (is.null(proposed_args$status_url_col)) {
-    "url"
-  } else {
-    proposed_args$status_url_col
+  # Resolve abbreviations before writing full names so the original
+  # arguments cannot fall through pagerank()'s ... to the solver.
+  proposed_args <- .simulate_bind_pagerank_args(proposed_args)
+  url_col <- proposed_args[["status_url_col"]]
+  code_col <- proposed_args[["status_col"]]
+  if (is.null(url_col)) {
+    url_col <- "url"
   }
-  code_col <- if (is.null(proposed_args$status_col)) {
-    "status_code"
-  } else {
-    proposed_args$status_col
+  if (is.null(code_col)) {
+    code_col <- "status_code"
   }
 
   synth <- stats::setNames(
@@ -502,7 +503,7 @@ simulate_changes <- function(edge_list_df,
   )
   synth <- data.frame(synth, check.names = FALSE)
 
-  existing <- proposed_args$status_df
+  existing <- proposed_args[["status_df"]]
   if (is.null(existing) || nrow(existing) == 0) {
     proposed_args$status_df <- synth
   } else {

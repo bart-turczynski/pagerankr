@@ -19,6 +19,7 @@
 * The PageRank convergence check no longer reports converged results as failed under `directed`, `vids`, `weights` or `personalized` in `...`, abbreviated or not; `personalized` there no longer gives an empty result (`PAGE-toknegdm`).
 * `simulate_changes()` matches changeset URLs on cleaned node keys, so a removal, redirect or link spelled differently no longer does nothing; a redirect onto its own node warns (`PAGE-dzqelsjv`).
 * `simulate_changes()` rejects conflicting targets for the same cleaned redirect source and reports equivalent redirects only once (#22).
+* With `remove_urls`, `simulate_changes()` now accepts the same unambiguous abbreviations for status arguments as `pagerank()` (#25).
 * `compare_pagerank()` errors on a duplicate node instead of multiplying rows, and gives a `NA` score a `NA` rank without counting its node as gained or lost (`PAGE-dzqelsjv`).
 * `topic_sensitive_pagerank()` warns, naming the topic, when a topic's seeds match no vertex; such a topic scored as uniform PageRank without notice (`PAGE-sxggigma`).
 * `topic_sensitive_pagerank()` now rejects negative seed weights and names the affected topic (#20).
