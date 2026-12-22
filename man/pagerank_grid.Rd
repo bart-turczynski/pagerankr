@@ -20,7 +20,9 @@ pagerank_grid(
 \item{params_grid}{A named list of named lists. Each inner list contains
 parameter overrides for \code{\link[=pagerank]{pagerank()}}. The top-level names become the
 \code{model_id} values in the output. The name \code{model_id} is reserved for
-the grid and cannot be used for \code{pr_node_col} or \code{pr_value_col}.}
+the grid and cannot be used for \code{pr_node_col} or \code{pr_value_col}.
+Use the same \code{pr_value_col} for every model so \code{\link[=analyze_pagerank_grid]{analyze_pagerank_grid()}}
+can summarize the scores. Shared columns must have compatible types.}
 
 \item{redirects_df}{An optional redirect data frame (passed to every call).
 Default \code{NULL}.}

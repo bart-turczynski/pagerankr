@@ -70,6 +70,30 @@ describe("pagerank_grid basic functionality", {
     }
   })
 
+  it("requires a common score column for grid summaries", {
+    edges <- data.frame(from = "A", to = "B")
+    params <- list(plain = list(), custom = list(pr_value_col = "score"))
+    expect_error(
+      pagerank_grid(edges, params, clean_edge_urls = FALSE),
+      "same.*pr_value_col"
+    )
+    grid <- pagerank_grid(edges, params,
+      clean_edge_urls = FALSE, pr_value_col = "score"
+    )
+    expect_equal(analyze_pagerank_grid(grid, pr_col = "score")$pr_sum, c(1, 1))
+  })
+
+  it("rejects shared names with incompatible column types", {
+    edges <- data.frame(from = "A", to = "B")
+    params <- list(a = list(pr_value_col = "x"), b = list(pr_node_col = "x"))
+    for (models in list(params, rev(params))) {
+      expect_error(
+        pagerank_grid(edges, models, clean_edge_urls = FALSE),
+        "x.*incompatible types"
+      )
+    }
+  })
+
   it("model_id column is first", {
     edges <- data.frame(from = "A", to = "B")
     params <- list(m1 = list(damping = 0.85))

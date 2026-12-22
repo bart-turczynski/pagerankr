@@ -9,6 +9,8 @@
 #'   parameter overrides for [pagerank()]. The top-level names become the
 #'   `model_id` values in the output. The name `model_id` is reserved for
 #'   the grid and cannot be used for `pr_node_col` or `pr_value_col`.
+#'   Use the same `pr_value_col` for every model so [analyze_pagerank_grid()]
+#'   can summarize the scores. Shared columns must have compatible types.
 #' @param redirects_df An optional redirect data frame (passed to every call).
 #'   Default `NULL`.
 #' @param ... Common parameters shared across all models (e.g.,
@@ -171,7 +173,18 @@ pagerank_grid <- function(edge_list_df,
   # Use the first occurrence of each column to supply correctly typed NAs.
   columns <- do.call(c, lapply(results_list, as.list))
   col_order <- c("model_id", setdiff(names(columns), "model_id"))
+  score_col <- names(results_list[[1L]])[2L]
   results_list <- lapply(results_list, function(result) {
+    for (column in names(result)) {
+      if (typeof(result[[column]]) != typeof(columns[[column]])) {
+        stop("Column '", column, "' has incompatible types across models.",
+          call. = FALSE
+        )
+      }
+    }
+    if (names(result)[2L] != score_col) {
+      stop("All models must use the same `pr_value_col`.", call. = FALSE)
+    }
     for (column in setdiff(col_order, names(result))) {
       result[[column]] <- rep(columns[[column]][NA_integer_], nrow(result))
     }
