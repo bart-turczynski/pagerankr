@@ -1102,6 +1102,25 @@ describe("simulate_changes changeset identity under URL cleaning", {
     expect_length(attr(result, "manifest")$unknown_targets, 0L)
   })
 
+  it("reports each unknown node once using its first spelling", {
+    redir <- data.frame(from = sim_u("a"), to = sim_shout("new"))
+    add <- data.frame(from = sim_u("c"), to = sim_u(c("new", "other")))
+    expected <- c(sim_shout("new"), sim_u("other"))
+    expect_warning(
+      result <- sim_run(TRUE, redirect_urls_df = redir, add_links_df = add),
+      paste0("new nodes): ", toString(expected), "."), fixed = TRUE
+    )
+    expect_identical(attr(result, "manifest")$unknown_targets, expected)
+  })
+
+  it("keeps distinct unknown targets when link cleaning is off", {
+    add <- data.frame(
+      from = sim_u("c"), to = c(sim_shout("new"), sim_u("new"), sim_u("new"))
+    )
+    result <- sim_run(FALSE, add_links_df = add, on_unknown_target = "allow")
+    expect_identical(attr(result, "manifest")$unknown_targets, add$to[1:2])
+  })
+
   it("keys redirects under clean_redirect_urls, not clean_edge_urls", {
     redir <- data.frame(from = sim_shout("a"), to = sim_u("b"))
     result <- simulate_changes(

@@ -79,7 +79,9 @@ Default \code{NULL}.}
 is not a node in the current graph (it may be a legitimate new page,
 modeled as a new node that carries inbound authority with no outlinks yet).
 One of \code{"warn"} (default, warn and proceed), \code{"error"}, or
-\code{"allow"} (proceed silently).}
+\code{"allow"} (proceed silently). Warnings, errors and the manifest's
+\code{unknown_targets} list each unknown node once, using the first
+spelling encountered in redirects, then added links.}
 
 \item{...}{Additional arguments passed to both \code{pagerank()} calls
 (e.g., \code{clean_edge_urls}, \code{damping}, \code{nofollow_col},
