@@ -43,8 +43,13 @@
 #'   `"all"` it is `user.github.io`.
 #' @param rurl_params A list of `rurl` canonicalization arguments overriding
 #'   pagerankr's profile per key, used when extracting hosts/domains from both
-#'   the edge URLs and the keep/ignore values. Pass the **same** profile used to
-#'   clean the graph so the comparison keys are derived identically. The
+#'   the edge URLs and the keep/ignore values. For raw inputs, pass the same
+#'   profile used to clean the graph. For already cleaned URLs, supply
+#'   selectors in their cleaned form and omit transformations that would
+#'   change the host again. For example, after stripping `www.` from
+#'   `www.www.example.com`, use `keep_hosts = "www.example.com"` with the
+#'   default `www_handling = "none"`. Filter before stripping the scheme
+#'   if the resulting strings cannot be parsed as URLs. The
 #'   host-relevant knobs are `host_encoding` (`"idna"`, the profile's value, or
 #'   `"unicode"` makes `münchen.de` and `xn--mnchen-3ya.de` match; for `"keep"`
 #'   see [canonical_profile()]), `www_handling`, `subdomain_levels_to_keep`,
@@ -96,6 +101,7 @@ filter_links_by_domain <- function(edge_list_df,
   # Resolve the canonicalization profile (user rurl_params override per key) so
   # host/domain extraction here matches how node URLs were (or will be) cleaned.
   rurl_profile <- .resolve_rurl_params(rurl_params)
+  attr(rurl_profile, "filter_inputs") <- attr(rurl_params, "filter_inputs")
   # --- Validation ---
   .validate_filter_inputs(
     edge_list_df, from_col, to_col,
@@ -274,19 +280,105 @@ filter_links_by_domain <- function(edge_list_df,
 #
 # All extraction routes through `rurl::safe_parse_urls()` under the resolved
 # canonicalization profile (`rurl_profile`), the SAME knobs that clean the node
-# URLs, so filter keys and node keys are derived identically. The profile's
-# `protocol_handling = "keep"` adds a scheme to scheme-less input (and handles
-# scheme-relative `//`) and `case_handling = "lower_host"` lowercases the host,
-# so no local scheme-prepending or lower-casing is needed. `tld_source`
+# URLs, so filter keys and node keys are derived identically. `tld_source`
 # (= `psl_section`) selects the PSL section for the registrable domain.
+
+.has_url_filters <- function(...) {
+  !all(vapply(list(...), is.null, logical(1)))
+}
+
+# Keep original authorities for edges and reachable fold targets only.
+# An unrelated redirect can otherwise turn an opaque token into a host
+# just because its target has the same spelling after scheme removal.
+.filter_url_inputs <- function(params, map, signal, duplicate_from_policy,
+                               canonical_duplicate_from_policy) {
+  candidates <- attr(params, "filter_candidates")
+  if (is.null(candidates)) return(params)
+  attr(params, "filter_candidates") <- NULL
+  keys <- candidates$keys
+  originals <- candidates$originals
+  from <- candidates$from
+  to <- candidates$to
+  # Only follow the chosen signal to the terminal actually used by the
+  # scorers. Discarded duplicates and conflicts cannot admit an endpoint.
+  valid <- which(
+    from != to & signal[from] == candidates$signal &
+      map[from] == .apply_fold_map(to, map)
+  )
+  # Distinct first hops can converge on the same terminal. Use the same
+  # duplicate policy as the fold builder before following such a chain.
+  if (anyDuplicated(from[valid])) {
+    selected <- function(kind, policy) {
+      rows <- which(candidates$signal == kind & from != to)
+      if (!length(rows)) return(integer())
+      hops <- data.frame(from = from[rows], to = to[rows])
+      chosen <- .preprocess_redirects(hops, "from", "to", policy)
+      destination <- chosen$to[match(hops$from, chosen$from)]
+      rows[which(hops$to == destination)]
+    }
+    valid <- intersect(valid, c(
+      selected("redirect", duplicate_from_policy),
+      selected("canonical", canonical_duplicate_from_policy)
+    ))
+  }
+  if (length(valid)) {
+    # Follow chains without rescanning the crawl or revisiting loops.
+    sources <- unique(from[valid])
+    by_source <- split(valid, match(from[valid], sources))
+    next_source <- match(to, sources)
+    seen <- sources %in% keys
+    frontier <- which(seen)
+    while (length(frontier)) {
+      rows <- unlist(by_source[frontier], use.names = FALSE)
+      next_ids <- unique(next_source[rows])
+      frontier <- next_ids[which(!seen[next_ids])]
+      seen[frontier] <- TRUE
+    }
+    rows <- unlist(by_source[seen], use.names = FALSE)
+    keys <- c(keys, to[rows])
+    originals <- c(originals, candidates$targets[rows])
+  }
+  changed <- which(keys != originals)
+  changed <- changed[!duplicated(keys[changed])]
+  attr(params, "filter_inputs") <- stats::setNames(
+    originals[changed], keys[changed]
+  )
+  params
+}
 
 #' Parse a vector of strings for filtering under the canonicalization profile
 #' @noRd
 .parse_for_filter <- function(urls, psl_section, rurl_profile) {
-  do.call(
+  rurl_profile <- Filter(Negate(is.null), rurl_profile)
+  project_host <- !identical(rurl_profile$www_handling, "none") ||
+    !is.null(rurl_profile$subdomain_levels_to_keep)
+  # Keep the scheme on the intermediate URL. A stripped single-label host
+  # such as intranet cannot be parsed again as a bare URL.
+  if (project_host && .drops_scheme(rurl_profile)) {
+    rurl_profile$protocol_handling <- "keep"
+  }
+  parsed <- do.call(
     rurl::safe_parse_urls,
     c(list(urls), rurl_profile, list(tld_source = psl_section))
   )
+  # Newer rurl applies www and subdomain policies to clean_url only.
+  # Read that URL's authority without applying either transformation twice.
+  # Keep the parsed fields when rurl supplies no cleaned URL.
+  if (project_host) {
+    use <- !is.na(parsed$clean_url)
+    if (any(use)) {
+      rurl_profile$www_handling <- "none"
+      rurl_profile$subdomain_levels_to_keep <- NULL
+      cleaned <- do.call(
+        rurl::safe_parse_urls,
+        c(list(parsed$clean_url[use]), rurl_profile,
+          list(tld_source = psl_section))
+      )
+      parsed$host[use] <- cleaned$host
+      parsed$domain_ascii[use] <- cleaned$domain_ascii
+    }
+  }
+  parsed
 }
 
 #' Resolve domain strings (extract registrable domain)
@@ -337,7 +429,7 @@ filter_links_by_domain <- function(edge_list_df,
 
 #' Build named host/domain lookup maps for a vector of URLs
 #'
-#' Parses each unique URL ONCE via `rurl::safe_parse_urls()` and reads the
+#' Parses unique URLs via `rurl::safe_parse_urls()` and reads the
 #' `host` and `domain_ascii` columns under the resolved canonicalization
 #' profile. Host uses the profile's encoding; the registrable domain uses
 #' `domain_ascii` (canonical Punycode, independent of the profile's
@@ -351,7 +443,16 @@ filter_links_by_domain <- function(edge_list_df,
   if (length(unique_urls) == 0) {
     return(list(host_map = character(0), domain_map = character(0)))
   }
-  parsed <- .parse_for_filter(unique_urls, psl_section, rurl_profile)
+  # A stripped graph key may no longer be admissible on its own. Use
+  # the input that produced the key, including for post-fold targets.
+  inputs <- unique_urls
+  originals <- attr(rurl_profile, "filter_inputs")
+  if (length(originals)) {
+    at <- match(unique_urls, names(originals))
+    found <- !is.na(at)
+    inputs[found] <- originals[at[found]]
+  }
+  parsed <- .parse_for_filter(inputs, psl_section, rurl_profile)
   list(
     host_map = stats::setNames(parsed$host, unique_urls),
     domain_map = stats::setNames(parsed$domain_ascii, unique_urls)

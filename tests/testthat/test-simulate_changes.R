@@ -1153,24 +1153,59 @@ describe("simulate_changes changeset identity under URL cleaning", {
     expect_true(is.na(result$pagerank_proposed[result$node_name == sim_u("a")]))
   })
 
-  it("cleans a synthetic 404 once and preserves a distinct page status", {
-    raw <- sim_u(c("a%252Fb", "a%2Fb", "a/b"))
+  check_removal <- function(raw, keys, params) {
     edges <- data.frame(from = sim_u(""), to = raw)
+    cleaned <- do.call(clean_url_columns, c(list(edges), params))
+    expect_identical(cleaned$to, keys)
     for (code in c("200", "503")) {
       result <- simulate_changes(
         edges, remove_urls = raw[1],
         status_df = data.frame(url = raw[2], status_code = factor(code)),
-        rurl_params = list(path_encoding = "decode")
+        rurl_params = params
       )
       proposed <- attr(result, "proposed")
-      expect_equal(
-        result$node_status[result$node_name == raw[2]], "removed-dead"
+      expect_setequal(proposed$node_name, c(sim_u(""), keys))
+      expect_identical(
+        result$node_name[result$node_status == "removed-dead"], keys[1]
       )
+      expect_equal(result$node_status[result$node_name == keys[2]], "normal")
       expect_setequal(
         proposed$node_name[proposed$page_state == "response_dead"],
-        if (code == "200") raw[2] else raw[2:3]
+        if (code == "200") keys[1] else keys[1:2]
       )
     }
+  }
+
+  it("cleans a synthetic 404 once and preserves a distinct page status", {
+    # A second cleaning would move the 404 onto the other page on either
+    # rurl version, even when decoding reserved escapes is idempotent.
+    raw <- paste0("https://", c("www.www.", "www."), "example.com/a")
+    check_removal(raw, c(raw[2], sim_u("a")), list(www_handling = "strip"))
+  })
+
+  it("keeps escaped paths distinct by default and follows explicit decode", {
+    raw <- sim_u(c("a%252Fb", "a%2Fb", "a/b", "%7E"))
+    check_removal(raw, raw, list())
+
+    # Probe rurl independently. 3.1.0 decodes one layer including %25
+    # and %2F. Later versions preserve both. Both decode unreserved %7E.
+    slash <- rurl::get_clean_url(
+      sim_u("x%2Fy"), url_standard = "whatwg", path_encoding = "decode"
+    )
+    expect_true(slash %in% sim_u(c("x/y", "x%2Fy")))
+    paths <- if (slash == sim_u("x/y")) raw[c(2, 3, 3)] else raw[1:3]
+    keys <- c(paths, sim_u("~"))
+    params <- list(path_encoding = "decode")
+    check_removal(raw, keys, params)
+
+    edges <- data.frame(from = sim_u(""), to = raw)
+    redirect <- data.frame(from = raw[1], to = raw[4])
+    result <- simulate_changes(
+      edges, redirect_urls_df = redirect, rurl_params = params,
+      on_unknown_target = "error"
+    )
+    expect_setequal(attr(result, "proposed")$node_name, c(sim_u(""), keys[-1]))
+    expect_length(attr(result, "manifest")$unknown_targets, 0L)
   })
 
   it("replaces a supplied status row in either spelling", {

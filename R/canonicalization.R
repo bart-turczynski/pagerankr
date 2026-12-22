@@ -1,13 +1,7 @@
 #' @title pagerankr URL Canonicalization Profile
-#' @description The explicit set of `rurl` canonicalization arguments that
-#'   determine a pagerankr node identity (scheme + host + path). Every knob that
-#'   *shapes that key* is pinned here with an explicit value, so node keys never
-#'   depend on `rurl`'s own defaults -- which have changed across `rurl`
-#'   versions (e.g. `case_handling` flipped from `"keep"` to `"lower_host"`) and
-#'   previously desynced the pagerankr <-> semantic join. Knobs that only govern
-#'   components the key drops (port, query, fragment, userinfo) are deliberately
-#'   left unpinned -- see the "Knobs deliberately left unpinned" note in
-#'   @details.
+#' @description The shared `rurl` arguments for canonical node keys.
+#'   [clean_url_columns()] and [filter_links_by_domain()] also set the crawl
+#'   input defaults described below.
 #'
 #' @details The canonical node key is **scheme + host + non-default port +
 #'   path + contentful query**, with the path normalized under the WHATWG URL
@@ -40,16 +34,14 @@
 #'     two nodes. Later versions return the ASCII host that WHATWG host parsing
 #'     gives, so they are one node, as under `"idna"`.
 #'
-#'   **Why `whatwg`, and why `path_encoding = "keep"`.** These two are the only
-#'   knobs here that do not simply mirror a `rurl` default, and they are the
-#'   load-bearing pair. `path_encoding` is a *presentation* dial -- `rurl`'s own
-#'   documentation says only `"keep"` preserves a profile's canonical identity
-#'   path verbatim, and that `"encode"`/`"decode"` "may re-encode or decode
-#'   reserved octets (so `%2F` may fold to a path-separating `/`)". pagerankr
-#'   pinned `"decode"` for several releases and thereby merged `/a%2Fb` with
-#'   `/a/b`: two different resources, one node. Identity semantics live on
-#'   `url_standard` instead, which reaches a profile-internal path-identity axis
-#'   no presentation dial can touch.
+#'   **Why `whatwg`, and why `path_encoding = "keep"`.** `url_standard` sets
+#'   the rules for path identity. `"keep"` preserves the resulting path
+#'   verbatim, so `/a%252Fb`, `/a%2Fb` and `/a/b` are three distinct nodes.
+#'   An explicit `path_encoding = "decode"` follows `rurl`'s presentation
+#'   rules. With `rurl` 3.1.0, one cleaning pass maps `/a%252Fb` to `/a%2Fb`
+#'   and `/a%2Fb` to `/a/b`. Later versions preserve both escapes. Both
+#'   versions decode unreserved characters such as `%7E` to `~` under this
+#'   option. Apply cleaning only once when using it.
 #'
 #'   `"whatwg"` rather than `"rfc3986"` because pagerankr models what a search
 #'   engine sees. Measured over the node-key fixture, `whatwg` additionally
@@ -72,14 +64,21 @@
 #'   (the domain-filtering path), so one profile drives both and the two paths
 #'   stay symmetrical.
 #'
-#'   **Knobs deliberately left unpinned.** `rurl::get_clean_url()` has grown
-#'   options that govern components the node key does not carry, or that select
-#'   a parsing route rather than a key component:
+#'   **Crawl inputs.** For cleaning and filtering, pagerankr supplies
+#'   `scheme_policy = "infer"` and `scheme_acceptance = "web"`. Bare hosts
+#'   such as `example.com/a` get HTTP. Under WHATWG, pagerankr also supplies
+#'   `scheme_relative_handling = "http"` for links such as `//example.com/a`.
+#'   This preserves the graph keys produced with `rurl` 3.1.0. Explicit
+#'   arguments take precedence. In particular, passing the entire shared
+#'   profile explicitly requests `scheme_relative_handling = "keep"`, which
+#'   newer `rurl` rejects for WHATWG references without a base. Use
+#'   [clean_url_columns()] with its defaults to reproduce the graph keys.
+#'
+#'   **Other parsing options.**
 #'   * `source` (default `"all"`) -- the public-suffix source, reachable only
 #'     through `www_handling`/`subdomain_levels_to_keep`, both pinned to values
 #'     that do not consult it.
-#'   * Added in `rurl` 2.7.0: `scheme_policy` (default `"infer"`),
-#'     `scheme_acceptance` (default `"web"`), `engine` (default `NULL`) and
+#'   * Added in `rurl` 2.7.0: `engine` (default `NULL`) and
 #'     `profile` (default `NULL`, an unrelated `rurl` concept that merely shares
 #'     a name with this function). In particular `profile = "seo"` is **not**
 #'     used and must not be: it bundles `protocol_handling = "https"`,
@@ -90,18 +89,6 @@
 #'     canonicalization time makes the redirect row self-referential, which
 #'     the fold map drops as a no-op -- the hop is erased before anything can
 #'     audit or report it.
-#'
-#'   Under the scheme+host+path key these have no visible effect at their
-#'   defaults, so pinning them would add noise without changing identity. They
-#'   are intentionally **not** part of this profile; instead
-#'   `test-canonicalization.R` guards them from two sides, so a `rurl` change
-#'   is caught on the pagerankr side rather than silently changing node
-#'   identity: a behavioral guard asserts that a canonical key really does drop
-#'   the port, query and fragment (catching a default *flip*), and a surface
-#'   guard reads `rurl`'s own formals and fails on any argument this profile
-#'   has neither pinned nor listed above (catching an *addition*). A committed
-#'   node-key probe covering the cross-platform parse-determinism risk surface
-#'   pins the keys themselves.
 #'
 #'   The cross-repo contract requires **semantic** to pin the identical profile;
 #'   change both repos together.
@@ -196,15 +183,51 @@ canonical_profile <- function() {
 #'
 #' @param user_params A named list of `rurl` arguments to override the profile.
 #'   Unknown keys are passed through (so new `rurl` arguments work without a
-#'   code change here); `NULL` or empty yields the bare profile.
+#'   code change here). Defaults include the crawl input policy.
 #' @return A named list of effective `rurl` canonicalization arguments.
 #' @noRd
 .resolve_rurl_params <- function(user_params = list()) {
   if (is.null(user_params) || length(user_params) == 0) {
-    return(canonical_profile())
+    user_params <- list()
   }
   if (!is.list(user_params)) {
     stop("`rurl_params` must be a list.", call. = FALSE)
   }
-  utils::modifyList(canonical_profile(), user_params)
+
+  # These names used to reach rurl for partial matching. Match them
+  # before supplying defaults so an abbreviation still overrides one.
+  schemes <- c("scheme_policy", "scheme_acceptance")
+  matched <- pmatch(names(user_params), schemes, duplicates.ok = TRUE)
+  at <- which(!is.na(matched))
+  if (length(at)) {
+    names(user_params)[at] <- schemes[matched[at]]
+  }
+  # A grid may supply calls. Share each projection policy between
+  # cleaning and filtering, evaluating it only once per model.
+  projection <- c(
+    "protocol_handling", "www_handling", "subdomain_levels_to_keep"
+  )
+  for (key in projection) {
+    if (is.language(user_params[[key]])) {
+      user_params[key] <- list(eval(user_params[[key]]))
+    }
+  }
+
+  # Keep the shared profile stable. At the crawl boundary, ask for the
+  # web schemes and HTTP inference that rurl 3.1.0 supplied by default.
+  # WHATWG now rejects //host without a base even with inference enabled.
+  defaults <- canonical_profile()
+  defaults$scheme_policy <- "infer"
+  defaults$scheme_acceptance <- "web"
+  if (!identical(user_params$url_standard, "rfc3986")) {
+    defaults$scheme_relative_handling <- "http"
+  }
+  # A NULL override delegates to rurl. Retain it through repeated resolution
+  # in the wrappers and omit it only at the two calls into rurl.
+  utils::modifyList(defaults, user_params, keep.null = TRUE)
+}
+
+.drops_scheme <- function(params) {
+  protocol <- params$protocol_handling
+  length(protocol) == 1L && !is.na(pmatch(protocol, c("strip", "none")))
 }
