@@ -39,6 +39,14 @@
   function(...) {
     graph <- prepared$graph
     prior <- prepared$prior
+    # Reverse leak edges are stored with the sink in the from column.
+    # Orient them before weight validation so only the sink's self-loop
+    # counts towards its outgoing total. Keep the audit in crawl order.
+    if (graph$reverse && prepared$sinks$used_leak) {
+      graph$from_col <- prepared$graph$to_col
+      graph$to_col <- prepared$graph$from_col
+      graph$reverse <- FALSE
+    }
     compute_pagerank(
       edge_list_df = graph$edge_list_df,
       vertices_df = graph$vertices_df,

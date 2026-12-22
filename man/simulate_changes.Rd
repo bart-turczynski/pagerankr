@@ -48,12 +48,13 @@ sends its inbound authority to \code{to} at 100\\% pass-through. Retire
 semantics: the live source's own outbound links are \strong{stripped}
 before folding (an honest 301 has no body), so the target inherits the
 source's inbound authority only, never its outlinks. A row for source
-\code{A} \strong{overrides} any prior redirect for \code{A} -- whether from
-an earlier row or from the baseline crawl's real 3xx -- so
-"change A into a redirect to C" is a single override. A duplicate source
-mapping to two distinct targets in one changeset is an error (strict). A
-row whose source and target are the same node (for instance a host-case
-variant pointing at its cleaned URL) changes nothing and warns.
+\code{A} \strong{overrides} any baseline redirect for \code{A}. Rows
+with a missing source or target are ignored. A redirect to the same
+node changes nothing and warns.
+Among the remaining rows, each source node must have one target node,
+even when \code{duplicate_from_policy} allows conflicting baseline
+redirects. Repeated redirects between the same two nodes are applied
+once and reported in the manifest using the first row's spelling.
 Default \code{NULL}.}
 
 \item{remove_urls}{Optional character vector of URLs to model as removed

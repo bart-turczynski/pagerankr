@@ -29,12 +29,13 @@
 #'   semantics: the live source's own outbound links are \strong{stripped}
 #'   before folding (an honest 301 has no body), so the target inherits the
 #'   source's inbound authority only, never its outlinks. A row for source
-#'   \code{A} \strong{overrides} any prior redirect for \code{A} -- whether from
-#'   an earlier row or from the baseline crawl's real 3xx -- so
-#'   "change A into a redirect to C" is a single override. A duplicate source
-#'   mapping to two distinct targets in one changeset is an error (strict). A
-#'   row whose source and target are the same node (for instance a host-case
-#'   variant pointing at its cleaned URL) changes nothing and warns.
+#'   \code{A} \strong{overrides} any baseline redirect for \code{A}. Rows
+#'   with a missing source or target are ignored. A redirect to the same
+#'   node changes nothing and warns.
+#'   Among the remaining rows, each source node must have one target node,
+#'   even when \code{duplicate_from_policy} allows conflicting baseline
+#'   redirects. Repeated redirects between the same two nodes are applied
+#'   once and reported in the manifest using the first row's spelling.
 #'   Default \code{NULL}.
 #' @param remove_urls Optional character vector of URLs to model as removed
 #'   (turned into HTTP 404s). Each removed URL keeps its inbound links -- other
@@ -212,9 +213,6 @@ simulate_changes <- function(edge_list_df,
     remove_links_df, "remove_links_df", required_cols,
     edge_from_col, edge_to_col
   )
-  .validate_redirect_urls_df(
-    redirect_urls_df, redirect_from_col, redirect_to_col
-  )
   remove_urls <- .validate_remove_urls(remove_urls)
 
   # --- Identity: match the changeset on the keys pagerank() scores ---
@@ -224,9 +222,7 @@ simulate_changes <- function(edge_list_df,
   keys <- .simulate_identity(baseline_args)
   remove_keys <- keys$edge(remove_urls)
 
-  # A redirect whose two ends are one node changes nothing: pagerank() drops
-  # it as a self-reference, so its source must not be retired either.
-  redirect_urls_df <- .drop_self_redirects(
+  redirect_urls_df <- .validate_redirect_urls_df(
     redirect_urls_df, redirect_from_col, redirect_to_col, keys$redirect
   )
   redirect_sources <- .redirect_urls_sources(
@@ -386,23 +382,21 @@ simulate_changes <- function(edge_list_df,
 }
 
 
-#' Validate `redirect_urls_df` (shape + strict single-target-per-source)
+#' Validate `redirect_urls_df` and return one row per redirect source
 #'
-#' A two-column from/to redirect changeset. Enforces the strict rule that a
-#' single changeset must send each URL to exactly one destination (A->B and
-#' A->C is an error), mirroring `resolve_redirects()`'s default
-#' `duplicate_from_policy = "strict"`. Exact-duplicate rows (A->B twice) are
-#' allowed and deduplicated downstream.
+#' Compare node keys, keeping the first raw row of each pair for both the
+#' proposed graph and the manifest. The changeset is always strict, even
+#' when the baseline allows conflicting redirects.
 #' @noRd
-.validate_redirect_urls_df <- function(df, from_col, to_col) {
+.validate_redirect_urls_df <- function(df, from_col, to_col, redirect_key) {
   if (is.null(df)) {
-    return(invisible(NULL))
+    return(df)
   }
   if (!is.data.frame(df)) {
     stop("`redirect_urls_df` must be a data frame or NULL.", call. = FALSE)
   }
   if (nrow(df) == 0) {
-    return(invisible(NULL))
+    return(df)
   }
   if (!all(c(from_col, to_col) %in% names(df))) {
     stop("`redirect_urls_df` must have '", from_col, "' and '",
@@ -411,21 +405,35 @@ simulate_changes <- function(edge_list_df,
     )
   }
 
-  sources <- as.character(df[[from_col]])
-  targets <- as.character(df[[to_col]])
-  distinct_pairs <- !duplicated(paste0(sources, "\t", targets))
-  distinct_sources <- sources[distinct_pairs]
-  conflicting <- unique(distinct_sources[duplicated(distinct_sources)])
-  if (length(conflicting) > 0) {
-    first <- conflicting[1]
-    tgts <- unique(targets[sources == first])
+  sources <- redirect_key(df[[from_col]])
+  targets <- redirect_key(df[[to_col]])
+
+  # Match .build_terminal_map(): incomplete rows and self-references
+  # neither retire the source nor compete with another destination for it.
+  valid <- !is.na(sources) & !is.na(targets)
+  same <- valid & sources == targets
+  if (any(same)) {
+    rows <- unique(paste0(
+      "'", df[[from_col]][same], "' -> '", df[[to_col]][same], "'"
+    ))
+    warning("Ignoring `redirect_urls_df` row(s) whose source and target are ",
+      "the same node (no change): ", toString(rows), ".",
+      call. = FALSE
+    )
+  }
+
+  keep <- valid & !same & !duplicated(data.frame(sources, targets))
+  conflict <- anyDuplicated(sources[keep])
+  if (conflict > 0L) {
+    first <- sources[keep][conflict]
+    tgts <- targets[keep & sources %in% first]
     stop("Ambiguous redirect in `redirect_urls_df`: URL '", first,
       "' maps to multiple distinct targets: ", toString(tgts),
       ". A single changeset must send each URL to one destination.",
       call. = FALSE
     )
   }
-  invisible(NULL)
+  df[keep, , drop = FALSE]
 }
 
 
@@ -435,35 +443,7 @@ simulate_changes <- function(edge_list_df,
   if (is.null(df) || nrow(df) == 0) {
     return(character(0))
   }
-  unique(as.character(df[[from_col]]))
-}
-
-
-#' Drop changeset redirects whose source and target are one node
-#'
-#' Compares both ends by node key (`redirect_key()`), so a host-case, port or
-#' tracking variant pointing at its own clean URL is caught. `pagerank()`
-#' would drop such a redirect as a self-reference, while the retire step
-#' would still strip the live page's outlinks; the row is a no-op, so it is
-#' removed with a warning naming it.
-#' @noRd
-.drop_self_redirects <- function(df, from_col, to_col, redirect_key) {
-  if (is.null(df) || nrow(df) == 0) {
-    return(df)
-  }
-  from <- as.character(df[[from_col]])
-  to <- as.character(df[[to_col]])
-  same <- redirect_key(from) == redirect_key(to)
-  same <- !is.na(same) & same
-  if (!any(same)) {
-    return(df)
-  }
-  rows <- unique(paste0("'", from[same], "' -> '", to[same], "'"))
-  warning("Ignoring `redirect_urls_df` row(s) whose source and target are ",
-    "the same node (no change): ", toString(rows), ".",
-    call. = FALSE
-  )
-  df[!same, , drop = FALSE]
+  as.character(df[[from_col]])
 }
 
 
@@ -667,9 +647,6 @@ simulate_changes <- function(edge_list_df,
   }
 
   ru <- redirect_urls_df[, c(from_col, to_col), drop = FALSE]
-  ru <- ru[!duplicated(paste0(
-    as.character(ru[[from_col]]), "\t", as.character(ru[[to_col]])
-  )), , drop = FALSE]
   if (is.null(baseline_redirects) || nrow(baseline_redirects) == 0) {
     return(ru)
   }

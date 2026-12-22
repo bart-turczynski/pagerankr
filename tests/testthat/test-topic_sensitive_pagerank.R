@@ -155,6 +155,33 @@ test_that("reserved topic names are rejected", {
   )
 })
 
+test_that("a negative seed weight identifies the topic before alignment", {
+  seeds <- data.frame(url = c("/ai", "/ai-demo"), weight = c(3, -1))
+  expect_error(
+    run_tspr(make_site(), list(ai = seeds), clean_edge_urls = FALSE),
+    "Topic 'ai'.*seed weights must be non-negative"
+  )
+
+  unmatched <- data.frame(page = "/absent", w = -1)
+  expect_error(
+    run_tspr(
+      make_site(), list(pricing = "/pricing", other = unmatched),
+      topic_url_col = "page", topic_weight_col = "w", clean_edge_urls = FALSE
+    ),
+    "Topic 'other'.*seed weights must be non-negative"
+  )
+})
+
+test_that("topic and seed priors drop unusable URLs before checking weights", {
+  seeds <- data.frame(
+    url = c("/ai", "/ai-demo", "", NA), weight = c(0, NA, -1, -2)
+  )
+  expect_identical(
+    .normalize_topic_prior(seeds, "ai", "url", "weight"),
+    seed_prior(seeds)
+  )
+})
+
 test_that("topic_weights are validated", {
   topics <- list(ai = "/ai", pricing = "/pricing")
   expect_error(

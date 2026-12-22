@@ -948,6 +948,7 @@ pagerank <- function(
   exclude_hosts,
   edge_from_col,
   edge_to_col,
+  reverse,
   effective_rurl_params,
   used_leak_sink,
   leak_sources,
@@ -973,14 +974,16 @@ pagerank <- function(
     as.character(edge_list_df[[edge_from_col]]),
     as.character(edge_list_df[[edge_to_col]])
   )))
+  # Route in walk direction. The solver transposes the stored edges
+  # later, so a reverse walk enters the sink via the from column.
   leaked <- .route_leak_sources(
     edge_list_df = edge_list_df,
     all_vertex_universe = all_vertex_universe,
     used_leak_sink = used_leak_sink,
     leak_sources = leak_sources,
     leak_sink_name = leak_sink_name,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col
+    edge_from_col = if (reverse) edge_to_col else edge_from_col,
+    edge_to_col = if (reverse) edge_from_col else edge_to_col
   )
   folded_prior_df <- .prepare_prior(
     prior_df = prior_df,
@@ -2549,8 +2552,10 @@ pagerank <- function(
   }
   if (nrow(edge_list_df) > 0) {
     if (edge_to_col %in% names(edge_list_df)) {
-      to_leak_mask <- edge_list_df[[edge_to_col]] %in% leak_sources
-      edge_list_df[[edge_to_col]][to_leak_mask] <- leak_sink_name
+      # With URL cleaning off, a factor may lack the synthetic sink level.
+      destinations <- as.character(edge_list_df[[edge_to_col]])
+      destinations[destinations %in% leak_sources] <- leak_sink_name
+      edge_list_df[[edge_to_col]] <- destinations
     }
     if (edge_from_col %in% names(edge_list_df)) {
       from_leak_mask <- edge_list_df[[edge_from_col]] %in% leak_sources

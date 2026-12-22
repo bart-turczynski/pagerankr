@@ -10,14 +10,18 @@
 
 ## Bug fixes
 
+* With `out_of_scope_fold = "leak"`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).
+* `pagerank_grid()` fills absent columns with `NA`, reserves `model_id` for labels and requires a common score column and consistent column types across models (#28).
 * With rurl versions after 3.1.0, `rurl_params = list(host_encoding = "keep")` no longer splits an IDN host from its punycode form (WHATWG URL, host parsing) (`PAGE-ipvachda`).
 * Case-insensitive matching of Screaming Frog headers, XPath regions, placement labels and hosts no longer depends on the locale (`PAGE-vzetnwuu`).
 * Help pages render their Markdown formatting instead of showing it as literal text (`PAGE-iyfuhqyz`).
 * `salsa()` and `compute_salsa()` now weight scores by components of the bipartite hub/authority graph, not weakly connected components, which gave wrong scores when one split (`PAGE-bboqnfll`).
 * The PageRank convergence check no longer reports converged results as failed under `directed`, `vids`, `weights` or `personalized` in `...`, abbreviated or not; `personalized` there no longer gives an empty result (`PAGE-toknegdm`).
 * `simulate_changes()` matches changeset URLs on cleaned node keys, so a removal, redirect or link spelled differently no longer does nothing; a redirect onto its own node warns (`PAGE-dzqelsjv`).
+* `simulate_changes()` rejects conflicting targets for the same cleaned redirect source and reports equivalent redirects only once (#22).
 * `compare_pagerank()` errors on a duplicate node instead of multiplying rows, and gives a `NA` score a `NA` rank without counting its node as gained or lost (`PAGE-dzqelsjv`).
 * `topic_sensitive_pagerank()` warns, naming the topic, when a topic's seeds match no vertex; such a topic scored as uniform PageRank without notice (`PAGE-sxggigma`).
+* `topic_sensitive_pagerank()` now rejects negative seed weights and names the affected topic (#20).
 
 # pagerankr 0.1.1
 
