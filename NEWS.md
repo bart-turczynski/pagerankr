@@ -6,6 +6,7 @@
 
 ## New features
 
+* `choice_sets()` keeps all displayed links, checks their count per impression and marks the selected link or exit, including impressions without clicks (#5).
 * New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
 
 ## Bug fixes

@@ -138,6 +138,7 @@ reference:
   - title: "Behavioral data and simulation"
     desc: "Blend GA4 transitions with structural links and model changes."
     contents:
+      - choice_sets
       - ga4_page_transitions
       - smooth_transitions
       - ga4_entrance_teleport
