@@ -29,8 +29,9 @@
 #'   semantics: the live source's own outbound links are \strong{stripped}
 #'   before folding (an honest 301 has no body), so the target inherits the
 #'   source's inbound authority only, never its outlinks. A row for source
-#'   \code{A} \strong{overrides} any baseline redirect for \code{A}. A row
-#'   whose source and target are the same node changes nothing and warns.
+#'   \code{A} \strong{overrides} any baseline redirect for \code{A}. Rows
+#'   with a missing source or target are ignored. A redirect to the same
+#'   node changes nothing and warns.
 #'   Among the remaining rows, each source node must have one target node,
 #'   even when \code{duplicate_from_policy} allows conflicting baseline
 #'   redirects. Repeated redirects between the same two nodes are applied
@@ -407,10 +408,10 @@ simulate_changes <- function(edge_list_df,
   sources <- redirect_key(df[[from_col]])
   targets <- redirect_key(df[[to_col]])
 
-  # pagerank() drops self-references. They neither retire the source nor
-  # compete with another destination for it.
-  same <- sources == targets
-  same <- !is.na(same) & same
+  # Match .build_terminal_map(): incomplete rows and self-references
+  # neither retire the source nor compete with another destination for it.
+  valid <- !is.na(sources) & !is.na(targets)
+  same <- valid & sources == targets
   if (any(same)) {
     rows <- unique(paste0(
       "'", df[[from_col]][same], "' -> '", df[[to_col]][same], "'"
@@ -421,7 +422,7 @@ simulate_changes <- function(edge_list_df,
     )
   }
 
-  keep <- !same & !duplicated(data.frame(sources, targets))
+  keep <- valid & !same & !duplicated(data.frame(sources, targets))
   conflict <- anyDuplicated(sources[keep])
   if (conflict > 0L) {
     first <- sources[keep][conflict]

@@ -879,6 +879,28 @@ describe("simulate_changes changeset identity under URL cleaning", {
     expect_identical(attr(result, "proposed"), after)
   })
 
+  it("ignores missing endpoints when checking and applying redirects", {
+    redir <- data.frame(
+      from = c(sim_shout("a"), sim_u("a"), NA_character_),
+      to = c(NA_character_, sim_u("b"), sim_u("new"))
+    )
+    result <- sim_run(
+      TRUE, redirect_urls_df = redir, on_unknown_target = "error"
+    )
+    expect_identical(attr(result, "manifest")$redirects_applied, redir[2, ])
+    valid <- sim_run(TRUE, redirect_urls_df = redir[2, ])
+    expect_identical(attr(result, "proposed"), attr(valid, "proposed"))
+  })
+
+  it("keeps a page live with only a self-redirect and a missing target", {
+    redir <- data.frame(from = sim_u("a"), to = c(sim_shout("a"), NA))
+    expect_warning(
+      result <- sim_run(TRUE, redirect_urls_df = redir), "same node"
+    )
+    expect_identical(nrow(attr(result, "manifest")$redirects_applied), 0L)
+    expect_standalone_match(result, before, before)
+  })
+
   it("uses the redirect cleaning flag and profile for custom columns", {
     redir <- data.frame(src = sim_u(c("a", "a/")), dst = sim_u(c("b", "c")))
     strip <- list(trailing_slash_handling = "strip")
