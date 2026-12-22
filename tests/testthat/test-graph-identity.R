@@ -63,6 +63,21 @@ test_that("web defaults retain opaque nodes and respect explicit options", {
   )
 })
 
+test_that("explicit NULL scheme options survive repeated graph preparation", {
+  edges <- data.frame(
+    from = "https://example.com/a",
+    to = c("//example.com/b", "example.com/c", "ws://EXAMPLE.com:80/d")
+  )
+  for (params in list(
+    list(scheme_relative_handling = NULL), list(scheme_policy = NULL),
+    list(scheme_acceptance = NULL)
+  )) {
+    cleaned <- do.call(clean_url_columns, c(list(edges), params))
+    pr <- pagerank(edges, rurl_params = params)
+    expect_setequal(pr$node_name, c(cleaned$from, cleaned$to))
+  }
+})
+
 test_that("filter keys follow the cleaned host for raw and cleaned endpoints", {
   links <- data.frame(
     from = "//www.example.com/a",
@@ -102,6 +117,18 @@ test_that("stripping protocols does not invalidate admitted hosts", {
       scheme_policy = "require", protocol_handling = "strip",
       www_handling = "strip"
     )
+  )
+  expect_identical(out$to, links$to[1])
+})
+
+test_that("a stripped single-label host still restricts the edge list", {
+  links <- data.frame(
+    from = "https://intranet/a",
+    to = c("https://intranet/b", "https://other.org/b")
+  )
+  out <- filter_links_by_domain(
+    links, keep_hosts = "https://intranet",
+    rurl_params = list(protocol_handling = "strip", www_handling = "strip")
   )
   expect_identical(out$to, links$to[1])
 })

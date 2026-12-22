@@ -280,6 +280,16 @@ filter_links_by_domain <- function(edge_list_df,
 #' Parse a vector of strings for filtering under the canonicalization profile
 #' @noRd
 .parse_for_filter <- function(urls, psl_section, rurl_profile) {
+  rurl_profile <- Filter(Negate(is.null), rurl_profile)
+  project_host <- !identical(rurl_profile$www_handling, "none") ||
+    !is.null(rurl_profile$subdomain_levels_to_keep)
+  # Keep the scheme on the intermediate URL. A stripped single-label host
+  # such as intranet cannot be parsed again as a bare URL.
+  protocol <- rurl_profile$protocol_handling
+  if (project_host && length(protocol) == 1L &&
+      !is.na(pmatch(protocol, c("strip", "none")))) {
+    rurl_profile$protocol_handling <- "keep"
+  }
   parsed <- do.call(
     rurl::safe_parse_urls,
     c(list(urls), rurl_profile, list(tld_source = psl_section))
@@ -287,13 +297,9 @@ filter_links_by_domain <- function(edge_list_df,
   # Newer rurl applies www and subdomain policies to clean_url only.
   # Read that URL's authority without applying either transformation twice.
   # Keep the parsed fields when rurl supplies no cleaned URL.
-  if (!identical(rurl_profile$www_handling, "none") ||
-      !is.null(rurl_profile$subdomain_levels_to_keep)) {
+  if (project_host) {
     use <- !is.na(parsed$clean_url)
     if (any(use)) {
-      # The first parse already enforced scheme_policy. A cleaned URL
-      # can lack a scheme after protocol_handling = "strip".
-      rurl_profile$scheme_policy <- "infer"
       rurl_profile$www_handling <- "none"
       rurl_profile$subdomain_levels_to_keep <- NULL
       cleaned <- do.call(

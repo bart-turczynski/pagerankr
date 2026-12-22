@@ -205,5 +205,7 @@ canonical_profile <- function() {
   if (!identical(user_params$url_standard, "rfc3986")) {
     defaults$scheme_relative_handling <- "http"
   }
-  utils::modifyList(defaults, user_params)
+  # A NULL override delegates to rurl. Retain it through repeated resolution
+  # in the wrappers and omit it only at the two calls into rurl.
+  utils::modifyList(defaults, user_params, keep.null = TRUE)
 }

@@ -143,7 +143,7 @@ clean_url_columns <- function(data_frame,
   # calls), so no local memoization is needed here.
   cleaned_unique <- do.call(
     rurl::get_clean_url,
-    c(list(unique_urls_to_clean), rurl_args)
+    c(list(unique_urls_to_clean), Filter(Negate(is.null), rurl_args))
   )
 
   # `rurl::get_clean_url()` returns NA for inputs it cannot parse as a URL
