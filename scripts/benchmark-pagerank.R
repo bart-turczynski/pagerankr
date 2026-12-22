@@ -26,7 +26,7 @@ if ("--memory" %in% args) {
   stopifnot(args[1] == "--memory", length(args) %in% 5:6,
             args[2] %in% c("100000", "1000000"),
             args[3] %in% c("uniform", "skew"),
-            args[4] %in% c("single", "grid", "sensitivity"),
+            args[4] %in% c("single", "grid", "sensitivity", "isolates"),
             args[5] %in% c("alloc", "peak"))
   memory <- args[2:5]
   args <- args[-(1:5)]
@@ -91,9 +91,18 @@ profile_alloc <- function(run) {
 }
 if (!is.null(memory)) {
   edges <- bench_input(as.integer(memory[1]), memory[2])
+  if (memory[3] == "isolates") {
+    # Keep the input size fixed. Only partial rows mention these URLs.
+    rows <- seq_len(nrow(edges) / 100)
+    edges$from[rows] <- paste0("https://example.org/isolated/", rows)
+    edges$to[rows] <- NA_character_
+  }
   run <- switch(memory[3],
     single = function() pagerankr::pagerank(edges, clean_edge_urls = FALSE,
       self_loops = "drop", duplicate_edge_policy = "collapse"),
+    isolates = function() pagerankr::pagerank(edges, clean_edge_urls = FALSE,
+      self_loops = "drop", duplicate_edge_policy = "collapse",
+      drop_isolates_flag = FALSE),
     grid = function() run_grid(edges),
     sensitivity = function() pagerankr::damping_sensitivity(edges, alphas,
       clean_edge_urls = FALSE, self_loops = "drop",

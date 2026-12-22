@@ -52,9 +52,15 @@ Rscript --vanilla scripts/benchmark-pagerank.R --memory 100000 uniform grid allo
 ```
 
 Choose the input size (`100000` or `1000000` rows), shape (`uniform` or
-`skew`) and call (`single`, `grid` or `sensitivity`). To compare revisions,
+`skew`) and call (`single`, `grid`, `sensitivity` or `isolates`). To compare revisions,
 pass another checkout's path as the last argument to the same script.
 Check available memory before increasing the size.
+
+The optional `isolates` workload uses the single call with
+`drop_isolates_flag = FALSE`. It replaces the first 1% of rows with
+distinct new sources and missing targets. These vertices have no edges
+in either direction. The recorded grid, sensitivity and single runs
+use the default isolate policy.
 
 - `alloc` warms up once, then profiles one call with an Rprofmem threshold
   of 65,536 bytes. The helper subtotal is part of the total. Both sum

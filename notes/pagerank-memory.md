@@ -62,8 +62,10 @@ edge attribute. Bulk retrieval could copy additional attributes on other graphs.
 The cumulative figures exclude small allocations and native work. They
 cannot predict peak RSS. The RSS samples describe these runs on a shared
 machine and establish neither a general memory bound nor a timing result.
-All workloads completed at both sizes. No local crawl export directory
-was available, so these measurements cover synthetic input only.
+All three calls completed at both sizes on both shapes. The optional
+`isolates` workload was added afterward and has no memory measurements
+here. No local crawl export directory was available, so these
+measurements cover synthetic input only.
 
 The package specifies no minimum igraph version. Only 2.3.4 was installed
 for this comparison. The regression checks count endpoint calls and
