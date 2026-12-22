@@ -17,6 +17,46 @@ describe("pagerank_grid basic functionality", {
     expect_equal(nrow(grid), 6)
   })
 
+  it("stacks optional columns by name and preserves each model's results", {
+    edges <- data.frame(
+      from = c("C", "A", "B", "A"), to = c("A", "B", "C", "D")
+    )
+    status <- data.frame(url = "D", status_code = 404)
+    prior <- data.frame(url = "B", weight = 1)
+    params <- list(
+      plain = list(),
+      status = list(status_df = status),
+      prior = list(prior_df = prior),
+      both = list(status_df = status, prior_df = prior)
+    )
+    grid <- pagerank_grid(
+      edges, params, clean_edge_urls = FALSE, prior_verbose = FALSE
+    )
+
+    expect_s3_class(grid, "data.frame", exact = TRUE)
+    expect_identical(vapply(grid, typeof, character(1)), c(
+      model_id = "character", node_name = "character", pagerank = "double",
+      page_state = "character", wasted_mass = "double", prior_weight = "double"
+    ))
+    expect_identical(grid$model_id, rep(names(params), each = 4L))
+    expect_identical(row.names(grid), as.character(seq_len(nrow(grid))))
+    for (id in names(params)) {
+      single <- do.call(pagerank, c(
+        list(edge_list_df = edges, clean_edge_urls = FALSE,
+             prior_verbose = FALSE),
+        params[[id]]
+      ))
+      rows <- grid$model_id == id
+      expect_identical(grid$node_name[rows], single$node_name)
+      for (column in names(single)) {
+        expect_equal(grid[[column]][rows], single[[column]], tolerance = 1e-12)
+      }
+      for (column in setdiff(names(grid), c("model_id", names(single)))) {
+        expect_true(all(is.na(grid[[column]][rows])))
+      }
+    }
+  })
+
   it("model_id column is first", {
     edges <- data.frame(from = "A", to = "B")
     params <- list(m1 = list(damping = 0.85))

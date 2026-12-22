@@ -16,9 +16,9 @@
 #' @param edge_from_col,edge_to_col Names of from/to columns in
 #'   `edge_list_df`. Default `"from"` / `"to"`.
 #'
-#' @return A data frame with columns `model_id`, `node_name`, and `pagerank`
-#'   (or the column names returned by [pagerank()]). Rows from different
-#'   models are stacked via [rbind()].
+#' @return A data frame with `model_id` first, followed by all columns
+#'   returned by [pagerank()] in order of first appearance. Rows are stacked
+#'   in grid order. Columns a model does not return contain `NA` for its rows.
 #'
 #' @export
 #' @examples
@@ -160,10 +160,17 @@ pagerank_grid <- function(edge_list_df,
 #' Combine per-model results into a single data frame with `model_id` first
 #' @noRd
 .combine_pagerank_grid <- function(results_list) {
+  # Use the first occurrence of each column to supply correctly typed NAs.
+  columns <- do.call(c, lapply(results_list, as.list))
+  col_order <- c("model_id", setdiff(names(columns), "model_id"))
+  results_list <- lapply(results_list, function(result) {
+    for (column in setdiff(col_order, names(result))) {
+      result[[column]] <- rep(columns[[column]][NA_integer_], nrow(result))
+    }
+    result
+  })
+
   combined <- do.call(rbind, results_list)
   row.names(combined) <- NULL
-
-  # Reorder columns: model_id first
-  col_order <- c("model_id", setdiff(names(combined), "model_id"))
   combined[, col_order, drop = FALSE]
 }

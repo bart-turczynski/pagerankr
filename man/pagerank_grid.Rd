@@ -32,9 +32,9 @@ Default \code{NULL}.}
 \code{edge_list_df}. Default \code{"from"} / \code{"to"}.}
 }
 \value{
-A data frame with columns \code{model_id}, \code{node_name}, and \code{pagerank}
-(or the column names returned by \code{\link[=pagerank]{pagerank()}}). Rows from different
-models are stacked via \code{\link[=rbind]{rbind()}}.
+A data frame with \code{model_id} first, followed by all columns
+returned by \code{\link[=pagerank]{pagerank()}} in order of first appearance. Rows are stacked
+in grid order. Columns a model does not return contain \code{NA} for its rows.
 }
 \description{
 Executes \code{\link[=pagerank]{pagerank()}} for each entry in a named parameter grid,
