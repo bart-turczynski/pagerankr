@@ -847,6 +847,65 @@ describe("simulate_changes changeset identity under URL cleaning", {
     expect_identical(attr(result, "proposed"), after)
   })
 
+  it("rejects competing targets for one redirect key under either policy", {
+    redir <- data.frame(
+      from = c(sim_shout("a"), sim_u("a")), to = sim_u(c("b", "c"))
+    )
+    for (policy in c("strict", "first_wins")) {
+      expect_error(
+        simulate_changes(
+          sim_url_edges(), redirect_urls_df = redir,
+          clean_edge_urls = FALSE, duplicate_from_policy = policy
+        ),
+        "Ambiguous redirect in `redirect_urls_df`.*example.com/a.*com/b.*com/c"
+      )
+    }
+  })
+
+  it("applies and reports equivalent redirects once in their first spelling", {
+    base <- data.frame(from = sim_u("d"), to = sim_u("c"))
+    redir <- data.frame(
+      from = c(sim_shout("d"), sim_u("d"), sim_u("d")),
+      to = c(sim_u("b"), sim_u("b"), sim_shout("b"))
+    )
+    result <- sim_run(TRUE, redirects_df = base, redirect_urls_df = redir)
+    manifest <- attr(result, "manifest")
+    expect_identical(manifest$redirects_applied, redir[1, ])
+    expect_identical(manifest$redirects_overrode, sim_shout("d"))
+    edges <- sim_url_edges()
+    after <- pagerank(
+      edges[edges$from != sim_u("d"), ], redirects_df = redir[1, ]
+    )
+    expect_identical(attr(result, "proposed"), after)
+  })
+
+  it("uses the redirect cleaning flag and profile for custom columns", {
+    redir <- data.frame(src = sim_u(c("a", "a/")), dst = sim_u(c("b", "c")))
+    strip <- list(trailing_slash_handling = "strip")
+    expect_error(
+      simulate_changes(
+        sim_url_edges(), redirect_urls_df = redir,
+        redirect_from_col = "src", redirect_to_col = "dst",
+        preset = list(rurl_params = strip)
+      ),
+      "Ambiguous redirect in `redirect_urls_df`"
+    )
+    result <- simulate_changes(
+      sim_url_edges(), redirect_urls_df = redir,
+      redirect_from_col = "src", redirect_to_col = "dst",
+      rurl_params = strip, clean_redirect = FALSE
+    )
+    expect_identical(attr(result, "manifest")$redirects_applied, redir)
+  })
+
+  it("ignores a self-redirect before checking the remaining destinations", {
+    redir <- data.frame(from = sim_u("a"), to = c(sim_shout("a"), sim_u("b")))
+    expect_warning(
+      result <- sim_run(TRUE, redirect_urls_df = redir), "same node"
+    )
+    expect_identical(attr(result, "manifest")$redirects_applied, redir[2, ])
+  })
+
   it("knows a target spelled differently", {
     add <- data.frame(from = sim_u("c"), to = sim_shout("a"))
     expect_no_warning(result <- sim_run(TRUE, add_links_df = add))
