@@ -52,6 +52,28 @@ choice_sets <- function(impressions, links) {
   .choice_columns(impressions, "impressions",
                   c("impression_id", "source", "n_shown", "clicked_link_id"))
   .choice_columns(links, "links", c("impression_id", "link_id"))
+  features <- .choice_feature_names(links)
+  group <- .choice_link_groups(impressions, links)
+  .check_shown_counts(impressions$n_shown, group, nrow(impressions))
+  selected <- .choice_selection(impressions, links, group)
+
+  # Append one missing link per impression, then group stably with exits last.
+  ids <- impressions$impression_id
+  index <- c(group, seq_along(ids))
+  rows <- c(seq_along(group), rep(NA_integer_, length(ids)))
+  out <- as.data.frame(links)[rows, c("link_id", features), drop = FALSE]
+  out$impression_id <- ids[index]
+  out$source <- impressions$source[index]
+  out$is_exit <- is.na(rows)
+  out$selected <- selected
+  columns <- c("impression_id", "source", "link_id", features,
+               "is_exit", "selected")
+  out <- out[order(index), columns, drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+.choice_feature_names <- function(links) {
   features <- setdiff(names(links), c("impression_id", "link_id"))
   if (any(features %in% c("source", "is_exit", "selected"))) {
     stop("Reserved link feature name: source, is_exit or selected.",
@@ -63,7 +85,11 @@ choice_sets <- function(impressions, links) {
       stop("Link features must be vectors supporting NA.", call. = FALSE)
     }
   }
+  features
+}
 
+# The impression row each link belongs to, once all IDs are known to be sound.
+.choice_link_groups <- function(impressions, links) {
   ids <- impressions$impression_id
   .choice_strings(ids, "impressions$impression_id")
   .choice_strings(impressions$source, "source")
@@ -79,41 +105,34 @@ choice_sets <- function(impressions, links) {
   if (anyDuplicated(data.frame(group, link_id = links$link_id))) {
     stop("Duplicate link_id within an impression.", call. = FALSE)
   }
-  counts <- impressions$n_shown
+  group
+}
+
+.check_shown_counts <- function(counts, group, n) {
   if (!is.numeric(counts) || !is.null(dim(counts)) || anyNA(counts) ||
-      any(counts != tabulate(group, length(ids)))) {
+      any(counts != tabulate(group, n))) {
     stop("n_shown must match the number of links for each impression.",
          call. = FALSE)
   }
+}
 
+# Selection flags for every link in input order, then for every exit.
+.choice_selection <- function(impressions, links, group) {
   clicked <- impressions$clicked_link_id
   if (is.logical(clicked) && is.null(dim(clicked)) && all(is.na(clicked))) {
     clicked <- as.character(clicked)
   }
   .choice_strings(clicked, "clicked_link_id", allow_na = TRUE)
   selected <- !is.na(clicked[group]) & links$link_id == clicked[group]
-  if (!all(is.na(clicked) | seq_along(ids) %in% group[selected])) {
+  if (!all(is.na(clicked) | seq_along(clicked) %in% group[selected])) {
     stop("Each clicked_link_id must be shown in its impression.", call. = FALSE)
   }
-
-  # Append one missing link per impression, then group stably with exits last.
-  index <- c(group, seq_along(ids))
-  rows <- c(seq_along(group), rep(NA_integer_, length(ids)))
-  out <- as.data.frame(links)[rows, c("link_id", features), drop = FALSE]
-  out$impression_id <- ids[index]
-  out$source <- impressions$source[index]
-  out$is_exit <- is.na(rows)
-  out$selected <- c(selected, is.na(clicked))
-  columns <- c("impression_id", "source", "link_id", features,
-               "is_exit", "selected")
-  out <- out[order(index), columns, drop = FALSE]
-  rownames(out) <- NULL
-  out
+  c(selected, is.na(clicked))
 }
 
 .choice_columns <- function(x, arg, required) {
-  if (!is.data.frame(x) || anyNA(names(x)) || !all(nzchar(names(x))) ||
-      anyDuplicated(names(x)) || !all(required %in% names(x))) {
+  if (!is.data.frame(x) || !.are_unique_names(names(x)) ||
+      !all(required %in% names(x))) {
     stop(arg, " must be a data frame with unique column names including ",
          toString(required), ".", call. = FALSE)
   }

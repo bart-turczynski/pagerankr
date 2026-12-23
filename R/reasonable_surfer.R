@@ -65,8 +65,8 @@
 #' compute_pagerank(edges, from_col = "source", to_col = "target",
 #'                  weight_col = "weight", weight_expected_total = 1)
 reasonable_surfer <- function(choices, feature_cols, lambda = 1) {
-  if (!is.numeric(lambda) || length(lambda) != 1L || !is.null(dim(lambda)) ||
-      is.object(lambda) || !is.finite(lambda) || lambda < 0) {
+  if (is.object(lambda) || !.is_finite_vector(lambda) ||
+      length(lambda) != 1L || lambda < 0) {
     stop("lambda must be one finite nonnegative number.", call. = FALSE)
   }
   group <- .choice_strata(choices)
@@ -106,12 +106,7 @@ reasonable_surfer <- function(choices, feature_cols, lambda = 1) {
   ids <- unique(choices$impression_id)
   group <- match(choices$impression_id, ids)
   for (name in c("is_exit", "selected")) {
-    flag <- choices[[name]]
-    if (!is.logical(flag) || !is.null(dim(flag)) || anyNA(flag) ||
-        any(tabulate(group[flag], length(ids)) != 1L)) {
-      stop("Each impression must have exactly one TRUE in ", name, ".",
-           call. = FALSE)
-    }
+    .check_choice_flag(choices[[name]], name, group, length(ids))
   }
   if (all(choices$is_exit)) {
     stop("At least one displayed link is required.", call. = FALSE)
@@ -125,19 +120,21 @@ reasonable_surfer <- function(choices, feature_cols, lambda = 1) {
   group
 }
 
-.link_features <- function(data, cols, link) {
-  .choice_strings(cols, "feature names")
-  reserved <- c("(Intercept)", "is_exit", "selected", "impression_id",
-                "link_id", "source")
-  if (!length(cols) || anyDuplicated(cols) || any(cols %in% reserved) ||
-      !all(cols %in% names(data))) {
-    stop("Supply unique link feature names present in the data.", call. = FALSE)
+.check_choice_flag <- function(flag, name, group, n) {
+  if (!is.logical(flag) || !is.null(dim(flag)) || anyNA(flag) ||
+      any(tabulate(group[flag], n) != 1L)) {
+    stop("Each impression must have exactly one TRUE in ", name, ".",
+         call. = FALSE)
   }
+}
+
+# Feature matrix with one column per name. Rows outside `link` stay zero.
+.link_features <- function(data, cols, link) {
+  .check_feature_names(cols, names(data))
   x <- matrix(0, nrow(data), length(cols))
   for (i in seq_along(cols)) {
     feature <- data[[cols[i]]]
-    if (is.object(feature) || !(is.numeric(feature) || is.logical(feature)) ||
-        !is.null(dim(feature)) || !all(is.finite(feature[link]))) {
+    if (!.is_plain_feature(feature) || !all(is.finite(feature[link]))) {
       stop("Link feature ", cols[i], " must be plain numeric or logical",
            " with finite values.",
            call. = FALSE)
@@ -147,23 +144,26 @@ reasonable_surfer <- function(choices, feature_cols, lambda = 1) {
   x
 }
 
+.check_feature_names <- function(cols, available) {
+  .choice_strings(cols, "feature names")
+  reserved <- c("(Intercept)", "is_exit", "selected", "impression_id",
+                "link_id", "source")
+  if (!length(cols) || anyDuplicated(cols) || any(cols %in% reserved) ||
+      !all(cols %in% available)) {
+    stop("Supply unique link feature names present in the data.", call. = FALSE)
+  }
+}
+
+.is_plain_feature <- function(x) {
+  !is.object(x) && (is.numeric(x) || is.logical(x)) && is.null(dim(x))
+}
+
 #' @rdname reasonable_surfer
 #' @export
 model_link_weights <- function(features, coefs, from_col = "source") {
-  .choice_strings(from_col, "from_col")
-  if (length(from_col) != 1L) {
-    stop("Supply one from_col.", call. = FALSE)
-  }
-  .choice_columns(features, "features", from_col)
-  source <- features[[from_col]]
-  .choice_strings(source, from_col)
-  if ("is_exit" %in% names(features) &&
-      (!is.logical(features$is_exit) || !isFALSE(any(features$is_exit)))) {
-    stop("Score only displayed links, without exit rows.", call. = FALSE)
-  }
-  if (!is.numeric(coefs) || is.object(coefs) || !is.null(dim(coefs)) ||
-      !all(is.finite(coefs)) || is.null(names(coefs)) ||
-      anyDuplicated(names(coefs))) {
+  source <- .scoring_sources(features, from_col)
+  if (is.object(coefs) || !.is_finite_vector(coefs) ||
+      is.null(names(coefs)) || anyDuplicated(names(coefs))) {
     stop("Supply finite coefs with unique names.", call. = FALSE)
   }
   coefs <- coefs[names(coefs) != "(Intercept)"]
@@ -176,4 +176,20 @@ model_link_weights <- function(features, coefs, from_col = "source") {
     weight <- exp(u - max(u))
     weight / sum(weight)
   })
+}
+
+# The source page of each link to score, after rejecting exit rows.
+.scoring_sources <- function(features, from_col) {
+  .choice_strings(from_col, "from_col")
+  if (length(from_col) != 1L) {
+    stop("Supply one from_col.", call. = FALSE)
+  }
+  .choice_columns(features, "features", from_col)
+  source <- features[[from_col]]
+  .choice_strings(source, from_col)
+  if ("is_exit" %in% names(features) &&
+      (!is.logical(features$is_exit) || !isFALSE(any(features$is_exit)))) {
+    stop("Score only displayed links, without exit rows.", call. = FALSE)
+  }
+  source
 }
