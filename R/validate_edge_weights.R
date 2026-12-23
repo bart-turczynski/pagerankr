@@ -185,16 +185,12 @@ vew_empty_report <- function() {
   )
 }
 
-#' Summarize one source's outgoing weights into a report row
+#' Summarize one source's outgoing weights as a list of report values
+#'
+#' Totals come from `sum()` on the source's own values: a grouped sum such as
+#' `rowsum()` can differ from it in the last bits.
 #' @noRd
-vew_summarize_source <- function(source, sources, weights,
-                                 expected_total, tolerance) {
-  idx <- if (is.na(source)) {
-    is.na(sources)
-  } else {
-    !is.na(sources) & sources == source
-  }
-  values <- weights[idx]
+vew_summarize_source <- function(values, expected_total, tolerance) {
   finite_values <- values[is.finite(values)]
   has_invalid <- !all(is.finite(values))
   total <- if (has_invalid) NA_real_ else sum(values)
@@ -205,8 +201,7 @@ vew_summarize_source <- function(source, sources, weights,
     !has_invalid && abs(total - expected_total) <= tolerance
   }
 
-  data.frame(
-    source = source,
+  list(
     n_edges = length(values),
     total = total,
     n_negative = sum(finite_values < 0),
@@ -222,17 +217,26 @@ vew_summarize_source <- function(source, sources, weights,
 #' @noRd
 vew_build_report <- function(unique_sources, sources, weights,
                              expected_total, tolerance) {
-  report_rows <- lapply(
-    unique_sources,
-    vew_summarize_source,
-    sources = sources,
-    weights = weights,
-    expected_total = expected_total,
-    tolerance = tolerance
-  )
+  # Integer group ids keep first-appearance order in every locale.
+  source_ids <- match(sources, unique_sources)
+  rows_by_source <- unname(split(seq_along(weights), source_ids))
+  summaries <- lapply(rows_by_source, function(rows) {
+    vew_summarize_source(weights[rows], expected_total, tolerance)
+  })
+  # c() keeps integer totals integer and dispatches on classed weights.
+  report_column <- function(name) do.call(c, lapply(summaries, `[[`, name))
 
-  report <- do.call(rbind, report_rows)
-  rownames(report) <- NULL
+  report <- data.frame(
+    source = unique_sources,
+    n_edges = report_column("n_edges"),
+    total = report_column("total"),
+    n_negative = report_column("n_negative"),
+    n_na = report_column("n_na"),
+    n_nan = report_column("n_nan"),
+    n_infinite = report_column("n_infinite"),
+    all_zero = report_column("all_zero"),
+    total_ok = report_column("total_ok")
+  )
   report$valid <- report$n_negative == 0 &
     report$n_na == 0 &
     report$n_nan == 0 &
