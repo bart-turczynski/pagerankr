@@ -63,16 +63,25 @@
       call. = FALSE
     )
   }
-  names(x) <- .pr_ascii_lower(trimws(names(x)))
+  names(x) <- .pr_normalize_weight_names(names(x))
+  x
+}
+
+#' Lowercase and trim the names of `placement_weights`, then check them
+#'
+#' @keywords internal
+#' @noRd
+.pr_normalize_weight_names <- function(x) {
+  x <- .pr_ascii_lower(trimws(x))
   allowed <- .pr_placement_vocabulary()
-  if (!all(names(x) %in% allowed)) {
+  if (!all(x %in% allowed)) {
     stop(
       "`placement_weights` names must contain only: ",
       toString(allowed), ".",
       call. = FALSE
     )
   }
-  if (anyDuplicated(names(x)) > 0L) {
+  if (anyDuplicated(x) > 0L) {
     stop("`placement_weights` names must be unique.", call. = FALSE)
   }
   x

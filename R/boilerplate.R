@@ -41,7 +41,8 @@
 #' @keywords internal
 #' @noRd
 .pr_assert_unit_scalar <- function(x, arg) {
-  if (!is.numeric(x) || length(x) != 1L || !is.finite(x) || x <= 0 || x > 1) {
+  is_number <- is.numeric(x) && length(x) == 1L && is.finite(x)
+  if (!is_number || x <= 0 || x > 1) {
     stop("`", arg, "` must be a single number in (0, 1].", call. = FALSE)
   }
   invisible(NULL)
