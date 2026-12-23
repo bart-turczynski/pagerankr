@@ -254,6 +254,22 @@ describe("validate_edge_weights", {
     report <- validate_edge_weights(edges, action = "none")
     expect_identical(report$total, c(4, NA))
   })
+
+  it("reads each edge once, however many sources there are", {
+    seen <- new.env()
+    seen$edges <- 0L
+    summarize <- vew_summarize_source
+    local_mocked_bindings(
+      vew_summarize_source = function(values, ...) {
+        seen$edges <- seen$edges + length(values)
+        summarize(values, ...)
+      }
+    )
+    edges <- data.frame(from = rep(1:20, times = 3), weight = 1)
+    validate_edge_weights(edges)
+
+    expect_identical(seen$edges, 60L)
+  })
 })
 
 describe("compute_pagerank edge-weight validation", {
