@@ -60,20 +60,10 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
 .compute_exit_walk <- function(edge_list_df, exit_prob, vertices_df, prior_df,
                                weight_col, from_col, to_col, vertex_col_name,
                                eps, niter, dwell_time = NULL) {
-  if (is.null(eps) || is.null(niter)) {
-    stop("`eps` and `niter` must be supplied as numbers.", call. = FALSE)
-  }
-  .assert_positive_number_or_null(eps)
-  niter <- .coerce_niter_or_null(niter)
-  vew_check_col_name(from_col, "from_col")
-  vew_check_col_name(to_col, "to_col")
-  vew_check_col_name(vertex_col_name, "vertex_col_name")
-  .validate_edge_df(edge_list_df, from_col, to_col)
-  .validate_vertices_df(vertices_df, vertex_col_name)
-  .validate_weight_col(weight_col, edge_list_df)
-  if (!is.null(weight_col) && !is.null(dim(edge_list_df[[weight_col]]))) {
-    stop("`weight_col` must select a numeric vector.", call. = FALSE)
-  }
+  niter <- .check_exit_iteration(eps, niter)
+  .check_exit_graph_inputs(
+    edge_list_df, vertices_df, weight_col, from_col, to_col, vertex_col_name
+  )
   graph <- .build_pagerank_input(
     edge_list_df, vertices_df, vertex_col_name, from_col, to_col, weight_col,
     weight_expected_total = NULL, weight_tolerance = sqrt(.Machine$double.eps),
@@ -103,22 +93,49 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   out
 }
 
+# Both solver controls are required here. Returns `niter` as an integer.
+.check_exit_iteration <- function(eps, niter) {
+  if (is.null(eps) || is.null(niter)) {
+    stop("`eps` and `niter` must be supplied as numbers.", call. = FALSE)
+  }
+  .assert_positive_number_or_null(eps)
+  .coerce_niter_or_null(niter)
+}
+
+.check_exit_graph_inputs <- function(edge_list_df, vertices_df, weight_col,
+                                     from_col, to_col, vertex_col_name) {
+  vew_check_col_name(from_col, "from_col")
+  vew_check_col_name(to_col, "to_col")
+  vew_check_col_name(vertex_col_name, "vertex_col_name")
+  .validate_edge_df(edge_list_df, from_col, to_col)
+  .validate_vertices_df(vertices_df, vertex_col_name)
+  .validate_weight_col(weight_col, edge_list_df)
+  if (!is.null(weight_col) && !is.null(dim(edge_list_df[[weight_col]]))) {
+    stop("`weight_col` must select a numeric vector.", call. = FALSE)
+  }
+}
+
 .align_exit_prob <- function(exit_prob, nodes) {
-  if (is.object(exit_prob) || !is.numeric(exit_prob) ||
-      !is.null(dim(exit_prob)) ||
-      !all(is.finite(exit_prob)) || any(exit_prob < 0 | exit_prob > 1)) {
+  if (is.object(exit_prob) || !.is_finite_vector(exit_prob) ||
+      any(exit_prob < 0 | exit_prob > 1)) {
     stop("`exit_prob` must be a plain numeric vector with values in [0, 1].",
       call. = FALSE
     )
   }
-  keys <- names(exit_prob)
-  if (length(exit_prob) != length(nodes) || anyDuplicated(keys) ||
-      anyNA(keys) || !all(nzchar(keys)) || !setequal(keys, nodes)) {
-    stop("`exit_prob` must name every graph vertex exactly once.",
+  .order_by_vertex(exit_prob, nodes, "exit_prob")
+}
+
+# Values named by vertex, returned unnamed in graph order. A missing, extra
+# or repeated vertex is an error, never a default.
+.order_by_vertex <- function(x, nodes, arg) {
+  keys <- names(x)
+  if (length(x) != length(nodes) || !.are_unique_names(keys) ||
+      !setequal(keys, nodes)) {
+    stop("`", arg, "` must name every graph vertex exactly once.",
       call. = FALSE
     )
   }
-  unname(exit_prob[nodes])
+  unname(x[nodes])
 }
 
 .exit_entrance_prior <- function(prior_df, nodes) {
@@ -126,8 +143,7 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   .align_validate(prior_df, "url", "weight", 0)
   if (nrow(prior_df) > 0) {
     w <- prior_df[["weight"]]
-    if (!is.numeric(w) || !is.null(dim(w)) || !all(is.finite(w)) ||
-        any(w < 0) || !is.finite(sum(w))) {
+    if (!.is_finite_vector(w) || any(w < 0) || !is.finite(sum(w))) {
       stop("`prior_df` must have finite nonnegative counts and a finite sum.",
         call. = FALSE
       )
@@ -160,8 +176,9 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   }
 }
 
-.solve_exit_pagerank <- function(graph, exits, entrance, eps, niter,
-                                 dwell_time = NULL) {
+# One step of the walk, as a function of the current visit shares. The edge
+# probabilities are computed once here and reused on every step.
+.exit_walk_step <- function(graph, exits, entrance, dwell_time) {
   edges <- igraph::as_edgelist(graph, names = FALSE)
   from <- edges[, 1]
   to <- edges[, 2]
@@ -179,7 +196,7 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
   }
 
   # Keep the reset separate so even a dense prior costs one vector per step.
-  step <- function(x) {
+  function(x) {
     reset <- x * exits
     starts <- sum(reset) * entrance
     traffic <- x[from] * follow
@@ -190,7 +207,11 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
     }
     starts + incoming(traffic)
   }
+}
 
+.solve_exit_pagerank <- function(graph, exits, entrance, eps, niter,
+                                 dwell_time = NULL) {
+  step <- .exit_walk_step(graph, exits, entrance, dwell_time)
   candidate <- step(entrance)
   for (iter in seq_len(niter)) {
     scores <- candidate / sum(candidate)

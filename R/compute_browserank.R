@@ -83,21 +83,13 @@ compute_browserank <- function(edge_list_df, exit_prob, dwell_time,
 }
 
 .align_dwell_time <- function(dwell_time, nodes) {
-  if (is.object(dwell_time) || !is.numeric(dwell_time) ||
-      !is.null(dim(dwell_time)) || !all(is.finite(dwell_time)) ||
+  if (is.object(dwell_time) || !.is_finite_vector(dwell_time) ||
       any(dwell_time <= 0)) {
     stop("`dwell_time` must contain plain positive finite numeric means.",
       call. = FALSE
     )
   }
-  keys <- names(dwell_time)
-  if (length(dwell_time) != length(nodes) || anyDuplicated(keys) ||
-      anyNA(keys) || !all(nzchar(keys)) || !setequal(keys, nodes)) {
-    stop("`dwell_time` must name every graph vertex exactly once.",
-      call. = FALSE
-    )
-  }
-  unname(dwell_time[nodes])
+  .order_by_vertex(dwell_time, nodes, "dwell_time")
 }
 
 .residence_share <- function(visits, dwell_time) {
