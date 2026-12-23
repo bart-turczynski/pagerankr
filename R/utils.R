@@ -80,3 +80,22 @@
   }
   invisible(NULL)
 }
+
+#' A numeric vector without dimensions whose values are all finite
+#'
+#' Says nothing about classes: a caller that needs plain numbers also rejects
+#' `is.object(x)`, and does so first.
+#' @keywords internal
+#' @noRd
+.is_finite_vector <- function(x) {
+  is.numeric(x) && is.null(dim(x)) && all(is.finite(x))
+}
+
+#' Names that are all present, nonempty and distinct
+#'
+#' `NULL` passes, so a caller that requires names checks their number too.
+#' @keywords internal
+#' @noRd
+.are_unique_names <- function(x) {
+  !anyNA(x) && all(nzchar(x)) && !anyDuplicated(x)
+}
