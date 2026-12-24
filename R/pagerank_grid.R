@@ -130,10 +130,7 @@ pagerank_grid <- function(edge_list_df,
 # ordinary path. URL cleaning uses do.call() again, so even identical calls
 # inside rurl_params could select different node identities on each run.
 .grid_static_args <- function(args) {
-  known <- setdiff(names(formals(pagerank)), "...")
-  if (length(names(args)) != length(args) ||
-      anyDuplicated(names(args)) > 0L || !all(names(args) %in% known) ||
-      any(vapply(args, is.language, logical(1)))) {
+  if (!.has_exact_pagerank_names(args) || .has_language(args)) {
     return(FALSE)
   }
   preset <- args[["preset"]]
@@ -141,7 +138,28 @@ pagerank_grid <- function(edge_list_df,
     return(FALSE)
   }
   params <- args[["rurl_params"]]
-  !is.list(params) || !any(vapply(params, is.language, logical(1)))
+  !is.list(params) || !.has_language(params)
+}
+
+.has_exact_pagerank_names <- function(args) {
+  known <- setdiff(names(formals(pagerank)), "...")
+  length(names(args)) == length(args) && !anyDuplicated(names(args)) &&
+    all(names(args) %in% known)
+}
+
+.has_language <- function(args) {
+  any(vapply(args, is.language, logical(1)))
+}
+
+# One preparation can serve the whole grid only if no argument has to be
+# evaluated anew for each model.
+.grid_can_share_preparation <- function(params_grid, redirects_df,
+                                        common_args, edge_from_col,
+                                        edge_to_col) {
+  length(params_grid) > 1L &&
+    !.has_language(list(redirects_df, edge_from_col, edge_to_col)) &&
+    .grid_static_args(common_args) &&
+    all(vapply(params_grid, .grid_static_args, logical(1)))
 }
 
 # Keep pagerank() in charge of preset expansion, argument matching, validation
@@ -197,10 +215,8 @@ pagerank_grid <- function(edge_list_df,
   model_names <- names(params_grid)
   # Quoted values in do.call() look up names in this frame. Keep the
   # original bindings intact for grids that need independent calls.
-  if (length(params_grid) > 1L &&
-      !is.language(redirects_df) && !is.language(edge_from_col) &&
-      !is.language(edge_to_col) && .grid_static_args(common_args) &&
-      all(vapply(params_grid, .grid_static_args, logical(1)))) {
+  if (.grid_can_share_preparation(params_grid, redirects_df, common_args,
+                                  edge_from_col, edge_to_col)) {
     pagerank <- .grid_pagerank()
   }
 

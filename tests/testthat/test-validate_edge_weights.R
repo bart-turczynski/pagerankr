@@ -197,6 +197,79 @@ describe("validate_edge_weights", {
     na_row <- report[is.na(report$source), ]
     expect_equal(na_row$n_edges, 2)
   })
+
+  it("keeps sources in first-appearance order and NA apart from \"NA\"", {
+    edges <- data.frame(
+      from = c("b", NA, "B", "\u00e9", "NA", "a", "b", NA, "B"),
+      weight = c(1, 2, 4, 8, 16, 32, 64, 128, 256)
+    )
+    report <- validate_edge_weights(edges)
+
+    expect_identical(report$source, c("b", NA, "B", "\u00e9", "NA", "a"))
+    expect_identical(report$n_edges, c(2L, 2L, 2L, 1L, 1L, 1L))
+    expect_identical(report$total, c(65, 130, 260, 8, 16, 32))
+    expect_identical(attr(report, "row.names"), 1:6)
+  })
+
+  it("totals each source exactly as sum() does", {
+    values <- c(1e16, 1, 1, -1e16, 0.1, 0.2, 0.3, 1e-300, 1 / 3)
+    edges <- data.frame(
+      from = rep(c("x", "y"), times = 9),
+      weight = as.vector(rbind(values, rev(values)))
+    )
+    report <- validate_edge_weights(edges, action = "none")
+
+    expect_identical(report$total, c(sum(values), sum(rev(values))))
+  })
+
+  it("reports every column for mixed valid and invalid sources", {
+    edges <- data.frame(
+      from = c("mix", "ok", "mix", "zero", "mix", "ok", "mix", "zero", "neg"),
+      weight = c(NA, 0.5, NaN, 0, -Inf, 0.5, -1, 0, -1)
+    )
+    report <- validate_edge_weights(
+      edges,
+      expected_total = c(named = 1), action = "none"
+    )
+
+    expect_identical(report, data.frame(
+      source = c("mix", "ok", "zero", "neg"),
+      n_edges = c(4L, 2L, 2L, 1L),
+      total = c(NA, 1, 0, -1),
+      n_negative = c(1L, 0L, 0L, 1L),
+      n_na = c(1L, 0L, 0L, 0L),
+      n_nan = c(1L, 0L, 0L, 0L),
+      n_infinite = c(1L, 0L, 0L, 0L),
+      all_zero = c(FALSE, FALSE, TRUE, FALSE),
+      total_ok = c(FALSE, TRUE, FALSE, FALSE),
+      valid = c(FALSE, TRUE, FALSE, FALSE)
+    ))
+  })
+
+  it("keeps integer totals integer unless a source is invalid", {
+    edges <- data.frame(from = c("a", "b", "a"), weight = 1:3)
+    expect_identical(validate_edge_weights(edges)$total, c(4L, 2L))
+
+    edges$weight[[2]] <- NA
+    report <- validate_edge_weights(edges, action = "none")
+    expect_identical(report$total, c(4, NA))
+  })
+
+  it("reads each edge once, however many sources there are", {
+    seen <- new.env()
+    seen$edges <- 0L
+    summarize <- vew_summarize_source
+    local_mocked_bindings(
+      vew_summarize_source = function(values, ...) {
+        seen$edges <- seen$edges + length(values)
+        summarize(values, ...)
+      }
+    )
+    edges <- data.frame(from = rep(1:20, times = 3), weight = 1)
+    validate_edge_weights(edges)
+
+    expect_identical(seen$edges, 60L)
+  })
 })
 
 describe("compute_pagerank edge-weight validation", {
