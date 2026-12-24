@@ -193,7 +193,12 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #' @noRd
 .topic_verbose_flag <- function(pv) {
   tryCatch(
-    if (pv) TRUE else FALSE,
+    {
+      # Before R 4.2, `if ()` only warns on a longer condition, and
+      # R CMD check --as-cran aborts on it.
+      if (length(pv) > 1L) stop("the condition has length > 1")
+      if (pv) TRUE else FALSE
+    },
     error = function(e) {
       stop("`prior_verbose` must be TRUE or FALSE (",
         conditionMessage(e), ").",
