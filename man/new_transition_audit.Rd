@@ -83,7 +83,7 @@ sink (authority the waste class and every real nofollowed link passed on
 but could not deliver). \code{0} when nothing reached the sink.}
 
 \item{mass_leaked}{Numeric, stationary mass sent to the leak sink under
-\code{out_of_scope_fold = "leak"} (authority that flowed into
+the rule \code{out_of_scope = "leak"} (authority that flowed into
 out-of-scope-folded sources, treated like an external redirect). \code{0} when
 no leak occurred.}
 
@@ -91,8 +91,8 @@ no leak occurred.}
 robots-blocked nodes removed from the results (their pass-through is
 counted in \code{mass_evaporated}, not here). \code{0} when none.}
 
-\item{out_of_scope_fold}{Character, the \code{out_of_scope_fold} policy used
-(\code{"relabel"}, \code{"keep"} or \code{"leak"}).}
+\item{out_of_scope_fold}{Character, the rule \code{out_of_scope} of
+\code{\link[=fold_rules]{fold_rules()}}: \code{"relabel"}, \code{"keep"} or \code{"leak"}.}
 
 \item{n_out_of_scope_folds}{Integer, count of composed fold-map entries whose
 target was not a crawled node.}

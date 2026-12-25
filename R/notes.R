@@ -58,7 +58,8 @@
     " to a URL that is not in the link graph, such as ",
     oos$oos_targets[renamed][1L], ". Usually that URL was not crawled. ",
     "Such a page takes that name, and pages that share one are merged. ",
-    "`out_of_scope_fold = \"keep\"` keeps the crawled URLs, and so does ",
+    "`fold_rules = fold_rules(out_of_scope = \"keep\")` keeps the crawled ",
+    "URLs, and so does ",
     "`apply_canonicals = FALSE` for a Screaming Frog bundle."
   )
 }

@@ -100,7 +100,7 @@ describe("simulate_changes missing sources", {
         redirects_df = data.frame(
           from = url(c("b", "b", "orphan")), to = url(c("c", "x", "x"))
         ),
-        duplicate_from_policy = "first_wins",
+        fold_rules = fold_rules(duplicates = "first_wins"),
         redirect_urls_df = data.frame(from = url("x"), to = url("a"))
       ),
       "`redirect_urls_df`.*example.com/x"

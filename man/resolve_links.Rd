@@ -13,10 +13,9 @@ resolve_links(
   edge_to_col = "to",
   redirect_from_col = "from",
   redirect_to_col = "to",
-  duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
-    "prune_source", "resolve_if_consistent"),
-  loop_handling = c("error", "prune_loop", "break_arrow"),
-  rurl_params = list()
+  fold_rules = "strict",
+  rurl_params = list(),
+  ...
 )
 }
 \arguments{
@@ -39,14 +38,14 @@ redirect resolution. One of \code{"drop"} (default) or \code{"keep"}.}
 \item{redirect_from_col, redirect_to_col}{Names of the from/to columns in
 \code{redirects_df}. Default \code{"from"} and \code{"to"}.}
 
-\item{duplicate_from_policy}{How to handle conflicting redirects. Passed
-through to \code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"strict"}.}
-
-\item{loop_handling}{How to handle redirect cycles. Passed through to
-\code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"error"}.}
+\item{fold_rules}{What to do with several targets for one page and with
+loops: \code{"strict"} (default), \code{"lenient"} or the result of \code{\link[=fold_rules]{fold_rules()}}.}
 
 \item{rurl_params}{Named list of additional arguments passed to
 \code{rurl::clean_url} when \code{clean_urls = TRUE}.}
+
+\item{...}{Not used. An argument name from before version 0.2.0 stops with
+its new form.}
 }
 \value{
 A data frame with the same columns as \code{edge_list_df}, but with

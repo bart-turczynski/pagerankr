@@ -14,12 +14,16 @@ describe("removing baseline redirects", {
     )
     score <- function(rules) {
       pagerank(
-        edges, redirects_df = rules, duplicate_from_policy = "first_wins",
+        edges,
+        redirects_df = rules,
+        fold_rules = fold_rules(duplicates = "first_wins"),
         rurl_params = list(trailing_slash_handling = "strip")
       )
     }
     result <- simulate_changes(
-      edges, redirects_df = rules, duplicate_from_policy = "first_wins",
+      edges,
+      redirects_df = rules,
+      fold_rules = fold_rules(duplicates = "first_wins"),
       preset = list(rurl_params = list(trailing_slash_handling = "strip")),
       remove_redirects = factor(c(upper("a/"), NA, url("a")))
     )
@@ -113,7 +117,9 @@ describe("removing baseline redirects", {
     conflict <- rbind(self, base, data.frame(from = url("a"), to = url("c")))
     expect_warning(expect_error(
       simulate_changes(
-        edges, redirect_urls_df = conflict, duplicate_from_policy = "first_wins"
+        edges,
+        redirect_urls_df = conflict,
+        fold_rules = fold_rules(duplicates = "first_wins")
       ), "Ambiguous redirect"
     ), "same node")
   })

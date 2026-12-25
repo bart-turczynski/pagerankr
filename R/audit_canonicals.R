@@ -102,10 +102,11 @@ print.canonical_audit <- function(x, ...) {
 #'   signals interact. Wraps [audit_redirects()] and [audit_canonicals()] for
 #'   the per-signal views and adds the cross-signal tables from
 #'   [build_fold_map()]: same-source disagreements, canonicals ignored because
-#'   their source also redirects, and the `canonical_conflict_policy` outcome.
+#'   their source also redirects, and what the rule for `conflicts` decides
+#'   (see [fold_rules()]).
 #'
 #'   Disagreements are never silently resolved -- they are always reported here,
-#'   regardless of which policy decides the winner.
+#'   regardless of which rule decides the winner.
 #'
 #' @inheritParams build_fold_map
 #' @param edge_list_df Optional edge list, passed to the per-signal audits for
@@ -120,7 +121,7 @@ print.canonical_audit <- function(x, ...) {
 #'       `source`, `redirect_to`, `canonical_to`, `disagrees`, `resolution`.}
 #'     \item{ignored_canonicals}{Data frame of canonicals dropped because their
 #'       source also redirects (populated under `"redirect_wins"`).}
-#'     \item{conflict_policy}{The `canonical_conflict_policy` in effect.}
+#'     \item{conflict_policy}{The rule for `conflicts` in effect.}
 #'   }
 #' @seealso [audit_redirects()], [audit_canonicals()], [build_fold_map()]
 #' @export
@@ -136,39 +137,22 @@ audit_fold <- function(redirects_df = NULL,
                        redirect_to_col = "to",
                        canonical_from_col = "from",
                        canonical_to_col = "to",
-                       duplicate_from_policy = c(
-                         "strict", "first_wins", "last_wins",
-                         "most_frequent", "prune_source",
-                         "resolve_if_consistent"
-                       ),
-                       loop_handling = c(
-                         "error", "prune_loop", "break_arrow"
-                       ),
-                       canonical_duplicate_from_policy = c(
-                         "strict", "first_wins", "last_wins",
-                         "most_frequent", "prune_source",
-                         "resolve_if_consistent"
-                       ),
-                       canonical_loop_handling = c(
-                         "error", "prune_loop", "break_arrow"
-                       ),
-                       canonical_conflict_policy = c(
-                         "redirect_wins", "error", "canonical_wins"
-                       ),
+                       fold_rules = "strict",
                        edge_from_col = "from",
-                       edge_to_col = "to") {
-  duplicate_from_policy <- match.arg(duplicate_from_policy)
-  loop_handling <- match.arg(loop_handling)
-  canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
-  canonical_loop_handling <- match.arg(canonical_loop_handling)
-  canonical_conflict_policy <- match.arg(canonical_conflict_policy)
+                       edge_to_col = "to",
+                       ...) {
+  .check_no_dots(...names(), ...length(), "audit_fold")
+  fold_rules <- .resolve_fold_rules(
+    fold_rules, "audit_fold", redirects_df, canonicals_df,
+    unused = "out_of_scope"
+  )
 
   result <- list(
     redirects = NULL,
     canonicals = NULL,
     conflicts = NULL,
     ignored_canonicals = NULL,
-    conflict_policy = canonical_conflict_policy
+    conflict_policy = fold_rules$conflicts
   )
 
   signals <- .audit_fold_per_signal(
@@ -184,9 +168,7 @@ audit_fold <- function(redirects_df = NULL,
     redirects_df, canonicals_df,
     redirect_from_col, redirect_to_col,
     canonical_from_col, canonical_to_col,
-    duplicate_from_policy, loop_handling,
-    canonical_duplicate_from_policy, canonical_loop_handling,
-    canonical_conflict_policy
+    fold_rules
   )
   if (!is.null(fold)) {
     result$conflicts <- fold$conflicts
@@ -245,13 +227,11 @@ audit_fold <- function(redirects_df = NULL,
 .audit_fold_cross_signal <- function(redirects_df, canonicals_df,
                                      redirect_from_col, redirect_to_col,
                                      canonical_from_col, canonical_to_col,
-                                     duplicate_from_policy, loop_handling,
-                                     canonical_duplicate_from_policy,
-                                     canonical_loop_handling,
-                                     canonical_conflict_policy) {
+                                     rules) {
   # Cross-signal tables come from the same composition engine pagerank() uses.
-  # Under "error", a genuine disagreement throws; surface it as the audit's job
-  # is to make conflicts visible, so we report rather than abort here.
+  # Under "error" a genuine disagreement throws, but the audit's job is to show
+  # conflicts, so it composes without that rule. `disagrees` still flags them.
+  if (rules$conflicts == "error") rules$conflicts <- "redirect_wins"
   tryCatch(
     .compose_fold_map(
       redirects_df = redirects_df,
@@ -260,17 +240,7 @@ audit_fold <- function(redirects_df = NULL,
       redirect_to_col = redirect_to_col,
       canonical_from_col = canonical_from_col,
       canonical_to_col = canonical_to_col,
-      duplicate_from_policy = duplicate_from_policy,
-      loop_handling = loop_handling,
-      canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-      canonical_loop_handling = canonical_loop_handling,
-      # Report conflicts without aborting, even when the active policy is
-      # "error"; the disagreement is still flagged via `disagrees`.
-      canonical_conflict_policy = if (canonical_conflict_policy == "error") {
-        "redirect_wins"
-      } else {
-        canonical_conflict_policy
-      }
+      rules = rules
     ),
     error = function(e) NULL
   )

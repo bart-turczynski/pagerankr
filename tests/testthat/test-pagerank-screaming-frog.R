@@ -663,7 +663,7 @@ describe("pagerank_screaming_frog()", {
 
     scoring <- attr(
       pagerank_screaming_frog(
-        bundle, preset = "declared", prior_verbose = FALSE
+        bundle, preset = "content", prior_verbose = FALSE
       ),
       "screaming_frog_import"
     )$scoring
@@ -823,13 +823,6 @@ describe("presets through the Screaming Frog wrappers", {
       # redirect flags are all this bundle, whose pages are live, needs.
       if (name == "raw") {
         by_hand <- c(by_hand, apply_canonicals = FALSE, apply_redirects = FALSE)
-      }
-      if (name == "reversed") {
-        # The wrappers' nofollow and status tables rule out a reverse walk.
-        expect_match(
-          sf_wrapper_scores(preset = name)$pagerank, "reverse = TRUE",
-          fixed = TRUE
-        )
       }
       expect_equal(
         sf_wrapper_scores(preset = name), do.call(sf_wrapper_scores, by_hand),

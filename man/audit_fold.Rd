@@ -12,15 +12,10 @@ audit_fold(
   redirect_to_col = "to",
   canonical_from_col = "from",
   canonical_to_col = "to",
-  duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
-    "prune_source", "resolve_if_consistent"),
-  loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonical_duplicate_from_policy = c("strict", "first_wins", "last_wins",
-    "most_frequent", "prune_source", "resolve_if_consistent"),
-  canonical_loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonical_conflict_policy = c("redirect_wins", "error", "canonical_wins"),
+  fold_rules = "strict",
   edge_from_col = "from",
-  edge_to_col = "to"
+  edge_to_col = "to",
+  ...
 )
 }
 \arguments{
@@ -38,35 +33,13 @@ Default \code{"from"} / \code{"to"}.}
 \item{canonical_from_col, canonical_to_col}{From/to columns in
 \code{canonicals_df}. Default \code{"from"} / \code{"to"}.}
 
-\item{duplicate_from_policy}{How to handle a redirect source with multiple
-distinct targets. See \code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"strict"}.}
-
-\item{loop_handling}{How to handle redirect cycles. See
-\code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"error"}. Also governs cross-signal cycles
-in the composed graph.}
-
-\item{canonical_duplicate_from_policy}{How to handle a canonical source with
-multiple distinct declared canonicals. Reuses the \code{duplicate_from_policy}
-enum. Default \code{"strict"}.}
-
-\item{canonical_loop_handling}{How to handle cycles among declared
-canonicals. Reuses the \code{loop_handling} enum. Default \code{"error"}.}
-
-\item{canonical_conflict_policy}{How to resolve a redirect-vs-canonical
-disagreement on the \strong{same source} URL. One of:
-\describe{
-\item{\code{"redirect_wins"}}{(Default) The 3xx redirect wins; a canonical
-declared on a URL that itself redirects is ignored and flagged, never
-transferred onto the redirect target.}
-\item{\code{"error"}}{Error when a redirect and a canonical disagree on the
-same source (after audit context is computed). Sources where the two
-signals agree do not error.}
-\item{\code{"canonical_wins"}}{The declared canonical wins for that source;
-still flagged in the audit. The explicit exception to the default
-ignored-canonical-on-redirecting-source rule.}
-}}
+\item{fold_rules}{What to do with several targets, loops and disagreements:
+\code{"strict"} (default), \code{"lenient"} or the result of \code{\link[=fold_rules]{fold_rules()}}.}
 
 \item{edge_from_col, edge_to_col}{From/to columns in \code{edge_list_df}.}
+
+\item{...}{Not used. An argument name from before version 0.2.0 stops with
+its new form.}
 }
 \value{
 A list with class \code{"fold_audit"} containing:
@@ -77,7 +50,7 @@ A list with class \code{"fold_audit"} containing:
 \code{source}, \code{redirect_to}, \code{canonical_to}, \code{disagrees}, \code{resolution}.}
 \item{ignored_canonicals}{Data frame of canonicals dropped because their
 source also redirects (populated under \code{"redirect_wins"}).}
-\item{conflict_policy}{The \code{canonical_conflict_policy} in effect.}
+\item{conflict_policy}{The rule for \code{conflicts} in effect.}
 }
 }
 \description{
@@ -86,10 +59,11 @@ links combine into a single fold map, surfacing exactly where the two
 signals interact. Wraps \code{\link[=audit_redirects]{audit_redirects()}} and \code{\link[=audit_canonicals]{audit_canonicals()}} for
 the per-signal views and adds the cross-signal tables from
 \code{\link[=build_fold_map]{build_fold_map()}}: same-source disagreements, canonicals ignored because
-their source also redirects, and the \code{canonical_conflict_policy} outcome.
+their source also redirects, and what the rule for \code{conflicts} decides
+(see \code{\link[=fold_rules]{fold_rules()}}).
 
 Disagreements are never silently resolved -- they are always reported here,
-regardless of which policy decides the winner.
+regardless of which rule decides the winner.
 }
 \examples{
 redirects <- data.frame(from = "http://a", to = "http://b")

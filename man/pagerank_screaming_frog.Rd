@@ -51,10 +51,10 @@ bundle's redirect signals are folded into the graph via \code{\link[=pagerank]{p
 as-crawled node identities.}
 
 \item{preset}{Optional named view forwarded to \code{\link[=pagerank]{pagerank()}}'s \code{preset}, one
-of \code{"raw"}, \code{"declared"}, \code{"reversed"}, \code{"content"}, or a \code{\link[=pr_preset]{pr_preset()}}
-result. The \code{"raw"} view additionally switches off the bundle's declared
-canonical, redirect and indexability tables, since "the graph exactly as
-crawled" cannot honor declarations the wrapper would otherwise feed in.
+of \code{"raw"} and \code{"content"}, or a \code{\link[=pr_preset]{pr_preset()}} result. The \code{"raw"} view
+additionally switches off the bundle's declared canonical, redirect and
+indexability tables, since "the graph exactly as crawled" cannot honor
+declarations the wrapper would otherwise feed in.
 An explicit \code{apply_canonicals} or \code{apply_redirects} still overrides the
 \code{"raw"} default for that table. See \code{vignette("presets")}.}
 

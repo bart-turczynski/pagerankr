@@ -69,7 +69,7 @@ describe("resolve_redirect_urls policy passthrough", {
     result <- resolve_redirect_urls(
       "A",
       redirects,
-      duplicate_from_policy = "first_wins"
+      fold_rules = fold_rules(duplicates = "first_wins")
     )
     expect_equal(result$resolved, "B")
   })
@@ -93,7 +93,7 @@ describe("resolve_redirect_urls policy passthrough", {
     result <- resolve_redirect_urls(
       "A",
       redirects,
-      loop_handling = "prune_loop"
+      fold_rules = fold_rules(loops = "prune_loop")
     )
     expect_s3_class(result, "data.frame")
     # A stays as A since cycle is pruned
@@ -142,7 +142,7 @@ describe("resolve_redirect_urls empty results after preprocessing", {
     result <- resolve_redirect_urls(
       "A",
       redirects,
-      duplicate_from_policy = "prune_source"
+      fold_rules = fold_rules(duplicates = "prune_source")
     )
     expect_equal(result$resolved, "A")
     expect_false(result$changed)

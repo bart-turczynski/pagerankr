@@ -32,6 +32,49 @@ describe("auto_grid", {
     expect_equal(nrow(result), 4) # 2 models x 2 nodes
   })
 
+  it("takes a settings object as one value, with a readable model ID", {
+    rules <- fold_rules(duplicates = "last_wins", loops = "prune_loop")
+    grid <- auto_grid(fold_rules = rules, damping = c(0.5, 0.85))
+    expect_named(grid, paste0(
+      "fold_rules(duplicates=last_wins, loops=prune_loop)_damping=",
+      c(0.5, 0.85)
+    ))
+    expect_identical(grid[[1L]]$fold_rules, rules)
+  })
+
+  it("takes a list of values, named or not", {
+    last <- fold_rules(duplicates = "last_wins")
+    grid <- auto_grid(
+      fold_rules = list("lenient", last = last, fold_rules(loops = "break")),
+      accepted_placements = list(NULL, c("content", "nav"))
+    )
+    expect_named(grid, paste0(
+      c(
+        "fold_rules=lenient", "fold_rules=last", "fold_rules(loops=break_arrow)"
+      ),
+      rep(c("_accepted_placements=NULL", "_accepted_placements=content+nav"),
+        each = 3L
+      )
+    ))
+    expect_identical(grid[[1L]], list(
+      fold_rules = "lenient", accepted_placements = NULL
+    ))
+    expect_identical(grid[[5L]]$fold_rules, last)
+    expect_identical(grid[[5L]]$accepted_placements, c("content", "nav"))
+  })
+
+  it("sweeps settings through pagerank_grid()", {
+    edges <- data.frame(from = c("A", "B"), to = c("B", "A"))
+    redirects <- data.frame(from = c("B", "B"), to = c("C", "D"))
+    models <- auto_grid(fold_rules = list(
+      first = fold_rules("first_wins"), last = fold_rules("last_wins")
+    ))
+    result <- pagerank_grid(edges, models, redirects, clean_urls = FALSE)
+    expect_setequal(
+      result$node_name[result$model_id == "fold_rules=last"], c("A", "D")
+    )
+  })
+
   it("errors on unnamed or empty arguments", {
     expect_error(auto_grid(), "At least one")
     expect_error(auto_grid(c(0.5, 0.85)), "must be named")

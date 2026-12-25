@@ -252,8 +252,7 @@ filter_links_by_domain <- function(edge_list_df,
 # Keep original authorities for edges and reachable fold targets only.
 # An unrelated redirect can otherwise turn an opaque token into a host
 # just because its target has the same spelling after scheme removal.
-.filter_url_inputs <- function(params, map, signal, duplicate_from_policy,
-                               canonical_duplicate_from_policy) {
+.filter_url_inputs <- function(params, map, signal, fold_rules) {
   candidates <- attr(params, "filter_candidates")
   if (is.null(candidates)) return(params)
   attr(params, "filter_candidates") <- NULL
@@ -279,8 +278,8 @@ filter_links_by_domain <- function(edge_list_df,
       rows[which(hops$to == destination)]
     }
     valid <- intersect(valid, c(
-      selected("redirect", duplicate_from_policy),
-      selected("canonical", canonical_duplicate_from_policy)
+      selected("redirect", fold_rules$duplicates),
+      selected("canonical", fold_rules$canonical_duplicates)
     ))
   }
   if (length(valid)) {

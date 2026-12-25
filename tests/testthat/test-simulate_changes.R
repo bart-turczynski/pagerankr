@@ -872,7 +872,7 @@ describe("simulate_changes changeset identity under URL cleaning", {
       expect_error(
         simulate_changes(
           sim_url_edges(), redirect_urls_df = redir,
-          duplicate_from_policy = policy
+          fold_rules = fold_rules(duplicates = policy)
         ),
         "Ambiguous redirect in `redirect_urls_df`.*example.com/a.*com/b.*com/c"
       )

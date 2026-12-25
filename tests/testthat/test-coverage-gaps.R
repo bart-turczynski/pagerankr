@@ -177,14 +177,14 @@ describe("compute_pagerank internal defensive helpers", {
 describe("resolve_redirects internal graph helpers", {
   it(".resolve_via_graph errors on a bare self-loop when erroring", {
     expect_error(
-      .resolve_via_graph("A", "A", loop_handling = "error"),
+      .resolve_via_graph("A", "A", loops = "error"),
       "Redirect cycle detected",
       fixed = TRUE
     )
   })
 
   it(".resolve_via_graph strips a self-loop under prune_loop", {
-    m <- .resolve_via_graph("A", "A", loop_handling = "prune_loop")
+    m <- .resolve_via_graph("A", "A", loops = "prune_loop")
     expect_length(m, 1)
   })
 
@@ -204,7 +204,7 @@ describe("resolve_redirects internal graph helpers", {
     reds <- data.frame(from = c("B", "B"), to = c("Z", "A"))
     res <- resolve_redirects(
       edges, reds,
-      duplicate_from_policy = "most_frequent"
+      fold_rules = fold_rules(duplicates = "most_frequent")
     )
     # Z and A tie (once each); Z occurs first, so B folds to Z.
     expect_equal(res$from, "Z")

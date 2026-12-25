@@ -18,42 +18,23 @@
 #'   Default `"from"` / `"to"`.
 #' @param canonical_from_col,canonical_to_col From/to columns in
 #'   `canonicals_df`. Default `"from"` / `"to"`.
-#' @param duplicate_from_policy How to handle a redirect source with multiple
-#'   distinct targets. See [resolve_redirects()]. Default `"strict"`.
-#' @param loop_handling How to handle redirect cycles. See
-#'   [resolve_redirects()]. Default `"error"`. Also governs cross-signal cycles
-#'   in the composed graph.
-#' @param canonical_duplicate_from_policy How to handle a canonical source with
-#'   multiple distinct declared canonicals. Reuses the `duplicate_from_policy`
-#'   enum. Default `"strict"`.
-#' @param canonical_loop_handling How to handle cycles among declared
-#'   canonicals. Reuses the `loop_handling` enum. Default `"error"`.
-#' @param canonical_conflict_policy How to resolve a redirect-vs-canonical
-#'   disagreement on the **same source** URL. One of:
-#'   \describe{
-#'     \item{`"redirect_wins"`}{(Default) The 3xx redirect wins; a canonical
-#'       declared on a URL that itself redirects is ignored and flagged, never
-#'       transferred onto the redirect target.}
-#'     \item{`"error"`}{Error when a redirect and a canonical disagree on the
-#'       same source (after audit context is computed). Sources where the two
-#'       signals agree do not error.}
-#'     \item{`"canonical_wins"`}{The declared canonical wins for that source;
-#'       still flagged in the audit. The explicit exception to the default
-#'       ignored-canonical-on-redirecting-source rule.}
-#'   }
+#' @param fold_rules What to do with several targets, loops and disagreements:
+#'   `"strict"` (default), `"lenient"` or the result of [fold_rules()].
+#' @param ... Not used. An argument name from before version 0.2.0 stops with
+#'   its new form.
 #'
 #' @details
 #' ## Composition semantics
 #'
 #' 1. The redirect rules are resolved to terminal destinations using
-#'    `duplicate_from_policy` / `loop_handling`; the canonical rules are
-#'    resolved **independently** using `canonical_duplicate_from_policy` /
-#'    `canonical_loop_handling`. The two terminal maps are kept separate.
+#'    the rules `duplicates` and `loops` of [fold_rules()]; the canonicals are
+#'    resolved **independently** using `canonical_duplicates` and
+#'    `canonical_loops`. The two terminal maps are kept separate.
 #' 2. They are then composed into one graph and resolved to terminals, so that:
 #'    a **canonical target is itself redirect-resolved** before folding (a
 #'    canonical may point at a URL that 3xx's), and chains spanning both signals
 #'    collapse to a single representative.
-#' 3. For the **same source**, `canonical_conflict_policy` decides the winner.
+#' 3. For the **same source**, the rule `conflicts` decides the winner.
 #'    Under the default `"redirect_wins"`, the canonical declared on a
 #'    redirecting source is dropped and recorded in the audit.
 #'
@@ -73,7 +54,8 @@
 #'   The data frame additionally carries the cross-signal conflict tables as
 #'   attributes `"conflicts"` and `"ignored_canonicals"` (see
 #'   [audit_canonicals()] / `audit_fold()`).
-#' @seealso [resolve_redirects()], [audit_canonicals()], [pagerank()]
+#' @seealso [fold_rules()], [resolve_redirects()], [audit_canonicals()],
+#'   [pagerank()]
 #' @export
 #' @examples
 #' redirects <- data.frame(from = "http://a", to = "http://b")
@@ -86,30 +68,13 @@ build_fold_map <- function(redirects_df = NULL,
                            redirect_to_col = "to",
                            canonical_from_col = "from",
                            canonical_to_col = "to",
-                           duplicate_from_policy = c(
-                             "strict", "first_wins", "last_wins",
-                             "most_frequent", "prune_source",
-                             "resolve_if_consistent"
-                           ),
-                           loop_handling = c(
-                             "error", "prune_loop", "break_arrow"
-                           ),
-                           canonical_duplicate_from_policy = c(
-                             "strict", "first_wins", "last_wins",
-                             "most_frequent", "prune_source",
-                             "resolve_if_consistent"
-                           ),
-                           canonical_loop_handling = c(
-                             "error", "prune_loop", "break_arrow"
-                           ),
-                           canonical_conflict_policy = c(
-                             "redirect_wins", "error", "canonical_wins"
-                           )) {
-  duplicate_from_policy <- match.arg(duplicate_from_policy)
-  loop_handling <- match.arg(loop_handling)
-  canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
-  canonical_loop_handling <- match.arg(canonical_loop_handling)
-  canonical_conflict_policy <- match.arg(canonical_conflict_policy)
+                           fold_rules = "strict",
+                           ...) {
+  .check_no_dots(...names(), ...length(), "build_fold_map")
+  fold_rules <- .resolve_fold_rules(
+    fold_rules, "build_fold_map", redirects_df, canonicals_df,
+    unused = "out_of_scope"
+  )
   .require_fold_columns(
     redirects_df, "redirect", redirect_from_col, redirect_to_col
   )
@@ -124,11 +89,7 @@ build_fold_map <- function(redirects_df = NULL,
     redirect_to_col = redirect_to_col,
     canonical_from_col = canonical_from_col,
     canonical_to_col = canonical_to_col,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling,
-    canonical_conflict_policy = canonical_conflict_policy
+    rules = fold_rules
   )
 
   out <- data.frame(
@@ -152,6 +113,7 @@ build_fold_map <- function(redirects_df = NULL,
 #' then resolves the combined graph to idempotent terminal representatives.
 #'
 #' @inheritParams build_fold_map
+#' @param rules Every rule, from `.resolve_fold_rules()`.
 #' @return A list with components:
 #'   \describe{
 #'     \item{map}{Named character vector (source -> representative) covering
@@ -173,11 +135,7 @@ build_fold_map <- function(redirects_df = NULL,
                               redirect_to_col = "to",
                               canonical_from_col = "from",
                               canonical_to_col = "to",
-                              duplicate_from_policy = "strict",
-                              loop_handling = "error",
-                              canonical_duplicate_from_policy = "strict",
-                              canonical_loop_handling = "error",
-                              canonical_conflict_policy = "redirect_wins") {
+                              rules = .fill_fold_rules()) {
   templates <- .fold_empty_templates()
   empty_map <- templates$map
   empty_conflicts <- templates$conflicts
@@ -188,8 +146,7 @@ build_fold_map <- function(redirects_df = NULL,
     redirects_df, canonicals_df,
     redirect_from_col, redirect_to_col,
     canonical_from_col, canonical_to_col,
-    duplicate_from_policy, loop_handling,
-    canonical_duplicate_from_policy, canonical_loop_handling, empty_map
+    rules, empty_map
   )
   r_term <- terminals$r_term
   c_term <- terminals$c_term
@@ -201,7 +158,7 @@ build_fold_map <- function(redirects_df = NULL,
 
   # --- Cross-signal conflict audit (same-source disagreements) ---
   audit <- .audit_cross_signal_conflicts(
-    conflict_sources, r_term, c_term, canonical_conflict_policy,
+    conflict_sources, r_term, c_term, rules$conflicts,
     empty_conflicts, empty_ignored
   )
   conflicts <- audit$conflicts
@@ -210,12 +167,12 @@ build_fold_map <- function(redirects_df = NULL,
   # --- Build the combined one-hop graph with per-source precedence ---
   edges <- .select_combined_edges(
     redirect_sources, canonical_sources, conflict_sources,
-    r_term, c_term, canonical_conflict_policy
+    r_term, c_term, rules$conflicts
   )
 
   .finalize_fold_map(
     edges$combined_from, edges$combined_to, edges$signal_by_source,
-    loop_handling, r_term, c_term, conflicts, ignored_canonicals, empty_map
+    rules$loops, r_term, c_term, conflicts, ignored_canonicals, empty_map
   )
 }
 
@@ -250,14 +207,12 @@ build_fold_map <- function(redirects_df = NULL,
 .build_signal_terminals <- function(redirects_df, canonicals_df,
                                      redirect_from_col, redirect_to_col,
                                      canonical_from_col, canonical_to_col,
-                                     duplicate_from_policy, loop_handling,
-                                     canonical_duplicate_from_policy,
-                                     canonical_loop_handling, empty_map) {
+                                     rules, empty_map) {
   r_term <- if (!is.null(redirects_df) && nrow(redirects_df) > 0) {
     .build_terminal_map(
       redirects_df[[redirect_from_col]], redirects_df[[redirect_to_col]],
-      duplicate_from_policy = duplicate_from_policy,
-      loop_handling = loop_handling
+      duplicates = rules$duplicates,
+      loops = rules$loops
     )
   } else {
     empty_map
@@ -266,8 +221,8 @@ build_fold_map <- function(redirects_df = NULL,
   c_term <- if (!is.null(canonicals_df) && nrow(canonicals_df) > 0) {
     .build_terminal_map(
       canonicals_df[[canonical_from_col]], canonicals_df[[canonical_to_col]],
-      duplicate_from_policy = canonical_duplicate_from_policy,
-      loop_handling = canonical_loop_handling
+      duplicates = rules$canonical_duplicates,
+      loops = rules$canonical_loops
     )
   } else {
     empty_map
@@ -289,11 +244,11 @@ build_fold_map <- function(redirects_df = NULL,
 #' @noRd
 .select_combined_edges <- function(redirect_sources, canonical_sources,
                                     conflict_sources, r_term, c_term,
-                                    canonical_conflict_policy) {
+                                    conflict_rule) {
   redirect_use <- redirect_sources
   canonical_use <- canonical_sources
   if (length(conflict_sources) > 0) {
-    if (canonical_conflict_policy == "canonical_wins") {
+    if (conflict_rule == "canonical_wins") {
       redirect_use <- setdiff(redirect_sources, conflict_sources)
     } else {
       # redirect_wins, and the no-disagreement branch of "error"
@@ -325,13 +280,13 @@ build_fold_map <- function(redirects_df = NULL,
 #' Resolve the combined graph to idempotent terminals and assemble the result
 #'
 #' Handles the empty-graph early return, resolves cross-signal chains under
-#' `loop_handling`, keeps only sources that actually change, and returns the
-#' `.compose_fold_map()` result list.
+#' the rule for `loops`, keeps only sources that actually change, and returns
+#' the `.compose_fold_map()` result list.
 #'
 #' @keywords internal
 #' @noRd
 .finalize_fold_map <- function(combined_from, combined_to, signal_by_source,
-                               loop_handling, r_term, c_term,
+                               loops, r_term, c_term,
                                conflicts, ignored_canonicals, empty_map) {
   if (length(combined_from) == 0) {
     return(list(
@@ -343,10 +298,8 @@ build_fold_map <- function(redirects_df = NULL,
 
   # Resolve the combined graph to idempotent terminals. Within-signal loops were
   # already handled by each signal's own policy; this pass resolves cross-signal
-  # chains (and any residual cross-signal cycle) under `loop_handling`.
-  composed <- .resolve_via_graph(combined_from, combined_to,
-    loop_handling = loop_handling
-  )
+  # chains (and any residual cross-signal cycle) under the rule for `loops`.
+  composed <- .resolve_via_graph(combined_from, combined_to, loops = loops)
 
   # Keep only sources that actually change; attach the per-source signal.
   changed <- names(composed)[composed != names(composed)]
@@ -373,13 +326,13 @@ build_fold_map <- function(redirects_df = NULL,
 #'
 #' @param conflict_sources Character vector of sources folded by both signals.
 #' @param r_term,c_term The standalone redirect / canonical terminal maps.
-#' @param canonical_conflict_policy See [build_fold_map()].
+#' @param conflict_rule The rule for `conflicts`. See [fold_rules()].
 #' @param empty_conflicts,empty_ignored Zero-row template data frames returned
 #'   when there are no conflict sources.
 #' @return A list with `conflicts` and `ignored_canonicals` data frames.
 #' @noRd
 .audit_cross_signal_conflicts <- function(conflict_sources, r_term, c_term,
-                                          canonical_conflict_policy,
+                                          conflict_rule,
                                           empty_conflicts, empty_ignored) {
   if (length(conflict_sources) == 0) {
     return(list(
@@ -394,7 +347,7 @@ build_fold_map <- function(redirects_df = NULL,
   c_resolved <- .apply_fold_map(c_to, r_term)
   disagrees <- c_resolved != r_to
 
-  resolution <- switch(canonical_conflict_policy,
+  resolution <- switch(conflict_rule,
     redirect_wins = "redirect",
     canonical_wins = "canonical",
     error = ifelse(disagrees, "error", "redirect")
@@ -407,11 +360,11 @@ build_fold_map <- function(redirects_df = NULL,
     resolution = resolution
   )
 
-  if (canonical_conflict_policy == "error" && any(disagrees)) {
+  if (conflict_rule == "error" && any(disagrees)) {
     bad <- conflicts[conflicts$disagrees, , drop = FALSE]
     stop(
       "Redirect/canonical conflict on ", nrow(bad),
-      " source(s) under canonical_conflict_policy = \"error\". First: '",
+      " source(s) under `conflicts = \"error\"` in `fold_rules`. First: '",
       bad$source[1], "' redirects to '", bad$redirect_to[1],
       "' but declares canonical '", bad$canonical_to[1], "'.",
       call. = FALSE
@@ -420,7 +373,7 @@ build_fold_map <- function(redirects_df = NULL,
 
   # Under redirect_wins, the canonical on a redirecting source is ignored.
   ignored_canonicals <- empty_ignored
-  if (canonical_conflict_policy == "redirect_wins") {
+  if (conflict_rule == "redirect_wins") {
     ignored_canonicals <- data.frame(
       source = conflict_sources,
       canonical_to = c_to,

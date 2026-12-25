@@ -198,14 +198,6 @@
 #'       stationary mass is booked as hidden (their throughput still evaporates
 #'       to the sink).}
 #'   }
-#' @param duplicate_from_policy How to handle conflicting redirects in
-#'   `redirects_df`. Passed through to [resolve_redirects()]. Default
-#'   `"strict"` (error on conflicts). See [resolve_redirects()] for all
-#'   available policies.
-#' @param loop_handling How to handle redirect cycles. Passed through to
-#'   [resolve_redirects()]. Default `"error"`. See [resolve_redirects()] for
-#'   all available policies.
-#' @inheritParams build_fold_map
 #' @param canonicals_df An optional data frame of declared `rel=canonical`
 #'   links, with the columns `from` (a page) and `to` (the canonical it
 #'   declares).
@@ -214,44 +206,10 @@
 #'   `redirects_df`: they are tracked separately and audited via
 #'   [audit_canonicals()] / [audit_fold()], then folded into the same composed
 #'   map as redirects (see [build_fold_map()]). Self-canonicals drop as no-ops.
-#' @param canonical_duplicate_from_policy How to handle a canonical source that
-#'   declares multiple distinct canonicals. Reuses the `duplicate_from_policy`
-#'   enum (see [resolve_redirects()]). Default `"strict"`.
-#' @param canonical_conflict_policy How to resolve a redirect-vs-canonical
-#'   disagreement on the **same source** URL. One of `"redirect_wins"` (default;
-#'   the 3xx wins and the canonical on a redirecting source is ignored and
-#'   flagged), `"error"` (error on genuine disagreement), or `"canonical_wins"`
-#'   (the declared canonical wins for that source, still flagged). See
-#'   [build_fold_map()].
-#' @param out_of_scope_fold Policy for composed fold-map entries whose
-#'   **target** (the representative a source folds onto) is not itself a crawled
-#'   node. The crawled node set is the unique, non-`NA` edge endpoints captured
-#'   immediately before folding (indexability URLs are not part of scope). Such
-#'   an out-of-scope fold relabels a crawled page onto an uncrawled
-#'   URL, inventing a phantom vertex (e.g. a staging crawl whose canonicals all
-#'   point at the uncrawled production domain). One of:
-#'   \describe{
-#'     \item{`"relabel"`}{(Default) Apply the full fold map unchanged,
-#'       relabeling crawled sources onto their out-of-scope targets. Preserves
-#'       historical behavior. A message counts the pages that a canonical
-#'       renames this way.}
-#'     \item{`"keep"`}{Drop the out-of-scope entries from the fold map before
-#'       applying it, so crawled source nodes retain their as-crawled identity.
-#'       The same filtered map is applied to the TIPR prior fold, keeping edges
-#'       and prior in one namespace.}
-#'     \item{`"leak"`}{Treat each such crawled source like an external redirect:
-#'       route it onto a synthetic **leak sink** node (distinct from the
-#'       nofollow sink) so the equity flowing INTO it leaves the measured graph
-#'       ("these pages won't rank; equity goes elsewhere"). The source's own
-#'       teleport prior is routed to the sink too. The evaporated equity is
-#'       reported as **leaked mass** in the `mass` section of the
-#'       `transition_audit` (`reported + sink + hidden + leaked = 1`). The leak
-#'       sink is created whenever there is at least one out-of-scope fold,
-#'       regardless of `nofollow_action`.}
-#'   }
-#'   Regardless of policy, the count and list of out-of-scope folds (source,
-#'   target, signal) are recorded in the `fold` section of the
-#'   `transition_audit` object. See [transition_audit].
+#' @param fold_rules What to do when redirects or canonicals are not clear, such
+#'   as a page with two targets or a loop. `"strict"` (default) stops with an
+#'   error. `"lenient"` takes the first target and skips loops. For single
+#'   rules, and for pages whose target was not crawled, use [fold_rules()].
 #' @param keep_domains Optional character vector of domains to keep, such as
 #'   `"example.com"`, which covers the domain and every subdomain. Only links
 #'   with both endpoints on a kept domain or host stay. Useful for restricting
@@ -341,10 +299,9 @@
 #'   are forwarded here; see the "Convergence controls" section below. A name
 #'   none of these functions takes is an error.
 #' @param preset Optional named argument bundle describing a common view of
-#'   the graph: a preset name (`"raw"`, `"declared"`, `"reversed"`,
-#'   `"content"`), a [pr_preset()]
+#'   the graph: a preset name (`"raw"` or `"content"`), a [pr_preset()]
 #'   result, or `NULL` (default, no preset). Preset values are applied only to
-#'   arguments you did not name yourself, so precedence is
+#'   arguments and settings you did not name yourself, so precedence is
 #'   **explicit argument > preset > base default**. Must be named in full (it
 #'   sits after `...`).
 #'   See [pr_preset()] for the exact expansion of each preset.
@@ -556,7 +513,8 @@
 #'   undifferentiated "leakage": it is decomposed into **evaporated mass**
 #'   (authority sent to the shared waste sink, i.e. what the class and every
 #'   real nofollowed link passed on but could not deliver), **leaked mass**
-#'   (authority sent to the leak sink under `out_of_scope_fold = "leak"`), and
+#'   (authority sent to the leak sink under `out_of_scope = "leak"` in
+#'   [fold_rules()]), and
 #'   **hidden mass** (the own stationary mass of robots-blocked nodes removed
 #'   from the results). The full breakdown — reported / evaporated (sink) /
 #'   leaked / hidden / total (= 1) — is recorded in the `mass` field of the
@@ -649,38 +607,7 @@ pagerank <- function(
   prior_df = NULL,
   clean_urls = TRUE,
   rurl_params = list(),
-  duplicate_from_policy = c(
-    "strict",
-    "first_wins",
-    "last_wins",
-    "most_frequent",
-    "prune_source",
-    "resolve_if_consistent"
-  ),
-  loop_handling = c(
-    "error",
-    "prune_loop",
-    "break_arrow"
-  ),
-  canonical_duplicate_from_policy = c(
-    "strict",
-    "first_wins",
-    "last_wins",
-    "most_frequent",
-    "prune_source",
-    "resolve_if_consistent"
-  ),
-  canonical_loop_handling = c(
-    "error",
-    "prune_loop",
-    "break_arrow"
-  ),
-  canonical_conflict_policy = c(
-    "redirect_wins",
-    "error",
-    "canonical_wins"
-  ),
-  out_of_scope_fold = c("relabel", "keep", "leak"),
+  fold_rules = "strict",
   keep_domains = NULL,
   exclude_domains = NULL,
   keep_hosts = NULL,
@@ -746,12 +673,10 @@ pagerank <- function(
       weight_col, placement_weights, container_col, position_col
     )) > 0
   )
-  duplicate_from_policy <- match.arg(duplicate_from_policy)
-  loop_handling <- match.arg(loop_handling)
-  canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
-  canonical_loop_handling <- match.arg(canonical_loop_handling)
-  canonical_conflict_policy <- match.arg(canonical_conflict_policy)
-  out_of_scope_fold <- match.arg(out_of_scope_fold)
+  fold_rules <- .resolve_fold_rules(
+    fold_rules,
+    redirects_df = redirects_df, canonicals_df = canonicals_df
+  )
   prior_transform <- match.arg(prior_transform)
   position_transform <- match.arg(position_transform)
 
@@ -825,12 +750,7 @@ pagerank <- function(
     indexability_df = indexability_df,
     status_df = status_df,
     robots_blocked_action = robots_blocked_action,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling,
-    canonical_conflict_policy = canonical_conflict_policy,
-    out_of_scope_fold = out_of_scope_fold,
+    fold_rules = fold_rules,
     keep_domains = keep_domains,
     exclude_domains = exclude_domains,
     keep_hosts = keep_hosts,
@@ -2135,7 +2055,7 @@ pagerank <- function(
 #' Composes the single fold map from both signals (empty when neither is
 #' supplied; the plain redirect map when canonicals are absent), records which
 #' signal materially folded an edge, classifies out-of-scope folds (targets that
-#' are not crawled nodes) and applies the `out_of_scope_fold` policy (`relabel`
+#' are not crawled nodes) and applies the `out_of_scope` policy (`relabel`
 #' keeps the full map; `keep` and `leak` drop the out-of-scope entries, and
 #' `leak` records the sources so the caller can route them onto the leak sink),
 #' runs fold-target collision detection, then applies the map to the edge
@@ -2152,12 +2072,7 @@ pagerank <- function(
   edge_list_df,
   redirects_df,
   canonicals_df,
-  duplicate_from_policy,
-  loop_handling,
-  canonical_duplicate_from_policy,
-  canonical_loop_handling,
-  canonical_conflict_policy,
-  out_of_scope_fold,
+  fold_rules,
   indexability_df,
   clean_urls,
   effective_rurl_params
@@ -2173,11 +2088,7 @@ pagerank <- function(
   fold <- .compose_fold_map(
     redirects_df = if (has_redirects) redirects_df else NULL,
     canonicals_df = if (has_canonicals) canonicals_df else NULL,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling,
-    canonical_conflict_policy = canonical_conflict_policy
+    rules = fold_rules
   )
   fold_map <- fold$map
   out$fold_map <- fold_map
@@ -2196,7 +2107,7 @@ pagerank <- function(
       fold_map = fold_map,
       fold_signal = fold$signal,
       edge_list_df = edge_list_df,
-      out_of_scope_fold = out_of_scope_fold,
+      out_of_scope = fold_rules$out_of_scope,
       indexability_df = indexability_df,
       clean_urls = clean_urls,
       effective_rurl_params = effective_rurl_params
@@ -2230,7 +2141,7 @@ pagerank <- function(
 #' Classify out-of-scope folds, detect collisions, and apply the fold map.
 #'
 #' Runs on a non-empty composed fold map: captures the pre-fold crawled node
-#' set, applies the out_of_scope_fold policy (via .classify_oos_folds), and --
+#' set, applies the out_of_scope policy (via .classify_oos_folds), and --
 #' when a non-empty map survives -- records fold-target collisions and relabels
 #' the edge endpoints through the map. Mutates and returns `out`.
 #' @keywords internal
@@ -2240,7 +2151,7 @@ pagerank <- function(
   fold_map,
   fold_signal,
   edge_list_df,
-  out_of_scope_fold,
+  out_of_scope,
   indexability_df,
   clean_urls,
   effective_rurl_params
@@ -2254,12 +2165,12 @@ pagerank <- function(
   )))
 
   # Classify out-of-scope entries (fold targets that are not crawled nodes)
-  # and apply the out_of_scope_fold policy. See .classify_oos_folds.
+  # and apply the out_of_scope policy. See .classify_oos_folds.
   .oos <- .classify_oos_folds(
     fold_map = fold_map,
     fold_signal = fold_signal,
     prefold_nodes = prefold_nodes,
-    out_of_scope_fold = out_of_scope_fold
+    out_of_scope = out_of_scope
   )
   fold_map <- .oos$fold_map
   out$audit_oos_sources <- .oos$oos_sources
@@ -2267,7 +2178,7 @@ pagerank <- function(
   out$audit_oos_signals <- .oos$oos_signals
   out$leak_sources <- .oos$leak_sources
   out$used_leak_sink <- .oos$used_leak_sink
-  if (identical(out_of_scope_fold, "relabel")) {
+  if (identical(out_of_scope, "relabel")) {
     .note_uncrawled_canonicals(.oos, prefold_nodes)
   }
 
@@ -2296,7 +2207,7 @@ pagerank <- function(
   out
 }
 
-#' Classify out-of-scope fold entries and apply the out_of_scope_fold policy.
+#' Classify out-of-scope fold entries and apply the out_of_scope policy.
 #'
 #' An out-of-scope entry is a fold-map `source -> target` whose target is not a
 #' crawled node (folding it invents a phantom vertex). `relabel` (default) keeps
@@ -2313,7 +2224,7 @@ pagerank <- function(
   fold_map,
   fold_signal,
   prefold_nodes,
-  out_of_scope_fold
+  out_of_scope
 ) {
   out <- list(
     fold_map = fold_map,
@@ -2331,9 +2242,9 @@ pagerank <- function(
   out$oos_targets <- unname(fold_map)[oos_mask]
   out$oos_signals <- unname(fold_signal[out$oos_sources])
 
-  if (identical(out_of_scope_fold, "keep")) {
+  if (identical(out_of_scope, "keep")) {
     out$fold_map <- fold_map[!oos_mask]
-  } else if (identical(out_of_scope_fold, "leak")) {
+  } else if (identical(out_of_scope, "leak")) {
     out$fold_map <- fold_map[!oos_mask]
     out$leak_sources <- out$oos_sources
     out$used_leak_sink <- TRUE
@@ -2406,7 +2317,7 @@ pagerank <- function(
 
 #' Route out-of-scope-folded sources onto the leak sink.
 #'
-#' Under `out_of_scope_fold = "leak"`, a crawled page whose canonical/redirect
+#' Under `out_of_scope = "leak"`, a crawled page whose canonical/redirect
 #' folds OUT of scope is treated like an external redirect: inbound edges are
 #' retargeted onto the leak sink (so their equity reaches the sink and later
 #' evaporates), and the source's outbound edges are dropped. The leaked source

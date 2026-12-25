@@ -33,21 +33,6 @@ votes like any other), and fold-map entries pointing at uncrawled
 targets are dropped rather than relabeling crawled pages onto phantom
 vertices. This is the faithful baseline to compare every other view
 against.}
-\item{\code{"declared"}}{The graph after honoring the signals the site
-\emph{declares}: \code{rel=nofollow} evaporates, declared canonical/redirect
-targets are followed even when they were not crawled, robots-blocked
-pages keep the authority they collect, and self loops and isolates are
-dropped. This is a \strong{pure pin of the package defaults} -- it changes
-nothing about how \code{\link[=pagerank]{pagerank()}} behaves today. Its value is that it
-\emph{states} the default view: a run made with \code{preset = "declared"} is a
-recorded, auditable claim about which view was intended, and it stays
-pinned to the bundle as documented even if a future default moves. Note
-that the declared \strong{data} (\code{redirects_df}, \code{canonicals_df},
-\code{indexability_df}) still has to be supplied by the caller -- a preset
-sets policy, never data.}
-\item{\code{"reversed"}}{Sets \code{reverse = TRUE} to compute CheiRank.
-Both \code{\link[=cheirank]{cheirank()}} and \code{\link[=topic_feeder_pagerank]{topic_feeder_pagerank()}} already reverse
-the graph, so this preset leaves their scores unchanged.}
 \item{\code{"content"}}{Weights edges by the page region they were found in:
 links in the main content keep their full vote, while links in
 navigation, header, footer and aside are discounted to a tenth. Site
@@ -64,10 +49,8 @@ must supply (it errors otherwise). \code{\link[=pagerank_screaming_frog]{pageran
 it from the bundle, so \code{preset = "content"} works there directly.}
 }
 
-Presets are not composable with one another -- \code{preset} takes a single
-bundle. \code{"content"} sets only placement weights and leaves every graph
-hygiene knob at its default, which \emph{is} the \code{"declared"} view, so the two do
-not need to be combined.
+\code{preset} takes a single bundle. \code{"content"} sets only placement weights and
+leaves everything else at its default.
 }
 
 \section{Provenance}{
@@ -92,6 +75,9 @@ argument is never silently overridden:
 pagerank(edges, preset = "raw", nofollow_action = "drop")  # "drop" wins
 }\if{html}{\out{</div>}}
 
+In a settings object such as \code{\link[=fold_rules]{fold_rules()}} the rule holds setting by
+setting: the ones you name win, and the preset fills the others.
+
 This holds through the wrappers that forward \code{...} to \code{\link[=pagerank]{pagerank()}}
 (\code{\link[=cheirank]{cheirank()}}, \code{\link[=trustrank]{trustrank()}}, \code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}},
 \code{\link[=topic_feeder_pagerank]{topic_feeder_pagerank()}}, \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}), with one
@@ -101,7 +87,7 @@ cannot change them.
 
 \examples{
 pr_preset("raw")
-pr_preset("declared")
+pr_preset("content")
 
 edges <- data.frame(from = c("A", "B"), to = c("B", "C"))
 

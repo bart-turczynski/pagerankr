@@ -23,6 +23,8 @@ Default \code{NULL}.}
 \item{...}{Common parameters shared across all models (e.g.,
 \code{clean_urls}, \code{rurl_params}, \code{damping}). These are passed to every
 \code{\link[=pagerank]{pagerank()}} call and can be overridden by entries in \code{params_grid}.
+An entry replaces the whole argument, so a model that sets
+\code{fold_rules = fold_rules(...)} names every rule it needs.
 An argument \code{\link[=pagerank]{pagerank()}} does not know stops the grid before any model
 runs, here or in \code{params_grid}.}
 }

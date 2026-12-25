@@ -9,9 +9,8 @@ resolve_redirect_urls(
   redirects_df,
   redirect_from_col = "from",
   redirect_to_col = "to",
-  duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
-    "prune_source", "resolve_if_consistent"),
-  loop_handling = c("error", "prune_loop", "break_arrow")
+  fold_rules = "strict",
+  ...
 )
 }
 \arguments{
@@ -25,11 +24,11 @@ resolve_redirect_urls(
 \item{redirect_to_col}{Character, name of the target column. Default
 \code{"to"}.}
 
-\item{duplicate_from_policy}{How to handle conflicting redirects. Passed
-through to redirect preprocessing. Default \code{"strict"}.}
+\item{fold_rules}{What to do with several targets for one page and with
+loops: \code{"strict"} (default), \code{"lenient"} or the result of \code{\link[=fold_rules]{fold_rules()}}.}
 
-\item{loop_handling}{How to handle redirect cycles. Default \code{"error"}.
-Use \code{"prune_loop"} or \code{"break_arrow"} to resolve despite loops.}
+\item{...}{Not used. An argument name from before version 0.2.0 stops with
+its new form.}
 }
 \value{
 A data frame with columns:

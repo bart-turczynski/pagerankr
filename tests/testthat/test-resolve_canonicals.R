@@ -40,7 +40,7 @@ describe("resolve_canonical_urls()", {
     first <- resolve_canonical_urls(
       "A",
       duplicates,
-      canonical_duplicate_from_policy = "first_wins"
+      fold_rules = fold_rules(canonical_duplicates = "first_wins")
     )
     expect_identical(first$resolved, "B")
 
@@ -48,7 +48,7 @@ describe("resolve_canonical_urls()", {
     pruned <- resolve_canonical_urls(
       "A",
       loop,
-      canonical_loop_handling = "prune_loop"
+      fold_rules = fold_rules(canonical_loops = "prune_loop")
     )
     expect_identical(pruned$resolved, "A")
     expect_false(pruned$changed)
@@ -203,7 +203,7 @@ describe("resolve_folded_urls()", {
     )
   })
 
-  it("uses canonical_conflict_policy for same-source conflicts", {
+  it("uses the rule for conflicts on same-source conflicts", {
     redirects <- data.frame(from = "A", to = "B")
     canonicals <- data.frame(from = "A", to = "D")
 
@@ -220,7 +220,7 @@ describe("resolve_folded_urls()", {
       "A",
       redirects,
       canonicals,
-      canonical_conflict_policy = "canonical_wins"
+      fold_rules = fold_rules(conflicts = "canonical_wins")
     )
     expect_identical(canonical_wins$resolved, "D")
     expect_identical(canonical_wins$signal, "canonical")
@@ -230,7 +230,7 @@ describe("resolve_folded_urls()", {
         "A",
         redirects,
         canonicals,
-        canonical_conflict_policy = "error"
+        fold_rules = fold_rules(conflicts = "error")
       ),
       "conflict"
     )

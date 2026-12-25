@@ -77,7 +77,7 @@
 #' each internal node carried away before dropping it: evaporated (the waste
 #' sink: the noindex, robots-blocked and 4xx/5xx class and every real
 #' nofollowed outlink), leaked (the leak sink, under
-#' `out_of_scope_fold = "leak"`) and hidden (the own mass of robots-blocked
+#' `out_of_scope = "leak"`) and hidden (the own mass of robots-blocked
 #' nodes removed under `robots_blocked_action = "vanish"`; their pass-through
 #' still reached the waste sink, so it is counted as evaporated). The
 #' transition audit records those masses.

@@ -18,21 +18,6 @@
 #'     targets are dropped rather than relabeling crawled pages onto phantom
 #'     vertices. This is the faithful baseline to compare every other view
 #'     against.}
-#'   \item{`"declared"`}{The graph after honoring the signals the site
-#'     *declares*: `rel=nofollow` evaporates, declared canonical/redirect
-#'     targets are followed even when they were not crawled, robots-blocked
-#'     pages keep the authority they collect, and self loops and isolates are
-#'     dropped. This is a **pure pin of the package defaults** -- it changes
-#'     nothing about how [pagerank()] behaves today. Its value is that it
-#'     *states* the default view: a run made with `preset = "declared"` is a
-#'     recorded, auditable claim about which view was intended, and it stays
-#'     pinned to the bundle as documented even if a future default moves. Note
-#'     that the declared **data** (`redirects_df`, `canonicals_df`,
-#'     `indexability_df`) still has to be supplied by the caller -- a preset
-#'     sets policy, never data.}
-#'   \item{`"reversed"`}{Sets `reverse = TRUE` to compute CheiRank.
-#'     Both [cheirank()] and [topic_feeder_pagerank()] already reverse
-#'     the graph, so this preset leaves their scores unchanged.}
 #'   \item{`"content"`}{Weights edges by the page region they were found in:
 #'     links in the main content keep their full vote, while links in
 #'     navigation, header, footer and aside are discounted to a tenth. Site
@@ -49,10 +34,8 @@
 #'   it from the bundle, so `preset = "content"` works there directly.}
 #' }
 #'
-#' Presets are not composable with one another -- `preset` takes a single
-#' bundle. `"content"` sets only placement weights and leaves every graph
-#' hygiene knob at its default, which *is* the `"declared"` view, so the two do
-#' not need to be combined.
+#' `preset` takes a single bundle. `"content"` sets only placement weights and
+#' leaves everything else at its default.
 #'
 #' @section Provenance:
 #'
@@ -74,6 +57,9 @@
 #' pagerank(edges, preset = "raw", nofollow_action = "drop")  # "drop" wins
 #' ```
 #'
+#' In a settings object such as [fold_rules()] the rule holds setting by
+#' setting: the ones you name win, and the preset fills the others.
+#'
 #' This holds through the wrappers that forward `...` to [pagerank()]
 #' ([cheirank()], [trustrank()], [topic_sensitive_pagerank()],
 #' [topic_feeder_pagerank()], [pagerank_screaming_frog()]), with one
@@ -88,7 +74,7 @@
 #' @export
 #' @examples
 #' pr_preset("raw")
-#' pr_preset("declared")
+#' pr_preset("content")
 #'
 #' edges <- data.frame(from = c("A", "B"), to = c("B", "C"))
 #'
@@ -112,6 +98,7 @@ pr_preset <- function(name) {
   if (!is.character(name) || length(name) != 1L || is.na(name)) {
     stop("`name` must be a single preset name (a string).", call. = FALSE)
   }
+  .pr_check_old_preset(name)
   if (!name %in% names(registry)) {
     stop(
       "Unknown preset \"",
@@ -128,6 +115,18 @@ pr_preset <- function(name) {
   structure(registry[[name]], pr_preset_name = name)
 }
 
+# Presets of version 0.1, and what to write now.
+.pr_check_old_preset <- function(name) {
+  now <- c(
+    declared = "It only repeated the defaults, so leave `preset` out.",
+    reversed = "Use `cheirank()`, or `reverse = TRUE` in `pagerank()`."
+  )
+  if (name %in% names(now)) {
+    stop("The preset \"", name, "\" is gone. ", now[[name]], call. = FALSE)
+  }
+  invisible(NULL)
+}
+
 # Single source of truth for preset names and their expansions. Every entry
 # must be a named list of `pagerank()` formals (enforced by tests) so that a
 # preset can never introduce an argument `pagerank()` does not have.
@@ -137,22 +136,7 @@ pr_preset <- function(name) {
       self_loops = "keep",
       drop_isolates_flag = FALSE,
       nofollow_action = "keep",
-      out_of_scope_fold = "keep"
-    ),
-    # "declared" is a PURE PIN of today's `pagerank()` defaults: it changes
-    # nothing, it *states* the default view so a result can be frozen against
-    # future default drift. When a default moves, this bundle is re-pinned to
-    # whatever the defaults then are -- the pin tracks the defaults by
-    # definition.
-    declared = list(
-      self_loops = "drop",
-      drop_isolates_flag = TRUE,
-      nofollow_action = "evaporate",
-      robots_blocked_action = "show",
-      out_of_scope_fold = "relabel"
-    ),
-    reversed = list(
-      reverse = TRUE
+      fold_rules = .as_general(fold_rules(out_of_scope = "keep"))
     ),
     # All five placements are named on purpose. Placements absent from
     # `placement_weights` keep weight 1, so a partial recipe such as
@@ -252,11 +236,17 @@ pr_preset <- function(name) {
 
 # Apply a preset into `env` (a `pagerank()` evaluation frame), honoring the
 # precedence rule explicit arg > preset > base default: only arguments absent
-# from `mcall` (the matched call, dots expanded) are written. Returns the names
-# actually applied, invisibly.
+# from `mcall` (the matched call, dots expanded) are written, and an argument
+# that takes a settings object is joined with the preset's setting by setting.
+# Returns the names actually applied, invisibly.
 .pr_apply_preset <- function(preset, mcall, env) {
   values <- .pr_resolve_preset(preset)
-  applied <- setdiff(names(values), names(mcall))
+  joined <- intersect(names(values), .settings_args)
+  for (arg in joined) {
+    given <- if (arg %in% names(mcall)) .as_settings(env[[arg]], arg)
+    values[[arg]] <- .settings_with_preset(arg, given, values[[arg]])
+  }
+  applied <- c(setdiff(names(values), c(names(mcall), joined)), joined)
   if (length(applied) > 0L) {
     list2env(values[applied], envir = env)
   }

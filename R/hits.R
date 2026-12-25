@@ -388,37 +388,7 @@ hits <- function(edge_list_df,
                  canonicals_df = NULL,
                  clean_urls = TRUE,
                  rurl_params = list(),
-                 duplicate_from_policy = c(
-                   "strict",
-                   "first_wins",
-                   "last_wins",
-                   "most_frequent",
-                   "prune_source",
-                   "resolve_if_consistent"
-                 ),
-                 loop_handling = c(
-                   "error",
-                   "prune_loop",
-                   "break_arrow"
-                 ),
-                 canonical_duplicate_from_policy = c(
-                   "strict",
-                   "first_wins",
-                   "last_wins",
-                   "most_frequent",
-                   "prune_source",
-                   "resolve_if_consistent"
-                 ),
-                 canonical_loop_handling = c(
-                   "error",
-                   "prune_loop",
-                   "break_arrow"
-                 ),
-                 canonical_conflict_policy = c(
-                   "redirect_wins",
-                   "error",
-                   "canonical_wins"
-                 ),
+                 fold_rules = "strict",
                  keep_domains = NULL,
                  exclude_domains = NULL,
                  keep_hosts = NULL,
@@ -441,11 +411,10 @@ hits <- function(edge_list_df,
   duplicate_edge_policy <- .match_duplicate_edge_policy(
     duplicate_edge_policy, weighted = !is.null(weight_col)
   )
-  duplicate_from_policy <- match.arg(duplicate_from_policy)
-  loop_handling <- match.arg(loop_handling)
-  canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
-  canonical_loop_handling <- match.arg(canonical_loop_handling)
-  canonical_conflict_policy <- match.arg(canonical_conflict_policy)
+  fold_rules <- .resolve_fold_rules(
+    fold_rules, "hits", redirects_df, canonicals_df,
+    unused = "out_of_scope"
+  )
 
   .validate_graph_inputs(
     edge_list_df, redirects_df, canonicals_df, clean_urls, rurl_params,
@@ -461,11 +430,7 @@ hits <- function(edge_list_df,
     canonicals_df = canonicals_df,
     rurl_params = rurl_params,
     clean_urls = clean_urls,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling,
-    canonical_conflict_policy = canonical_conflict_policy,
+    fold_rules = fold_rules,
     keep_domains = keep_domains,
     exclude_domains = exclude_domains,
     keep_hosts = keep_hosts,

@@ -24,8 +24,8 @@ library(pagerankr)
 PageRank is a lens, not the deliverable. The same crawl answers different
 questions depending on how you prepare the graph first: *what does the site
 look like exactly as crawled?* *What does it look like once its own canonical
-and nofollow declarations are honored?* *Which pages feed authority outward
-rather than collect it?* *What survives once site chrome stops voting?*
+and nofollow declarations are honored?* *What survives once site chrome stops
+voting?*
 
 `pagerank()` can express all of those, but only through a long argument list.
 A **preset** is a small named bundle of those arguments describing one
@@ -43,7 +43,7 @@ pagerank(edges, preset = "raw")
 Presets are opt-in. `pagerank()` with no `preset` behaves exactly as it always
 has — nothing here changes a default.
 
-## The four presets
+## The two presets
 
 ```{r}
 pr_preset("raw")
@@ -54,9 +54,7 @@ it does. Nothing is hidden: the table below is the whole registry.
 
 | Preset | Expands to | The view |
 |---|---|---|
-| `"raw"` | `self_loops = "keep"`, `drop_isolates_flag = FALSE`, `nofollow_action = "keep"`, `out_of_scope_fold = "keep"` | The graph exactly as crawled. Nothing is applied; `rel=nofollow` votes like any other link. The faithful baseline. |
-| `"declared"` | `self_loops = "drop"`, `drop_isolates_flag = TRUE`, `nofollow_action = "evaporate"`, `robots_blocked_action = "show"`, `out_of_scope_fold = "relabel"` | The graph after honoring what the site *declares* — nofollow, canonicals, redirects, robots. A **pure pin of today's defaults**. |
-| `"reversed"` | `reverse = TRUE` | CheiRank measures outflow centrality by following links backward. |
+| `"raw"` | `self_loops = "keep"`, `drop_isolates_flag = FALSE`, `nofollow_action = "keep"`, `fold_rules = fold_rules(out_of_scope = "keep")` | The graph exactly as crawled. Nothing is applied; `rel=nofollow` votes like any other link. The faithful baseline. |
 | `"content"` | `placement_weights = c(content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1)` | Links in the main content keep their full vote; links in site chrome are discounted to a tenth. |
 
 ### `"raw"` — the faithful baseline
@@ -66,37 +64,8 @@ Every other view is a claim about what *should* count; `"raw"` is the claim-free
 comparison point. Reach for it when you want to see how much of a ranking your
 own preparation choices produced.
 
-### `"declared"` — a pin, not a change
-
-`"declared"` sets every value to what `pagerank()` already defaults to. Running
-with it produces byte-identical scores to running without it:
-
-```{r}
-identical(
-  pagerank(edges, preset = "declared")$pagerank,
-  pagerank(edges)$pagerank
-)
-```
-
-That is the point. Its value is *provenance*: a run made with
-`preset = "declared"` is a recorded, auditable statement that the declared view
-was intended, and it stays pinned to the bundle as documented even if a future
-package default moves.
-
-Note the boundary: a preset sets **policy, never data**. `"declared"` turns on
-*honoring* canonicals and redirects, but the canonical and redirect tables
-themselves (`canonicals_df`, `redirects_df`, `indexability_df`) are still yours
-to supply.
-
-### `"reversed"` — CheiRank
-
-```{r}
-pagerank(edges, preset = "reversed")
-```
-
-`cheirank(edges)` gives the same scores. Both `cheirank()` and
-`topic_feeder_pagerank()` already reverse the graph, so adding
-`preset = "reversed"` leaves their scores unchanged.
+A preset sets **policy, never data**. The redirect, canonical, indexability and
+status tables are still yours to supply.
 
 ### `"content"` — stop letting the navigation rank the site
 
@@ -203,10 +172,23 @@ This holds through every wrapper that forwards `...` to `pagerank()` —
 `pagerank_screaming_frog()` — with one boundary: arguments a wrapper sets
 *itself* are wrapper-owned, and a preset cannot change those.
 
-Presets are not composable with each other; `preset` takes a single bundle.
-They do not need to be: `"content"` sets only placement weights and leaves
-every hygiene knob at its default, and the defaults *are* the `"declared"`
-view.
+Some arguments take a settings object, such as `fold_rules`. There the rule
+holds setting by setting: the ones you name win, and the preset fills the
+others.
+
+```{r}
+# "raw" keeps crawled URLs; the rule for loops is yours.
+redirects <- data.frame(from = c("C", "B"), to = c("B", "C"))
+pagerank(
+  edges,
+  redirects_df = redirects,
+  preset = "raw",
+  fold_rules = fold_rules(loops = "prune_loop")
+)
+```
+
+`preset` takes a single bundle. `"content"` sets only placement weights and
+leaves everything else at its default.
 
 ## Inspecting and adapting a bundle
 
@@ -236,11 +218,12 @@ attr(pagerank(edges, preset = "raw"), "transition_audit")$config$preset
 
 It records the preset name for a registered preset (whether passed by name or
 as a `pr_preset()` result), `"custom"` for a hand-rolled bundle, and `NULL`
-when no preset was used. Two runs that expand to the same configuration are
-therefore still distinguishable by the intent behind them — which, for a pure
-pin like `"declared"`, is the only durable record that intent existed.
+when no preset was used. The rest of the configuration is recorded either way,
+so a run without a preset states its defaults too.
 
 ## See also
 
 - `?pr_preset` for the reference documentation.
 - `vignette("pagerankr-usage")` for the underlying arguments each preset sets.
+- `?cheirank` for the view that follows links backward: which pages feed
+  authority outward rather than collect it.

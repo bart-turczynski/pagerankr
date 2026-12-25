@@ -11,9 +11,8 @@ resolve_canonicals(
   edge_to_col = "to",
   canonical_from_col = "from",
   canonical_to_col = "to",
-  canonical_duplicate_from_policy = c("strict", "first_wins", "last_wins",
-    "most_frequent", "prune_source", "resolve_if_consistent"),
-  canonical_loop_handling = c("error", "prune_loop", "break_arrow")
+  fold_rules = "strict",
+  ...
 )
 }
 \arguments{
@@ -26,11 +25,11 @@ resolve_canonicals(
 \item{canonical_from_col, canonical_to_col}{From/to columns in
 \code{canonicals_df}.}
 
-\item{canonical_duplicate_from_policy}{How to handle a canonical source with
-multiple distinct targets. See \code{\link[=build_fold_map]{build_fold_map()}}.}
+\item{fold_rules}{What to do with several canonicals for one page and with
+loops: \code{"strict"} (default), \code{"lenient"} or the result of \code{\link[=fold_rules]{fold_rules()}}.}
 
-\item{canonical_loop_handling}{How to handle canonical cycles. See
-\code{\link[=build_fold_map]{build_fold_map()}}.}
+\item{...}{Not used. An argument name from before version 0.2.0 stops with
+its new form.}
 }
 \value{
 The edge list with \code{edge_from_col} and \code{edge_to_col} folded through

@@ -34,8 +34,9 @@ describe("the note on canonicals to uncrawled URLs", {
       "2 pages are renamed by their canonicals to a URL that is not in the ",
       "link graph, such as https://www.example.org/a. Usually that URL was ",
       "not crawled. Such a page takes that name, and pages that share one ",
-      "are merged. `out_of_scope_fold = \"keep\"` keeps the crawled URLs, and ",
-      "so does `apply_canonicals = FALSE` for a Screaming Frog bundle.\n"
+      "are merged. `fold_rules = fold_rules(out_of_scope = \"keep\")` keeps ",
+      "the crawled URLs, and so does `apply_canonicals = FALSE` for a ",
+      "Screaming Frog bundle.\n"
     ))
     expect_true(canonicals$to[1] %in% res$node_name)
     expect_match(
@@ -76,7 +77,8 @@ describe("the note on canonicals to uncrawled URLs", {
     )
     for (policy in c("keep", "leak")) {
       expect_length(notes(pagerank(
-        nt_edges, canonicals_df = canonicals, out_of_scope_fold = policy
+        nt_edges, canonicals_df = canonicals,
+        fold_rules = fold_rules(out_of_scope = policy)
       )), 0L)
     }
   })

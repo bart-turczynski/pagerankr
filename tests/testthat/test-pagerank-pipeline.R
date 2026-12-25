@@ -16,18 +16,13 @@ describe("the exported signatures", {
       "edge_list_df", "redirects_df", "canonicals_df", "clean_urls",
       "rurl_params"
     )
-    fold <- c(
-      "duplicate_from_policy", "loop_handling",
-      "canonical_duplicate_from_policy", "canonical_loop_handling",
-      "canonical_conflict_policy"
-    )
     scope <- c(
       "keep_domains", "exclude_domains", "keep_hosts", "exclude_hosts",
       "self_loops", "drop_isolates_flag"
     )
     expect_named(formals(pagerank), c(
       graph[1:3], "indexability_df", "status_df", "prior_df", graph[4:5],
-      fold, "out_of_scope_fold", scope, "reverse", "weight_col",
+      "fold_rules", scope, "reverse", "weight_col",
       "placement_col", "accepted_placements", "placement_weights",
       "container_col", "boilerplate_threshold", "min_container_pages",
       "boilerplate_weight", "position_col", "position_transform",
@@ -38,11 +33,12 @@ describe("the exported signatures", {
       "damping", "...", "preset"
     ))
     expect_named(formals(hits), c(
-      graph, fold, scope, "weight_col", "duplicate_edge_policy", "scale", "..."
+      graph, "fold_rules", scope, "weight_col", "duplicate_edge_policy",
+      "scale", "..."
     ))
-    expect_named(
-      formals(salsa), c(graph, fold, scope, "duplicate_edge_policy", "...")
-    )
+    expect_named(formals(salsa), c(
+      graph, "fold_rules", scope, "duplicate_edge_policy", "..."
+    ))
   })
 
   it("keeps the formals of compute_pagerank()", {

@@ -252,7 +252,7 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
     can <- data.frame(from = "A", to = "outside")
     run <- function(reverse) {
       pagerank(oos,
-        canonicals_df = can, out_of_scope_fold = "leak",
+        canonicals_df = can, fold_rules = fold_rules(out_of_scope = "leak"),
         clean_urls = FALSE, drop_isolates_flag = FALSE, reverse = reverse
       )
     }
@@ -275,7 +275,7 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
       pagerank(edges,
         canonicals_df = data.frame(from = "A", to = "outside"),
         clean_urls = FALSE, weight_col = "w", weight_expected_total = 1,
-        reverse = reverse, out_of_scope_fold = "leak"
+        reverse = reverse, fold_rules = fold_rules(out_of_scope = "leak")
       )
     }
     rev_pr <- run(edges, TRUE)
@@ -297,7 +297,7 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
       pagerank(edges,
         canonicals_df = data.frame(from = "A", to = "outside"),
         clean_urls = FALSE, weight_col = "w", reverse = TRUE,
-        out_of_scope_fold = policy
+        fold_rules = fold_rules(out_of_scope = policy)
       )
     }
     # C sends 3/4 to the sink and 1/4 to B. A -> D disappears in the

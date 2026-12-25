@@ -69,6 +69,7 @@ reference:
     desc: "Calculate, compare, tune, and inspect PageRank scores."
     contents:
       - pagerank
+      - fold_rules
       - pr_preset
       - compute_pagerank
       - pagerank_grid

@@ -55,12 +55,7 @@
   indexability_df,
   status_df,
   robots_blocked_action,
-  duplicate_from_policy,
-  loop_handling,
-  canonical_duplicate_from_policy,
-  canonical_loop_handling,
-  canonical_conflict_policy,
-  out_of_scope_fold,
+  fold_rules,
   keep_domains,
   exclude_domains,
   keep_hosts,
@@ -155,18 +150,13 @@
   # .resolve_fold_and_apply. `.fold$fold_map` remains the source of truth for
   # TIPR prior folding (step 2.8). The leak sink is a synthetic node, distinct
   # from the nofollow sink, that later absorbs equity flowing into
-  # out-of-scope-folded sources under `out_of_scope_fold = "leak"`.
+  # out-of-scope-folded sources under `out_of_scope = "leak"`.
   leak_sink_name <- "__pr_leak_sink__"
   .fold <- .resolve_fold_and_apply(
     edge_list_df = current_edge_list,
     redirects_df = .prep$redirects_df,
     canonicals_df = .prep$canonicals_df,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling,
-    canonical_conflict_policy = canonical_conflict_policy,
-    out_of_scope_fold = out_of_scope_fold,
+    fold_rules = fold_rules,
     indexability_df = indexability_df,
     clean_urls = clean_urls,
     effective_rurl_params = .prep$effective_rurl_params
@@ -175,7 +165,7 @@
   if (!is.null(attr(.prep$effective_rurl_params, "filter_candidates"))) {
     .prep$effective_rurl_params <- .filter_url_inputs(
       .prep$effective_rurl_params, .fold$fold_map, .fold$fold_signal,
-      duplicate_from_policy, canonical_duplicate_from_policy
+      fold_rules
     )
   }
 
@@ -329,13 +319,13 @@
       n_rows_na = .dropped$n_rows_na,
       n_rows_duplicate = .dropped$n_rows_duplicate,
       n_self_loops = .dropped$n_self_loops,
-      out_of_scope_fold = out_of_scope_fold,
+      out_of_scope_fold = fold_rules$out_of_scope,
       oos_sources = .fold$audit_oos_sources,
       oos_targets = .fold$audit_oos_targets,
       oos_signals = .fold$audit_oos_signals,
       # TRUE when out-of-scope folds were acted upon (relabeled through, or
       # routed to the leak sink), FALSE when skipped / kept.
-      oos_applied = out_of_scope_fold %in% c("relabel", "leak"),
+      oos_applied = fold_rules$out_of_scope %in% c("relabel", "leak"),
       collisions_df = .fold$audit_collisions_df,
       self_loops = self_loops,
       drop_isolates_flag = drop_isolates_flag,

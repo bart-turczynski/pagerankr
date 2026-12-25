@@ -13,16 +13,7 @@ describe("pr_preset()", {
     expect_equal(raw$nofollow_action, "keep")
     expect_false(raw$drop_isolates_flag)
     expect_equal(raw$self_loops, "keep")
-    expect_equal(raw$out_of_scope_fold, "keep")
-  })
-
-  it("returns the declared bundle", {
-    declared <- pr_preset("declared")
-    expect_equal(declared$nofollow_action, "evaporate")
-    expect_equal(declared$robots_blocked_action, "show")
-    expect_true(declared$drop_isolates_flag)
-    expect_equal(declared$self_loops, "drop")
-    expect_equal(declared$out_of_scope_fold, "relabel")
+    expect_equal(raw$fold_rules$out_of_scope, "keep")
   })
 
   it("only ever names real pagerank() arguments", {
@@ -40,8 +31,21 @@ describe("pr_preset()", {
 
   it("rejects a non-string name", {
     expect_error(pr_preset(1), "single preset name")
-    expect_error(pr_preset(c("raw", "declared")), "single preset name")
+    expect_error(pr_preset(c("raw", "content")), "single preset name")
     expect_error(pr_preset(NA_character_), "single preset name")
+  })
+
+  it("says what replaces the presets that are gone", {
+    edges <- nf_edges()
+    expect_error(
+      pagerank(edges, preset = "declared"),
+      "\"declared\" is gone. It only repeated the defaults, so leave `preset`"
+    )
+    expect_error(
+      pagerank(edges, preset = "reversed"),
+      "\"reversed\" is gone. Use `cheirank()`, or `reverse = TRUE`",
+      fixed = TRUE
+    )
   })
 })
 
@@ -142,39 +146,6 @@ describe("preset = on pagerank()", {
     expect_equal(attr(via_preset, "transition_audit")$config$preset, "raw")
   })
 
-  it("pins the declared preset to the package defaults", {
-    # "declared" is a pure pin: every value in the bundle must equal the
-    # corresponding `pagerank()` default, so asking for the declared view can
-    # never change a result -- it only records that the view was intended.
-    defaults <- formals(pagerank)
-    for (arg in names(pr_preset("declared"))) {
-      default <- eval(defaults[[arg]])
-      expect_equal(
-        pr_preset("declared")[[arg]],
-        if (is.character(default)) default[[1]] else default,
-        info = arg
-      )
-    }
-  })
-
-  it("leaves results untouched under the declared preset", {
-    edges <- data.frame(from = c("A", "B"), to = c("B", "C"))
-    indexability <- data.frame(
-      url = "C",
-      indexability_status = "Blocked by robots.txt"
-    )
-    args <- list(
-      edges,
-      indexability_df = indexability,
-      clean_urls = FALSE
-    )
-    declared <- do.call(pagerank, c(args, list(preset = "declared")))
-    baseline <- do.call(pagerank, args)
-    # robots_blocked_action = "show": the blocked page stays in the results,
-    # holding the authority it collects.
-    expect_true("C" %in% declared$node_name)
-    expect_equal(declared$pagerank, baseline$pagerank)
-  })
 })
 
 placed_edges <- function() {
@@ -185,28 +156,6 @@ placed_edges <- function() {
     region = c("content", "footer", "content", "content")
   )
 }
-
-describe("the reversed preset", {
-  it("flips the graph", {
-    edges <- data.frame(from = c("A", "B"), to = c("B", "C"))
-    expect_equal(
-      pagerank(edges, preset = "reversed")$pagerank,
-      pagerank(edges, reverse = TRUE)$pagerank
-    )
-  })
-
-  it("is a no-op under topic_feeder_pagerank(), which owns reverse", {
-    # The wrapper names `reverse = TRUE` itself, so precedence (explicit arg >
-    # preset) leaves the preset with nothing to change -- it must not error.
-    edges <- data.frame(from = c("A", "B", "C"), to = c("B", "C", "A"))
-    seeds <- data.frame(url = "A", weight = 1)
-    suppressMessages({
-      with_preset <- topic_feeder_pagerank(edges, seeds, preset = "reversed")
-      baseline <- topic_feeder_pagerank(edges, seeds)
-    })
-    expect_equal(with_preset$pagerank, baseline$pagerank)
-  })
-})
 
 describe("the content preset", {
   it("names all five placements, so no region silently keeps weight 1", {
@@ -220,8 +169,6 @@ describe("the content preset", {
   })
 
   it("sets placement weights only, leaving graph hygiene at the defaults", {
-    # "content" is orthogonal to the hygiene presets: the defaults already are
-    # the "declared" view, so the bundle must not restate them.
     expect_named(pr_preset("content"), "placement_weights")
   })
 
@@ -367,6 +314,126 @@ describe("preset precedence (explicit arg > preset > default)", {
   })
 })
 
+# What pagerank() hands to its preparation stage, each setting on its own.
+pc_seen <- function(...) {
+  seen <- NULL
+  local_mocked_bindings(.pagerank_prepare = function(...) {
+    seen <<- list(...)
+    stop("seen")
+  })
+  expect_error(
+    pagerank(
+      data.frame(
+        from = c("A", "B"), to = c("B", "C"), w = 1, v = 1,
+        nf = FALSE, nf2 = FALSE
+      ),
+      redirects_df = data.frame(from = "C", to = "D"),
+      canonicals_df = data.frame(from = "B", to = "D"),
+      ...
+    ),
+    "^seen$"
+  )
+  c(seen[setdiff(names(seen), .settings_args)], seen[["fold_rules"]])
+}
+
+# Every argument that is no table: its default, and one value for a preset and
+# one for the caller. A setting has the name of its settings object first.
+pc_table <- list(
+  clean_urls = list(TRUE, FALSE, TRUE),
+  rurl_params = list(
+    list(), list(scheme_handling = "keep"), list(www_handling = "keep")
+  ),
+  keep_domains = list(NULL, "a.com", "b.com"),
+  exclude_domains = list(NULL, "a.com", "b.com"),
+  keep_hosts = list(NULL, "a.com", "b.com"),
+  exclude_hosts = list(NULL, "a.com", "b.com"),
+  self_loops = list("drop", "keep", "drop"),
+  drop_isolates_flag = list(TRUE, FALSE, TRUE),
+  reverse = list(FALSE, TRUE, FALSE),
+  weight_col = list(NULL, "w", "v"),
+  duplicate_edge_policy = list("collapse", "count_instances", "collapse"),
+  nofollow_col = list(NULL, "nf", "nf2"),
+  nofollow_action = list("evaporate", "drop", "keep"),
+  robots_blocked_action = list("show", "vanish", "show"),
+  damping = list(0.85, 0.5, 0.6),
+  fold_rules.duplicates = list("strict", "first_wins", "last_wins"),
+  fold_rules.loops = list("error", "prune_loop", "break_arrow"),
+  fold_rules.canonical_duplicates = list("strict", "first_wins", "last_wins"),
+  fold_rules.canonical_loops = list("error", "prune_loop", "break_arrow"),
+  fold_rules.conflicts = list("redirect_wins", "error", "canonical_wins"),
+  fold_rules.out_of_scope = list("relabel", "keep", "leak")
+)
+
+# The arguments that pass `value` for one row of the table.
+pc_args <- function(row, value) {
+  path <- strsplit(row, ".", fixed = TRUE)[[1L]]
+  if (length(path) == 1L) {
+    return(stats::setNames(list(value), path))
+  }
+  settings <- do.call(path[1L], stats::setNames(list(value), path[2L]))
+  stats::setNames(list(settings), path[1L])
+}
+
+describe("the precedence rule, setting by setting", {
+  it("covers every argument that is no table, and every setting", {
+    settings <- unlist(lapply(.settings_args, function(kind) {
+      paste0(kind, ".", setdiff(names(formals(kind)), "..."))
+    }))
+    plain <- grep(
+      "_df$|^placement|^accepted|^container|^boiler|^min_|^position|^prior",
+      setdiff(names(formals(pagerank)), c("...", "preset", .settings_args)),
+      invert = TRUE, value = TRUE
+    )
+    expect_setequal(names(pc_table), c(plain, settings))
+  })
+
+  for (row in names(pc_table)) {
+    it(paste("holds for", row), {
+      name <- sub("^.*[.]", "", row)
+      value <- pc_table[[row]]
+      preset <- pc_args(row, value[[2L]])
+      expect_identical(pc_seen()[[name]], value[[1L]])
+      expect_identical(pc_seen(preset = preset)[[name]], value[[2L]])
+      both <- do.call(pc_seen, c(
+        pc_args(row, value[[3L]]), list(preset = preset)
+      ))
+      expect_identical(both[[name]], value[[3L]])
+    })
+  }
+
+  it("keeps what a preset sets beside the settings of the caller", {
+    # `"lenient"` names the rules for several targets and for loops only.
+    for (given in list("lenient", "strict", fold_rules(loops = "prune_loop"))) {
+      seen <- pc_seen(preset = "raw", fold_rules = given)
+      expect_identical(seen$out_of_scope, "keep")
+    }
+    seen <- pc_seen(
+      preset = list(fold_rules = fold_rules(
+        duplicates = "last_wins", canonical_loops = "break_arrow"
+      )),
+      fold_rules = fold_rules(loops = "prune_loop")
+    )
+    expect_identical(seen$duplicates, "last_wins")
+    expect_identical(seen$canonical_duplicates, "last_wins")
+    expect_identical(seen$loops, "prune_loop")
+    expect_identical(seen$canonical_loops, "break_arrow")
+  })
+
+  it("holds for every registered preset", {
+    for (name in names(.pr_preset_registry())) {
+      seen <- pc_seen(preset = name, placement_col = "nf")
+      bundle <- unclass(pr_preset(name))
+      flat <- c(
+        bundle[setdiff(names(bundle), .settings_args)],
+        unclass(bundle[["fold_rules"]])
+      )
+      for (setting in names(flat)) {
+        expect_identical(seen[[setting]], flat[[setting]], info = setting)
+      }
+    }
+  })
+})
+
 describe("preset validation", {
   it("rejects a preset that is neither a name nor a list", {
     edges <- nf_edges()
@@ -420,7 +487,7 @@ describe(".pr_apply_preset()", {
     )
     expect_equal(
       sort(applied),
-      sort(c("self_loops", "drop_isolates_flag", "out_of_scope_fold"))
+      sort(c("self_loops", "drop_isolates_flag", "fold_rules"))
     )
     expect_false(exists("nofollow_action", envir = env, inherits = FALSE))
     expect_equal(get("self_loops", envir = env), "keep")
@@ -465,16 +532,15 @@ describe("preset provenance in the transition audit", {
 
   it("distinguishes a preset run from the same arguments typed by hand", {
     edges <- nf_edges()
-    by_preset <- audit_of(edges, clean_urls = FALSE, preset = "declared")
+    by_preset <- audit_of(edges, clean_urls = FALSE, preset = "raw")
     by_hand <- audit_of(
       edges,
       clean_urls = FALSE,
-      self_loops = "drop",
-      drop_isolates_flag = TRUE,
-      nofollow_action = "evaporate",
-      out_of_scope_fold = "relabel"
+      self_loops = "keep",
+      drop_isolates_flag = FALSE,
+      nofollow_action = "keep"
     )
-    expect_equal(by_preset$config$preset, "declared")
+    expect_equal(by_preset$config$preset, "raw")
     expect_null(by_hand$config$preset)
     # Everything else about the two configs is identical -- the preset field is
     # the only thing carrying which named view was asked for.

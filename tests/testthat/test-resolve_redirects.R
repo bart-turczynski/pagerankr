@@ -286,10 +286,10 @@ describe("resolve_redirects self-referencing redirect handling", {
 })
 
 # ===========================================================================
-# duplicate_from_policy tests
+# duplicates tests
 # ===========================================================================
 
-describe("duplicate_from_policy = 'strict' (default)", {
+describe("duplicates = 'strict' (default)", {
   it("errors on conflicting redirects", {
     edges <- data.frame(from = "A", to = "B")
     redirects <- data.frame(
@@ -314,20 +314,20 @@ describe("duplicate_from_policy = 'strict' (default)", {
     edges <- data.frame(from = "A", to = "B")
     redirects <- data.frame(from = "B", to = "C")
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "strict"
+      fold_rules = fold_rules(duplicates = "strict")
     )
     expect_equal(resolved$to, "C")
   })
 })
 
-describe("duplicate_from_policy = 'first_wins'", {
+describe("duplicates = 'first_wins'", {
   it("keeps the first target for conflicting sources", {
     edges <- data.frame(from = "A", to = "B")
     redirects <- data.frame(
       from = c("B", "B", "B"), to = c("C", "D", "E")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "first_wins"
+      fold_rules = fold_rules(duplicates = "first_wins")
     )
     expect_equal(resolved$to, "C")
   })
@@ -340,7 +340,7 @@ describe("duplicate_from_policy = 'first_wins'", {
       from = c("B", "B", "Y"), to = c("C", "D", "Z")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "first_wins"
+      fold_rules = fold_rules(duplicates = "first_wins")
     )
     expect_equal(resolved$to, c("C", "Z"))
   })
@@ -352,20 +352,20 @@ describe("duplicate_from_policy = 'first_wins'", {
       from = c("B", "B", "C"), to = c("C", "D", "Final")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "first_wins"
+      fold_rules = fold_rules(duplicates = "first_wins")
     )
     expect_equal(resolved$to, "Final")
   })
 })
 
-describe("duplicate_from_policy = 'last_wins'", {
+describe("duplicates = 'last_wins'", {
   it("keeps the last target for conflicting sources", {
     edges <- data.frame(from = "A", to = "B")
     redirects <- data.frame(
       from = c("B", "B", "B"), to = c("C", "D", "E")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "last_wins"
+      fold_rules = fold_rules(duplicates = "last_wins")
     )
     expect_equal(resolved$to, "E")
   })
@@ -378,13 +378,13 @@ describe("duplicate_from_policy = 'last_wins'", {
       from = c("B", "B", "Y"), to = c("C", "D", "Z")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "last_wins"
+      fold_rules = fold_rules(duplicates = "last_wins")
     )
     expect_equal(resolved$to, c("D", "Z"))
   })
 })
 
-describe("duplicate_from_policy = 'most_frequent'", {
+describe("duplicates = 'most_frequent'", {
   it("picks the most common target", {
     edges <- data.frame(from = "A", to = "B")
     redirects <- data.frame(
@@ -392,7 +392,7 @@ describe("duplicate_from_policy = 'most_frequent'", {
       to = c("C", "D", "D", "D")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "most_frequent"
+      fold_rules = fold_rules(duplicates = "most_frequent")
     )
     expect_equal(resolved$to, "D")
   })
@@ -405,7 +405,7 @@ describe("duplicate_from_policy = 'most_frequent'", {
       to = c("C", "C", "D", "D")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "most_frequent"
+      fold_rules = fold_rules(duplicates = "most_frequent")
     )
     expect_equal(resolved$to, "C")
   })
@@ -419,20 +419,20 @@ describe("duplicate_from_policy = 'most_frequent'", {
       to = c("C", "D", "D", "Z")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "most_frequent"
+      fold_rules = fold_rules(duplicates = "most_frequent")
     )
     expect_equal(resolved$to, c("D", "Z"))
   })
 })
 
-describe("duplicate_from_policy = 'prune_source'", {
+describe("duplicates = 'prune_source'", {
   it("removes all redirects from conflicting sources", {
     edges <- data.frame(from = "A", to = "B")
     redirects <- data.frame(
       from = c("B", "B"), to = c("C", "D")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "prune_source"
+      fold_rules = fold_rules(duplicates = "prune_source")
     )
     # B has conflicting targets -> pruned -> B stays unresolved
     expect_equal(resolved$to, "B")
@@ -446,7 +446,7 @@ describe("duplicate_from_policy = 'prune_source'", {
       from = c("B", "B", "Y"), to = c("C", "D", "Z")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "prune_source"
+      fold_rules = fold_rules(duplicates = "prune_source")
     )
     # B is pruned (conflicting), Y -> Z is kept
     expect_equal(resolved$to, c("B", "Z"))
@@ -461,14 +461,14 @@ describe("duplicate_from_policy = 'prune_source'", {
       to = c("C", "D", "E", "F")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "prune_source"
+      fold_rules = fold_rules(duplicates = "prune_source")
     )
     expect_equal(resolved$from, "A")
     expect_equal(resolved$to, "B")
   })
 })
 
-describe("duplicate_from_policy = 'resolve_if_consistent'", {
+describe("duplicates = 'resolve_if_consistent'", {
   it("allows exact duplicate redirects (all same target)", {
     edges <- data.frame(from = "A", to = "B")
     redirects <- data.frame(
@@ -476,7 +476,7 @@ describe("duplicate_from_policy = 'resolve_if_consistent'", {
     )
     resolved <- resolve_redirects(
       edges, redirects,
-      duplicate_from_policy = "resolve_if_consistent"
+      fold_rules = fold_rules(duplicates = "resolve_if_consistent")
     )
     expect_equal(resolved$to, "C")
   })
@@ -488,7 +488,7 @@ describe("duplicate_from_policy = 'resolve_if_consistent'", {
     )
     expect_error(
       resolve_redirects(edges, redirects,
-        duplicate_from_policy = "resolve_if_consistent"
+        fold_rules = fold_rules(duplicates = "resolve_if_consistent")
       ),
       "Ambiguous redirect.*B.*C, D"
     )
@@ -503,13 +503,13 @@ describe("duplicate_from_policy = 'resolve_if_consistent'", {
     )
     resolved <- resolve_redirects(
       edges, redirects,
-      duplicate_from_policy = "resolve_if_consistent"
+      fold_rules = fold_rules(duplicates = "resolve_if_consistent")
     )
     expect_equal(resolved$to, c("C", "Z"))
   })
 })
 
-describe("duplicate_from_policy integration", {
+describe("duplicates integration", {
   it("works with redirect chains after conflict resolution", {
     edges <- data.frame(from = "Start", to = "A")
     # A -> B (most frequent, 3x), A -> C (1x); B -> Final
@@ -518,7 +518,7 @@ describe("duplicate_from_policy integration", {
       to = c("B", "B", "B", "C", "Final")
     )
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "most_frequent"
+      fold_rules = fold_rules(duplicates = "most_frequent")
     )
     # A -> B (most frequent) -> Final (chain)
     expect_equal(resolved$to, "Final")
@@ -532,7 +532,7 @@ describe("duplicate_from_policy integration", {
     )
     # After self-ref removal: B -> C, B -> D (conflict)
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "first_wins"
+      fold_rules = fold_rules(duplicates = "first_wins")
     )
     expect_equal(resolved$to, "C")
   })
@@ -547,7 +547,7 @@ describe("duplicate_from_policy integration", {
     # Should not error with first_wins
     pr <- pagerank(edges,
       redirects_df = redirects,
-      duplicate_from_policy = "first_wins",
+      fold_rules = fold_rules(duplicates = "first_wins"),
       clean_urls = FALSE
     )
     expect_s3_class(pr, "data.frame")
@@ -557,10 +557,10 @@ describe("duplicate_from_policy integration", {
 
 
 # =============================================================================
-# Graph-based redirect resolution and loop_handling tests
+# Graph-based redirect resolution and loops tests
 # =============================================================================
 
-describe("loop_handling = 'error' (default)", {
+describe("loops = 'error' (default)", {
   it("errors on simple redirect cycle (A -> B -> C -> A)", {
     edges <- data.frame(from = "X", to = "A")
     redirects <- data.frame(
@@ -598,7 +598,7 @@ describe("loop_handling = 'error' (default)", {
 })
 
 
-describe("loop_handling = 'prune_loop'", {
+describe("loops = 'prune_loop'", {
   it("removes cycle edges and leaves URLs unresolved", {
     edges <- data.frame(
       from = c("X", "Y"),
@@ -611,7 +611,7 @@ describe("loop_handling = 'prune_loop'", {
     )
     resolved <- resolve_redirects(
       edges, redirects,
-      loop_handling = "prune_loop"
+      fold_rules = fold_rules(loops = "prune_loop")
     )
     # A stays as A (cycle pruned), D becomes E
     expect_equal(resolved$to[resolved$from == "X"], "A")
@@ -627,7 +627,7 @@ describe("loop_handling = 'prune_loop'", {
     )
     resolved <- resolve_redirects(
       edges, redirects,
-      loop_handling = "prune_loop"
+      fold_rules = fold_rules(loops = "prune_loop")
     )
     # A -> B -> A is a cycle, both pruned. A stays as A.
     expect_equal(resolved$to, "A")
@@ -642,7 +642,7 @@ describe("loop_handling = 'prune_loop'", {
     )
     resolved <- resolve_redirects(
       edges, redirects,
-      loop_handling = "prune_loop"
+      fold_rules = fold_rules(loops = "prune_loop")
     )
     # Q, R, S are in a cycle -> their edges are pruned
     # P -> Q still exists as a linear redirect, so P resolves to Q
@@ -652,7 +652,7 @@ describe("loop_handling = 'prune_loop'", {
 })
 
 
-describe("loop_handling = 'break_arrow'", {
+describe("loops = 'break_arrow'", {
   it("breaks cycle by keeping highest in-degree node as sink", {
     edges <- data.frame(
       from = c("X", "Y"),
@@ -669,7 +669,7 @@ describe("loop_handling = 'break_arrow'", {
     )
     resolved <- resolve_redirects(
       edges, redirects,
-      loop_handling = "break_arrow"
+      fold_rules = fold_rules(loops = "break_arrow")
     )
     # D -> E should still work
     expect_equal(resolved$to[resolved$from == "Y"], "E")
@@ -688,7 +688,7 @@ describe("loop_handling = 'break_arrow'", {
     )
     resolved <- resolve_redirects(
       edges, redirects,
-      loop_handling = "break_arrow"
+      fold_rules = fold_rules(loops = "break_arrow")
     )
     # Should not error and should resolve to something
     expect_type(resolved$to, "character")
@@ -705,7 +705,7 @@ describe("loop_handling = 'break_arrow'", {
     )
     resolved <- resolve_redirects(
       edges, redirects,
-      loop_handling = "break_arrow"
+      fold_rules = fold_rules(loops = "break_arrow")
     )
     # A -> B (B is sink, B->A removed). X -> A -> B
     expect_equal(resolved$to, "B")
@@ -716,7 +716,7 @@ describe("loop_handling = 'break_arrow'", {
 describe(".build_canonical_map cycle guard", {
   it("terminates on a residual cycle instead of hanging", {
     # Defensive guard: a cyclic graph should never reach .build_canonical_map
-    # (loop_handling breaks cycles upstream), but if one ever did, the traversal
+    # (loops breaks cycles upstream), but if one ever did, the traversal
     # must break rather than spin forever. Feed it an unbroken 2-cycle directly.
     g <- igraph::graph_from_data_frame(
       data.frame(from = c("A", "B"), to = c("B", "A")),
@@ -794,25 +794,25 @@ describe("graph-based resolution: complex topologies", {
 })
 
 
-describe("loop_handling passthrough via pagerank()", {
-  it("pagerank() accepts loop_handling = 'prune_loop'", {
+describe("loops passthrough via pagerank()", {
+  it("pagerank() accepts loops = 'prune_loop'", {
     edges <- data.frame(
       from = c("X", "Y"), to = c("Y", "X")
     )
     redirects <- data.frame(
       from = c("X", "Z"), to = c("Z", "X")
     )
-    # With loop_handling = "error" this would fail
+    # With loops = "error" this would fail
     pr <- pagerank(edges,
       redirects_df = redirects,
-      loop_handling = "prune_loop",
+      fold_rules = fold_rules(loops = "prune_loop"),
       clean_urls = FALSE
     )
     expect_s3_class(pr, "data.frame")
     expect_gt(nrow(pr), 0)
   })
 
-  it("pagerank() accepts loop_handling = 'break_arrow'", {
+  it("pagerank() accepts loops = 'break_arrow'", {
     edges <- data.frame(
       from = c("A", "B"), to = c("B", "A")
     )
@@ -821,14 +821,14 @@ describe("loop_handling passthrough via pagerank()", {
     )
     pr <- pagerank(edges,
       redirects_df = redirects,
-      loop_handling = "break_arrow",
+      fold_rules = fold_rules(loops = "break_arrow"),
       clean_urls = FALSE
     )
     expect_s3_class(pr, "data.frame")
     expect_gt(nrow(pr), 0)
   })
 
-  it("pagerank() default loop_handling = 'error' still errors on cycles", {
+  it("pagerank() default loops = 'error' still errors on cycles", {
     edges <- data.frame(from = "X", to = "A")
     redirects <- data.frame(
       from = c("A", "B"), to = c("B", "A")
@@ -844,7 +844,7 @@ describe("loop_handling passthrough via pagerank()", {
 })
 
 
-describe("loop_handling with duplicate_from_policy interaction", {
+describe("loops with duplicates interaction", {
   it("prune_loop works with first_wins policy", {
     edges <- data.frame(from = "X", to = "A")
     redirects <- data.frame(
@@ -853,8 +853,7 @@ describe("loop_handling with duplicate_from_policy interaction", {
     )
     # first_wins: A -> B (first), then B -> A creates cycle
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "first_wins",
-      loop_handling = "prune_loop"
+      fold_rules = "lenient"
     )
     expect_s3_class(resolved, "data.frame")
     # A -> B -> A cycle pruned, so A stays as A
@@ -869,8 +868,9 @@ describe("loop_handling with duplicate_from_policy interaction", {
     )
     # most_frequent: A -> B (appears 2x vs C's 1x), then B -> A creates cycle
     resolved <- resolve_redirects(edges, redirects,
-      duplicate_from_policy = "most_frequent",
-      loop_handling = "break_arrow"
+      fold_rules = fold_rules(
+        duplicates = "most_frequent", loops = "break_arrow"
+      )
     )
     expect_s3_class(resolved, "data.frame")
     expect_false(is.na(resolved$to))

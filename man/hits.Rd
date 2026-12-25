@@ -10,13 +10,7 @@ hits(
   canonicals_df = NULL,
   clean_urls = TRUE,
   rurl_params = list(),
-  duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
-    "prune_source", "resolve_if_consistent"),
-  loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonical_duplicate_from_policy = c("strict", "first_wins", "last_wins",
-    "most_frequent", "prune_source", "resolve_if_consistent"),
-  canonical_loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonical_conflict_policy = c("redirect_wins", "error", "canonical_wins"),
+  fold_rules = "strict",
   keep_domains = NULL,
   exclude_domains = NULL,
   keep_hosts = NULL,
@@ -66,28 +60,10 @@ domain-filtering step so its comparisons stay consistent with the cleaned
 node keys. (Registrable-domain matching is encoding-independent, so this
 only matters if host-level filtering is involved.)}
 
-\item{duplicate_from_policy}{How to handle conflicting redirects in
-\code{redirects_df}. Passed through to \code{\link[=resolve_redirects]{resolve_redirects()}}. Default
-\code{"strict"} (error on conflicts). See \code{\link[=resolve_redirects]{resolve_redirects()}} for all
-available policies.}
-
-\item{loop_handling}{How to handle redirect cycles. Passed through to
-\code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"error"}. See \code{\link[=resolve_redirects]{resolve_redirects()}} for
-all available policies.}
-
-\item{canonical_duplicate_from_policy}{How to handle a canonical source that
-declares multiple distinct canonicals. Reuses the \code{duplicate_from_policy}
-enum (see \code{\link[=resolve_redirects]{resolve_redirects()}}). Default \code{"strict"}.}
-
-\item{canonical_loop_handling}{How to handle cycles among declared
-canonicals. Reuses the \code{loop_handling} enum. Default \code{"error"}.}
-
-\item{canonical_conflict_policy}{How to resolve a redirect-vs-canonical
-disagreement on the \strong{same source} URL. One of \code{"redirect_wins"} (default;
-the 3xx wins and the canonical on a redirecting source is ignored and
-flagged), \code{"error"} (error on genuine disagreement), or \code{"canonical_wins"}
-(the declared canonical wins for that source, still flagged). See
-\code{\link[=build_fold_map]{build_fold_map()}}.}
+\item{fold_rules}{What to do when redirects or canonicals are not clear, such
+as a page with two targets or a loop. \code{"strict"} (default) stops with an
+error. \code{"lenient"} takes the first target and skips loops. For single
+rules, and for pages whose target was not crawled, use \code{\link[=fold_rules]{fold_rules()}}.}
 
 \item{keep_domains}{Optional character vector of domains to keep, such as
 \code{"example.com"}, which covers the domain and every subdomain. Only links

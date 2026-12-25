@@ -34,10 +34,10 @@
 #'   `redirects_df`. Set `FALSE` to skip redirect folding and keep the
 #'   as-crawled node identities.
 #' @param preset Optional named view forwarded to [pagerank()]'s `preset`, one
-#'   of `"raw"`, `"declared"`, `"reversed"`, `"content"`, or a [pr_preset()]
-#'   result. The `"raw"` view additionally switches off the bundle's declared
-#'   canonical, redirect and indexability tables, since "the graph exactly as
-#'   crawled" cannot honor declarations the wrapper would otherwise feed in.
+#'   of `"raw"` and `"content"`, or a [pr_preset()] result. The `"raw"` view
+#'   additionally switches off the bundle's declared canonical, redirect and
+#'   indexability tables, since "the graph exactly as crawled" cannot honor
+#'   declarations the wrapper would otherwise feed in.
 #'   An explicit `apply_canonicals` or `apply_redirects` still overrides the
 #'   `"raw"` default for that table. See `vignette("presets")`.
 #' @param ... Additional scoring controls passed to [pagerank()], such as
@@ -300,16 +300,8 @@ pagerank_screaming_frog <- function(bundle,
 .sf_build_pr_args <- function(edges, bundle, apply_redirects,
                               apply_canonicals, apply_indexability,
                               apply_status, controls, preset, dots) {
-  redirects_df <- if (apply_redirects) {
-    .sf_nullable_df(bundle$redirects)
-  } else {
-    NULL
-  }
-  canonicals_df <- if (apply_canonicals) {
-    .sf_nullable_df(bundle$canonicals)
-  } else {
-    NULL
-  }
+  redirects_df <- .sf_fold_table(bundle$redirects, apply_redirects)
+  canonicals_df <- .sf_fold_table(bundle$canonicals, apply_canonicals)
   indexability_df <- if (apply_indexability) {
     .sf_nullable_df(bundle$indexability)
   } else {
@@ -503,6 +495,15 @@ pagerank_screaming_frog <- function(bundle,
   out[value %in% c("html_rendered", "html & rendered html")] <- "both"
   out[is.na(x) | value == ""] <- NA_character_
   out
+}
+
+# A crawl without redirects still counts as given, so that one set of
+# `fold_rules` works for every crawl. A table switched off does not.
+.sf_fold_table <- function(x, apply) {
+  if (!apply) {
+    return(NULL)
+  }
+  if (.df_has_rows(x)) x else .no_folds
 }
 
 .sf_nullable_df <- function(x) {

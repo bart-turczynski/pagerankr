@@ -41,8 +41,8 @@
   dead <- intersect(keys$page(removed), remove_keys)
   if (!length(dead)) return(invisible(NULL))
   canon <- .simulate_fold_pairs(
-    keys$setting("canonicals_df"), keys$page, keys$setting,
-    canonical = TRUE
+    keys$setting("canonicals_df"), keys$page,
+    keys$fold_rules()$canonical_duplicates
   )
   conflict <- intersect(dead, canon$from)
   if (length(conflict)) {

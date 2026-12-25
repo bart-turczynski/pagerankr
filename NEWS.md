@@ -15,9 +15,14 @@
 * `pagerank()`, `hits()` and `salsa()` read tables by fixed column names: `from` and `to`, or `url` with `indexability_status`, `status_code` or `weight`. The arguments that named columns are gone (#54).
 * `clean_urls` replaces `clean_edge_urls`, `clean_redirect_urls` and `clean_canonical_urls`. To clean only some tables, run `clean_url_columns()` on them and set `clean_urls = FALSE` (#54).
 * The arguments of `pagerank()`, `hits()` and `salsa()` have a new order, tables first. Name every argument after the links (#54).
+* `fold_rules` replaces the six arguments for redirects and canonicals in 11 functions. It takes `"strict"` (default), `"lenient"` or `fold_rules()`; the old names stop with their new form (#54).
+* Rules for canonicals now follow those for redirects unless `fold_rules()` names them. Add `canonical_duplicates = "strict"` or `canonical_loops = "error"` to keep a different rule (#54).
+* A rule in `fold_rules()` stops with an error when its table is missing or the function can't use it. It was ignored (#54).
+* The presets `"declared"` and `"reversed"` are gone and stop with an error. Leave `preset` out for the first and use `cheirank()` for the second (#54).
 
 ## New features
 
+* `auto_grid()` sweeps settings objects such as `fold_rules()`. Pass a named list, and its names go into the model IDs (#54).
 * `cheirank()` measures global outflow centrality and returns the same scores as `pagerank(reverse = TRUE)` in the `pagerank` column (#17).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` accept `remove_redirects` to drop baseline redirects by source while keeping the pages and their links (#27).
 * `reasonable_surfer()` fits link choices including exits with configurable ridge regularization. `model_link_weights()` turns the coefficients into outgoing weights for each source (#6).
@@ -25,7 +30,7 @@
 * `compute_browserank()` estimates the share of browsing time on each page from weighted transitions, exit probabilities and mean time per visit (#14).
 * `choice_sets()` keeps all displayed links, checks their count per impression and marks the selected link or exit, including impressions without clicks (#5).
 * New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
-* A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `out_of_scope_fold = "keep"` keeps the crawled URLs (#53).
+* A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `fold_rules(out_of_scope = "keep")` keeps the crawled URLs (#53).
 * With a prior and `prior_alpha = 0`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
 
 ## Bug fixes
@@ -47,7 +52,7 @@
 * With rurl versions after 3.1.0, explicit `path_encoding = "decode"` preserves `%25` and `%2F` in node keys. The default keeps these paths distinct on both versions.
 * `pagerank()` now matches HTTP statuses from `status_df` and Screaming Frog using the same URL cleaning settings as the graph edges (#21).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` warn when a removal or redirect source matches no node under the chosen URL cleaning settings (#23).
-* With `out_of_scope_fold = "leak"`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).
+* With `out_of_scope = "leak"` in `fold_rules()`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).
 * `pagerank_grid()` fills absent columns with `NA`, reserves `model_id` for labels and requires a common score column and consistent column types across models (#28).
 * With rurl versions after 3.1.0, `rurl_params = list(host_encoding = "keep")` no longer splits an IDN host from its punycode form (WHATWG URL, host parsing) (`PAGE-ipvachda`).
 * Case-insensitive matching of Screaming Frog headers, XPath regions, placement labels and hosts no longer depends on the locale (`PAGE-vzetnwuu`).

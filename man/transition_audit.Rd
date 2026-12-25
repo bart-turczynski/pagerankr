@@ -59,7 +59,7 @@ counted edges with more than one link instance, or \code{NULL}).}
 \item{config}{A list of the \code{\link[=pagerank]{pagerank()}} arguments that materially shape
 the transition graph. \code{preset} records the \emph{provenance} of the rest:
 the name of the \code{\link[=pr_preset]{pr_preset()}} bundle the caller asked for (e.g.
-\code{"declared"}), \code{"custom"} for a hand-rolled bundle, or \code{NULL} when no
+\code{"raw"}), \code{"custom"} for a hand-rolled bundle, or \code{NULL} when no
 preset was used — so a run made as a named view stays distinguishable
 from the same arguments typed out by hand. \code{placement} records
 placement-aware weighting when it was used (\code{placement_col},
@@ -96,7 +96,7 @@ sink — what the whole waste class (noindex / robots-blocked / 4xx-5xx)
 and every real nofollowed link under \code{nofollow_action = "evaporate"}
 passed on but could not deliver),
 \code{leaked} (the \strong{leaked mass}: authority sent to the synthetic leak sink
-under \code{out_of_scope_fold = "leak"}, i.e. equity that flowed into
+under the rule \code{out_of_scope = "leak"}, i.e. equity that flowed into
 out-of-scope-folded sources and left the measured graph — \code{0} when no
 leak occurred), \code{hidden} (the \strong{hidden mass}: the own stationary mass of
 robots-blocked nodes removed under \code{robots_blocked_action = "vanish"};
@@ -109,7 +109,7 @@ stationary vector is undefined (e.g. an empty graph).}
 \item{fold}{A list recording how \strong{out-of-scope folds} were handled — a
 composed fold-map entry whose \emph{target} (the representative a crawled
 source folds onto) is not itself a crawled node, which silently invents
-a phantom vertex. \code{policy} (the \code{out_of_scope_fold} argument,
+a phantom vertex. \code{policy} (the rule \code{out_of_scope} of \code{\link[=fold_rules]{fold_rules()}},
 \code{"relabel"}, \code{"keep"} or \code{"leak"}), \code{n_out_of_scope} (count of such
 entries), \code{applied} (logical: \code{TRUE} when they were acted upon —
 relabeled / folded through under \code{"relabel"}, or routed to the leak sink
@@ -126,7 +126,7 @@ collision triggers a \code{warning()} naming the merged URL(s). This
 diagnostic requires crawl-URL knowledge to distinguish an uncrawled fold
 target from a genuinely crawled leaf page, so it is only computed when an
 \code{indexability_df} is supplied to \code{\link[=pagerank]{pagerank()}}; without it, \code{collisions}
-is \code{NULL}. Recorded regardless of \code{out_of_scope_fold} policy.}
+is \code{NULL}. Recorded under each of the three rules.}
 }
 
 The constructor \code{\link[=new_transition_audit]{new_transition_audit()}} is internal plumbing for

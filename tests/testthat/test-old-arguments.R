@@ -58,6 +58,8 @@ describe("an argument of 0.1.x", {
     for (fn in names(oa_former)) {
       gone <- setdiff(oa_former[[fn]], names(formals(fn)))
       known <- .old_args$old[.old_args$arg %in% names(formals(fn))]
+      # Only pagerank() had this one. The others stop on the rule it became.
+      if (fn != "pagerank") known <- setdiff(known, "out_of_scope_fold")
       expect_setequal(gone, known)
     }
     expect_identical(anyDuplicated(.old_args$old), 0L)
@@ -72,6 +74,14 @@ describe("an argument of 0.1.x", {
           fn, c(list(oa_edges), stats::setNames(list("x"), row$old))
         )
         expect_match(message, paste0("^`", row$old, "` is "))
+        if (!is.na(row$setting)) {
+          expect_match(
+            message,
+            sprintf("is now `%s = %s(%s = )`.", row$arg, row$arg, row$setting),
+            fixed = TRUE
+          )
+          next
+        }
         expect_match(message, paste0("`", row$arg, "`"), fixed = TRUE)
         if (!is.na(row$column)) {
           expect_match(

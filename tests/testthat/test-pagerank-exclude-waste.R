@@ -111,19 +111,26 @@ describe("mass still reconciles to 1 with teleport exclusion in play", {
     # exclusion and sink routing must partition the same stationary vector, not
     # overlap. All four buckets are exercised here.
     edges <- data.frame(
-      from = c("https://in.test/a", "https://in.test/a", "https://in.test/b"),
-      to = c("https://in.test/dead", "https://out.test/x", "https://in.test/a")
+      from = paste0("https://in.test/", c("a", "a", "a", "b")),
+      to = c(
+        "https://in.test/dead", "https://out.test/x", "https://in.test/b",
+        "https://in.test/a"
+      )
     )
     pr <- pagerank(
       edges,
+      canonicals_df = data.frame(
+        from = "https://in.test/b", to = "https://gone.test/b"
+      ),
       status_df = data.frame(url = "https://in.test/dead", status_code = 500L),
       keep_hosts = "in.test",
-      out_of_scope_fold = "leak",
+      fold_rules = fold_rules(out_of_scope = "leak"),
       prior_verbose = FALSE
     )
     mass <- attr(pr, "transition_audit")$mass
     expect_equal(mass$total, 1)
     expect_gt(mass$sink, 0)
+    expect_gt(mass$leaked, 0)
   })
 })
 

@@ -13,14 +13,7 @@ pagerank(
   prior_df = NULL,
   clean_urls = TRUE,
   rurl_params = list(),
-  duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
-    "prune_source", "resolve_if_consistent"),
-  loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonical_duplicate_from_policy = c("strict", "first_wins", "last_wins",
-    "most_frequent", "prune_source", "resolve_if_consistent"),
-  canonical_loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonical_conflict_policy = c("redirect_wins", "error", "canonical_wins"),
-  out_of_scope_fold = c("relabel", "keep", "leak"),
+  fold_rules = "strict",
   keep_domains = NULL,
   exclude_domains = NULL,
   keep_hosts = NULL,
@@ -125,58 +118,10 @@ domain-filtering step so its comparisons stay consistent with the cleaned
 node keys. (Registrable-domain matching is encoding-independent, so this
 only matters if host-level filtering is involved.)}
 
-\item{duplicate_from_policy}{How to handle conflicting redirects in
-\code{redirects_df}. Passed through to \code{\link[=resolve_redirects]{resolve_redirects()}}. Default
-\code{"strict"} (error on conflicts). See \code{\link[=resolve_redirects]{resolve_redirects()}} for all
-available policies.}
-
-\item{loop_handling}{How to handle redirect cycles. Passed through to
-\code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"error"}. See \code{\link[=resolve_redirects]{resolve_redirects()}} for
-all available policies.}
-
-\item{canonical_duplicate_from_policy}{How to handle a canonical source that
-declares multiple distinct canonicals. Reuses the \code{duplicate_from_policy}
-enum (see \code{\link[=resolve_redirects]{resolve_redirects()}}). Default \code{"strict"}.}
-
-\item{canonical_loop_handling}{How to handle cycles among declared
-canonicals. Reuses the \code{loop_handling} enum. Default \code{"error"}.}
-
-\item{canonical_conflict_policy}{How to resolve a redirect-vs-canonical
-disagreement on the \strong{same source} URL. One of \code{"redirect_wins"} (default;
-the 3xx wins and the canonical on a redirecting source is ignored and
-flagged), \code{"error"} (error on genuine disagreement), or \code{"canonical_wins"}
-(the declared canonical wins for that source, still flagged). See
-\code{\link[=build_fold_map]{build_fold_map()}}.}
-
-\item{out_of_scope_fold}{Policy for composed fold-map entries whose
-\strong{target} (the representative a source folds onto) is not itself a crawled
-node. The crawled node set is the unique, non-\code{NA} edge endpoints captured
-immediately before folding (indexability URLs are not part of scope). Such
-an out-of-scope fold relabels a crawled page onto an uncrawled
-URL, inventing a phantom vertex (e.g. a staging crawl whose canonicals all
-point at the uncrawled production domain). One of:
-\describe{
-\item{\code{"relabel"}}{(Default) Apply the full fold map unchanged,
-relabeling crawled sources onto their out-of-scope targets. Preserves
-historical behavior. A message counts the pages that a canonical
-renames this way.}
-\item{\code{"keep"}}{Drop the out-of-scope entries from the fold map before
-applying it, so crawled source nodes retain their as-crawled identity.
-The same filtered map is applied to the TIPR prior fold, keeping edges
-and prior in one namespace.}
-\item{\code{"leak"}}{Treat each such crawled source like an external redirect:
-route it onto a synthetic \strong{leak sink} node (distinct from the
-nofollow sink) so the equity flowing INTO it leaves the measured graph
-("these pages won't rank; equity goes elsewhere"). The source's own
-teleport prior is routed to the sink too. The evaporated equity is
-reported as \strong{leaked mass} in the \code{mass} section of the
-\code{transition_audit} (\code{reported + sink + hidden + leaked = 1}). The leak
-sink is created whenever there is at least one out-of-scope fold,
-regardless of \code{nofollow_action}.}
-}
-Regardless of policy, the count and list of out-of-scope folds (source,
-target, signal) are recorded in the \code{fold} section of the
-\code{transition_audit} object. See \link{transition_audit}.}
+\item{fold_rules}{What to do when redirects or canonicals are not clear, such
+as a page with two targets or a loop. \code{"strict"} (default) stops with an
+error. \code{"lenient"} takes the first target and skips loops. For single
+rules, and for pages whose target was not crawled, use \code{\link[=fold_rules]{fold_rules()}}.}
 
 \item{keep_domains}{Optional character vector of domains to keep, such as
 \code{"example.com"}, which covers the domain and every subdomain. Only links
@@ -437,10 +382,9 @@ are forwarded here; see the "Convergence controls" section below. A name
 none of these functions takes is an error.}
 
 \item{preset}{Optional named argument bundle describing a common view of
-the graph: a preset name (\code{"raw"}, \code{"declared"}, \code{"reversed"},
-\code{"content"}), a \code{\link[=pr_preset]{pr_preset()}}
+the graph: a preset name (\code{"raw"} or \code{"content"}), a \code{\link[=pr_preset]{pr_preset()}}
 result, or \code{NULL} (default, no preset). Preset values are applied only to
-arguments you did not name yourself, so precedence is
+arguments and settings you did not name yourself, so precedence is
 \strong{explicit argument > preset > base default}. Must be named in full (it
 sits after \code{...}).
 See \code{\link[=pr_preset]{pr_preset()}} for the exact expansion of each preset.}
@@ -453,7 +397,8 @@ returned scores may sum to less than 1. The difference is not
 undifferentiated "leakage": it is decomposed into \strong{evaporated mass}
 (authority sent to the shared waste sink, i.e. what the class and every
 real nofollowed link passed on but could not deliver), \strong{leaked mass}
-(authority sent to the leak sink under \code{out_of_scope_fold = "leak"}), and
+(authority sent to the leak sink under \code{out_of_scope = "leak"} in
+\code{\link[=fold_rules]{fold_rules()}}), and
 \strong{hidden mass} (the own stationary mass of robots-blocked nodes removed
 from the results). The full breakdown — reported / evaporated (sink) /
 leaked / hidden / total (= 1) — is recorded in the \code{mass} field of the

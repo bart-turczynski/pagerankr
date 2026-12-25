@@ -125,7 +125,7 @@ pp_cases <- function() {
         redirects_df = data.frame(
           from = "http://a.example/old", to = "http://b.example/q"
         ),
-        keep_hosts = "a.example", out_of_scope_fold = "leak"
+        keep_hosts = "a.example", fold_rules = fold_rules(out_of_scope = "leak")
       )
     },
     pr_oos_keep = function() {
@@ -134,7 +134,7 @@ pp_cases <- function() {
         redirects_df = data.frame(
           from = "http://a.example/old", to = "http://b.example/q"
         ),
-        keep_hosts = "a.example", out_of_scope_fold = "keep"
+        keep_hosts = "a.example", fold_rules = fold_rules(out_of_scope = "keep")
       )
     },
     pr_non_ascii = function() pagerank(pp_url_edges()),
@@ -168,9 +168,6 @@ pp_cases <- function() {
     pr_damping_1_arpack = function() pp_pr(damping = 1, algo = "arpack"),
     pr_bad_damping = function() pp_pr(damping = 2),
     pr_preset_raw = function() pp_pr(preset = "raw"),
-    pr_preset_declared = function() {
-      pp_pr(preset = "declared", indexability_df = noindex)
-    },
     cp_plain = function() compute_pagerank(e),
     cp_weighted = function() compute_pagerank(e, weight_col = "w"),
     cp_weight_warning = function() {

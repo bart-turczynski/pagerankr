@@ -56,7 +56,7 @@ source's inbound authority only, never its outlinks. A row for source
 with a missing source or target are ignored. A redirect to the same
 node changes nothing and warns.
 Among the remaining rows, each source node must have one target node,
-even when \code{duplicate_from_policy} allows conflicting baseline
+even when \code{fold_rules} allows conflicting baseline
 redirects. Repeated redirects between the same two nodes are applied
 once and reported in the manifest using the first row's spelling.
 Default \code{NULL}.}

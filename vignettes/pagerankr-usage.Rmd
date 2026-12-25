@@ -161,7 +161,9 @@ redirects to C, then A resolves to C.
 ### Conflicting redirects
 
 Crawl data often has the same URL redirecting to different targets.
-Use `duplicate_from_policy` to control the behavior:
+The default stops with an error. `fold_rules = "lenient"` takes the first
+target and skips loops, which is enough for most crawls. `fold_rules()` sets
+the rules one by one:
 
 ```{r redirects_conflict}
 redirects_conflict <- data.frame(
@@ -172,17 +174,17 @@ redirects_conflict <- data.frame(
 # "most_frequent" picks the most common target
 edges_simple <- data.frame(from = "X", to = "old")
 resolve_redirects(edges_simple, redirects_conflict,
-  duplicate_from_policy = "most_frequent"
+  fold_rules = fold_rules(duplicates = "most_frequent")
 )
 ```
 
-Available policies: `strict` (default, errors on conflict), `first_wins`,
-`last_wins`, `most_frequent`, `prune_source`, `resolve_if_consistent`.
+`?fold_rules` lists every choice. `pagerank()`, `hits()`, `salsa()` and the
+other functions that read redirects or canonicals take the same argument.
 
 ### Redirect loops
 
 Redirect cycles (A -> B -> C -> A) are detected via strongly connected
-components. Use `loop_handling` to control behavior:
+components. The rule `loops` says what happens then:
 
 ```{r redirects_loops}
 edges_loop <- data.frame(from = "X", to = "A")
@@ -193,13 +195,13 @@ redirects_loop <- data.frame(
 
 # "prune_loop" removes cycle edges; linear redirects still work
 resolved <- resolve_redirects(edges_loop, redirects_loop,
-  loop_handling = "prune_loop"
+  fold_rules = fold_rules(loops = "prune_loop")
 )
 print(resolved)
 ```
 
-Available policies: `error` (default), `prune_loop`, `break_arrow`
-(keeps the highest in-degree node as sink).
+The other choices are `error` (default) and `break_arrow`, which keeps the page
+of the loop with the most redirects pointing to it.
 
 ### Standalone link resolution
 

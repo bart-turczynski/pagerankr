@@ -40,7 +40,7 @@
 #'   with a missing source or target are ignored. A redirect to the same
 #'   node changes nothing and warns.
 #'   Among the remaining rows, each source node must have one target node,
-#'   even when \code{duplicate_from_policy} allows conflicting baseline
+#'   even when \code{fold_rules} allows conflicting baseline
 #'   redirects. Repeated redirects between the same two nodes are applied
 #'   once and reported in the manifest using the first row's spelling.
 #'   Default \code{NULL}.
@@ -211,6 +211,11 @@ simulate_changes <- function(edge_list_df,
   edge_list_df <- baseline_args$edge_list_df
   baseline_redirects <- baseline_args$redirects_df
   .require_columns(baseline_redirects, "redirects_df", c("from", "to"))
+  if (is.null(baseline_redirects) && !is.null(redirect_urls_df)) {
+    # The changeset brings the first redirects. The baseline takes the same
+    # `fold_rules`, which need a table.
+    baseline_args$redirects_df <- baseline_redirects <- .no_folds
+  }
 
   # --- Validate the changeset ---
   .require_columns(add_links_df, "add_links_df", c("from", "to"))
@@ -347,40 +352,32 @@ simulate_changes <- function(edge_list_df,
 
 # Keep usable one-hop pairs so intermediate targets survive chain resolution.
 # Match .build_terminal_map() before considering overrides or forwarding.
-.simulate_fold_pairs <- function(df, key, setting, canonical = FALSE) {
+.simulate_fold_pairs <- function(df, key, duplicates) {
   if (!.df_has_rows(df)) {
     return(data.frame(from = character(), to = character()))
   }
   from <- key(df[["from"]])
   to <- key(df[["to"]])
   keep <- !is.na(from) & !is.na(to) & from != to
-  policy <- if (canonical) {
-    "canonical_duplicate_from_policy"
-  } else {
-    "duplicate_from_policy"
-  }
   .preprocess_redirects(
     data.frame(from = from[keep], to = to[keep]), "from", "to",
-    policy = match.arg(setting(policy), eval(formals(pagerank)[[policy]]))
+    policy = duplicates
   )
 }
 
 .simulate_fold_inputs <- function(nodes, redirects, keys) {
   setting <- keys$setting
+  rules <- keys$fold_rules()
   baseline <- .simulate_fold_pairs(
-    setting("redirects_df"), keys$page, setting
+    setting("redirects_df"), keys$page, rules$duplicates
   )
-  proposed <- .simulate_fold_pairs(redirects, keys$page, setting)
+  proposed <- .simulate_fold_pairs(redirects, keys$page, rules$duplicates)
   canon <- .simulate_fold_pairs(
-    setting("canonicals_df"), keys$page, setting, canonical = TRUE
+    setting("canonicals_df"), keys$page, rules$canonical_duplicates
   )
   prior <- setting("prior_df")
   prior_urls <- keys$page(prior[["url"]])
-  conflict <- match.arg(
-    setting("canonical_conflict_policy"),
-    eval(formals(pagerank)$canonical_conflict_policy)
-  )
-  if (conflict == "canonical_wins") {
+  if (rules$conflicts == "canonical_wins") {
     proposed <- proposed[!proposed$from %in% canon$from, ]
   } else {
     canon <- canon[!canon$from %in% proposed$from, ]
@@ -415,8 +412,9 @@ simulate_changes <- function(edge_list_df,
 #' arguments (an explicit argument, else a hand-rolled `preset` list entry,
 #' else `pagerank()`'s default `TRUE`) and returns `page`, a function mapping
 #' raw URLs to the node keys `pagerank()` will score through the resolved
-#' `rurl_params` profile, and `setting`, the lookup behind it, for the fold
-#' checks for missing sources. With cleaning off a key is the raw string.
+#' `rurl_params` profile, and for the fold checks for missing sources the
+#' lookup behind it (`setting`) and the rules for folding (`fold_rules`). With
+#' cleaning off a key is the raw string.
 #' Arguments are bound to `pagerank()`'s formals with R's own matching, so an
 #' abbreviation `pagerank()` accepts (`clean = FALSE`, `rurl = list(...)`) is
 #' read as that setting.
@@ -441,6 +439,13 @@ simulate_changes <- function(edge_list_df,
       if (name %in% names(args)) return(args[[name]])
       if (is.list(preset) && name %in% names(preset)) return(preset[[name]])
       default
+    },
+    fold_rules = function() {
+      rules <- .settings_with_preset(
+        "fold_rules", args[["fold_rules"]],
+        if (is.list(preset)) preset[["fold_rules"]]
+      )
+      .fill_fold_rules(if (!is.null(rules)) unclass(.as_fold_rules(rules)))
     }
   )
 }

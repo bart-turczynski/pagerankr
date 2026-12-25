@@ -29,7 +29,8 @@ describe("pagerank_grid graph preparation", {
   it("prepares once but scores and diagnoses every effective damping", {
     prior <- data.frame(url = c("C", "B"), value = c(1, 3))
     common <- list(
-      edge_list_df = edges, clean_urls = FALSE, preset = "declared",
+      edge_list_df = edges, clean_urls = FALSE,
+      preset = list(self_loops = "drop"),
       status_df = data.frame(url = "D", status_code = 404),
       prior_df = prior, prior_weight_col = "value",
       prior_verbose = FALSE

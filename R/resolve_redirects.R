@@ -15,29 +15,10 @@
 #'   containing source URLs of redirects. Default "from".
 #' @param redirect_to_col Character, the name of the column in `redirects_df`
 #'   containing target URLs of redirects. Default "to".
-#' @param duplicate_from_policy Character, how to handle conflicting redirects
-#'   (same source URL mapping to multiple distinct targets). One of:
-#'   \describe{
-#'     \item{"strict"}{(Default) Error on any conflict.}
-#'     \item{"first_wins"}{Keep the first occurrence for each conflicting
-#'       source.}
-#'     \item{"last_wins"}{Keep the last occurrence for each conflicting source.}
-#'     \item{"most_frequent"}{Keep the most common target. Ties broken by first
-#'       occurrence.}
-#'     \item{"prune_source"}{Remove ALL redirects from any conflicting source.}
-#'     \item{"resolve_if_consistent"}{Allow exact duplicates; error only on
-#'       true conflicts where targets differ.}
-#'   }
-#' @param loop_handling Character, how to handle redirect cycles (loops).
-#'   One of:
-#'   \describe{
-#'     \item{"error"}{(Default) Error when a redirect cycle is detected.}
-#'     \item{"prune_loop"}{Remove all edges involved in cycles. URLs in the
-#'       loop remain unresolved (map to themselves).}
-#'     \item{"break_arrow"}{For each cycle, keep the node with the highest
-#'       in-degree as the sink and remove edges pointing away from it within
-#'       the cycle. This preserves as much of the chain as possible.}
-#'   }
+#' @param fold_rules What to do with several targets for one page and with
+#'   loops: `"strict"` (default), `"lenient"` or the result of [fold_rules()].
+#' @param ... Not used. An argument name from before version 0.2.0 stops with
+#'   its new form.
 #'
 #' @return An updated `edge_list_df` with URLs in `edge_from_col` and
 #'   `edge_to_col` replaced by their final resolved destinations.
@@ -71,7 +52,7 @@
 #'   to = c("C", "D")
 #' )
 #' resolve_redirects(edges_conflict, redirects_conflict,
-#'   duplicate_from_policy = "first_wins"
+#'   fold_rules = fold_rules(duplicates = "first_wins")
 #' )
 #'
 #' # Example with different column names
@@ -92,13 +73,12 @@
 #' in from or to are automatically filtered out before processing.
 #'
 #' When crawl data contains conflicting redirects (the same URL redirecting
-#' to different targets), use \code{duplicate_from_policy} to control the
-#' behavior. The default \code{"strict"} preserves backward compatibility
-#' by erroring on any conflict.
+#' to different targets), the rule \code{duplicates} in [fold_rules()] says what
+#' happens. The default stops with an error on any conflict.
 #'
 #' Redirect resolution uses a graph-based approach: an igraph is built from
 #' the redirect rules, strongly connected components (SCCs) are used to
-#' detect loops, and the \code{loop_handling} policy determines what happens
+#' detect loops, and the rule \code{loops} determines what happens
 #' to cycles. After loop handling, each URL is mapped to its terminal
 #' destination by traversing the acyclic graph.
 
@@ -108,21 +88,13 @@ resolve_redirects <- function(edge_list_df,
                               edge_to_col = "to",
                               redirect_from_col = "from",
                               redirect_to_col = "to",
-                              duplicate_from_policy = c(
-                                "strict",
-                                "first_wins",
-                                "last_wins",
-                                "most_frequent",
-                                "prune_source",
-                                "resolve_if_consistent"
-                              ),
-                              loop_handling = c(
-                                "error",
-                                "prune_loop",
-                                "break_arrow"
-                              )) {
-  duplicate_from_policy <- match.arg(duplicate_from_policy)
-  loop_handling <- match.arg(loop_handling)
+                              fold_rules = "strict",
+                              ...) {
+  .check_no_dots(...names(), ...length(), "resolve_redirects")
+  fold_rules <- .resolve_fold_rules(
+    fold_rules, "resolve_redirects", redirects_df,
+    unused = .canonical_fold_rules
+  )
 
   # --- Input Validation ---
   .validate_redirect_inputs(
@@ -155,8 +127,8 @@ resolve_redirects <- function(edge_list_df,
   # --- Build canonical redirect map via the neutral signal-agnostic builder ---
   canonical_map <- .build_terminal_map(
     redirect_sources, redirect_targets,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling
+    duplicates = fold_rules$duplicates,
+    loops = fold_rules$loops
   )
 
   if (length(canonical_map) == 0) {
@@ -256,17 +228,15 @@ resolve_redirects <- function(edge_list_df,
 #'
 #' @param from Character vector of source URLs.
 #' @param to Character vector of target URLs.
-#' @param duplicate_from_policy How to handle a source with multiple distinct
-#'   targets. See [resolve_redirects()].
-#' @param loop_handling How to handle cycles. See [resolve_redirects()].
+#' @param duplicates,loops One choice each, as in [fold_rules()].
 #' @return A named character vector mapping every reachable source URL to its
 #'   final terminal destination. Entries where a URL maps to itself are
 #'   retained (callers filter via `.apply_fold_map()` / `match()`). Returns an
 #'   empty named vector when there are no effective rules.
 #' @noRd
 .build_terminal_map <- function(from, to,
-                                duplicate_from_policy = "strict",
-                                loop_handling = "error") {
+                                duplicates = "strict",
+                                loops = "error") {
   from <- as.character(from)
   to <- as.character(to)
 
@@ -289,14 +259,14 @@ resolve_redirects <- function(edge_list_df,
 
   clean_df <- data.frame(from = from, to = to)
   clean_df <- .preprocess_redirects(clean_df, "from", "to",
-    policy = duplicate_from_policy
+    policy = duplicates
   )
 
   if (nrow(clean_df) == 0) {
     return(stats::setNames(character(0), character(0)))
   }
 
-  .resolve_via_graph(clean_df$from, clean_df$to, loop_handling = loop_handling)
+  .resolve_via_graph(clean_df$from, clean_df$to, loops = loops)
 }
 
 
@@ -330,16 +300,16 @@ resolve_redirects <- function(edge_list_df,
 #' Resolve redirects using igraph and SCC-based loop detection
 #'
 #' Builds a directed graph from redirect pairs, detects loops via strongly
-#' connected components, applies the chosen loop_handling policy, then
+#' connected components, applies the chosen rule for loops, then
 #' traverses the resulting DAG to produce a canonical redirect map.
 #'
 #' @param from Character vector of redirect sources.
 #' @param to Character vector of redirect targets.
-#' @param loop_handling One of "error", "prune_loop", "break_arrow".
+#' @param loops One of "error", "prune_loop", "break_arrow".
 #' @return Named character vector mapping every reachable URL to its final
 #'   resolved destination.
 #' @noRd
-.resolve_via_graph <- function(from, to, loop_handling = "error") {
+.resolve_via_graph <- function(from, to, loops = "error") {
   # Build redirect graph
   redirect_edges <- data.frame(from = from, to = to)
   g <- igraph::graph_from_data_frame(redirect_edges, directed = TRUE)
@@ -353,7 +323,7 @@ resolve_redirects <- function(edge_list_df,
   has_loops <- length(loop_sccs) > 0 || has_self_loops
 
   if (has_loops) {
-    if (loop_handling == "error") {
+    if (loops == "error") {
       # Report the first cycle found
       if (length(loop_sccs) > 0) {
         first_scc_id <- loop_sccs[1]
@@ -378,9 +348,9 @@ resolve_redirects <- function(edge_list_df,
       g <- igraph::delete_edges(g, self_loop_eids)
     }
 
-    if (loop_handling == "prune_loop") {
+    if (loops == "prune_loop") {
       g <- .prune_loop_edges(g, scc, loop_sccs)
-    } else if (loop_handling == "break_arrow") {
+    } else if (loops == "break_arrow") {
       g <- .break_arrow_loops(g, scc, loop_sccs)
     }
   }
@@ -522,7 +492,7 @@ resolve_redirects <- function(edge_list_df,
 
     if (current %in% chain) {
       # Defensive: a cycle reached this traversal, which should be impossible
-      # given the out-degree <= 1 invariant plus loop_handling in
+      # given the out-degree <= 1 invariant plus the rule for loops in
       # .resolve_via_graph. Break rather than spin forever -- resolve the
       # chain to the re-encountered node so callers get a usable map instead
       # of a silent hang. Mirrors the guard in audit_redirects.R's traversal.
@@ -647,8 +617,8 @@ resolve_redirects <- function(edge_list_df,
     ))
   }
 
-  # Should not reach here due to match.arg in caller, but as safeguard
-  stop("Unknown duplicate_from_policy: ", policy, call. = FALSE) # nocov
+  # The caller has matched the policy, so this is only a safeguard.
+  stop("Unknown rule for duplicates: ", policy, call. = FALSE) # nocov
 }
 
 

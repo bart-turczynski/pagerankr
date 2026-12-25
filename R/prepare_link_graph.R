@@ -27,6 +27,7 @@
 #' highest or the summed weight); `salsa()` passes `NULL` and ignores the
 #' returned `weight_col` because SALSA v1 is unweighted.
 #'
+#' @param fold_rules Every rule, from `.resolve_fold_rules()`.
 #' @return A list with `edge_list` (prepared edges), `vertices_df` (a
 #'   single-column vertex frame or `NULL`), `weight_col` (the effective weight
 #'   column, possibly the synthetic instance-count column), and `node_col` (the
@@ -38,11 +39,7 @@
                                 canonicals_df,
                                 rurl_params,
                                 clean_urls,
-                                duplicate_from_policy,
-                                loop_handling,
-                                canonical_duplicate_from_policy,
-                                canonical_loop_handling,
-                                canonical_conflict_policy,
+                                fold_rules,
                                 keep_domains,
                                 exclude_domains,
                                 keep_hosts,
@@ -74,11 +71,7 @@
     edge_list_df = cleaned$edge_list_df,
     redirects_df = cleaned$redirects_df,
     canonicals_df = cleaned$canonicals_df,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling,
-    canonical_conflict_policy = canonical_conflict_policy
+    fold_rules = fold_rules
   )
 
   # --- 2.7. Domain / host filtering ---
@@ -87,7 +80,7 @@
     filters = filters,
     effective_rurl_params = .filter_url_inputs(
       cleaned$effective_rurl_params, folded$map, folded$signal,
-      duplicate_from_policy, canonical_duplicate_from_policy
+      fold_rules
     )
   )
 
@@ -138,11 +131,7 @@
 .compose_and_apply_fold_map <- function(edge_list_df,
                                         redirects_df,
                                         canonicals_df,
-                                        duplicate_from_policy,
-                                        loop_handling,
-                                        canonical_duplicate_from_policy,
-                                        canonical_loop_handling,
-                                        canonical_conflict_policy) {
+                                        fold_rules) {
   has_redirects <- .df_has_rows(redirects_df)
   has_canonicals <- .df_has_rows(canonicals_df)
 
@@ -153,11 +142,7 @@
   fold <- .compose_fold_map(
     redirects_df = if (has_redirects) redirects_df else NULL,
     canonicals_df = if (has_canonicals) canonicals_df else NULL,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling,
-    canonical_conflict_policy = canonical_conflict_policy
+    rules = fold_rules
   )
   fold_map <- fold$map
 

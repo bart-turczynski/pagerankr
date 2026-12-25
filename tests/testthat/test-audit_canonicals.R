@@ -87,7 +87,9 @@ describe("audit_fold combined cross-signal view", {
   })
 
   it("reports disagreements under policy 'error' without aborting", {
-    af <- audit_fold(redirects, canonicals, canonical_conflict_policy = "error")
+    af <- audit_fold(
+      redirects, canonicals, fold_rules = fold_rules(conflicts = "error")
+    )
     expect_true(af$conflicts$disagrees)
     expect_equal(af$conflict_policy, "error")
   })

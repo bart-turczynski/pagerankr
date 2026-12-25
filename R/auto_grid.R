@@ -10,7 +10,9 @@
 #' you provide.
 #'
 #' @param ... Named arguments where each value is a vector of options to
-#'   sweep. Parameter names must match [pagerank()] arguments.
+#'   sweep. Parameter names must match [pagerank()] arguments. For a settings
+#'   object, such as the result of [fold_rules()], pass a list of options. The
+#'   names in the list, if any, go into the model IDs.
 #'
 #' @return A named list of named lists, ready to pass as `params_grid` to
 #'   [pagerank_grid()]. Names are auto-generated from the parameter values
@@ -33,6 +35,14 @@
 #' results <- pagerank_grid(edges, auto_grid(damping = c(0.5, 0.85, 0.95)),
 #'   clean_urls = FALSE
 #' )
+#'
+#' # Sweep rules for redirects, with names for the model IDs
+#' names(auto_grid(
+#'   fold_rules = list(
+#'     first = fold_rules(duplicates = "first_wins"),
+#'     last = fold_rules(duplicates = "last_wins")
+#'   )
+#' ))
 auto_grid <- function(...) {
   params <- list(...)
   if (length(params) == 0) {
@@ -45,23 +55,43 @@ auto_grid <- function(...) {
     )
   }
 
-  # Create all combinations. `stringsAsFactors = FALSE` is load-bearing:
-  # R 4.0 flipped the default for data.frame() but NOT for expand.grid(),
-  # which still defaults to TRUE and would turn string parameters into factors.
-  combinations <- expand.grid(params, stringsAsFactors = FALSE)
-
-  # Build the named list of named lists
-  result <- vector("list", nrow(combinations))
-  for (i in seq_len(nrow(combinations))) {
-    row <- as.list(combinations[i, , drop = FALSE])
-    # Generate a descriptive model ID
-    label_parts <- vapply(names(row), function(nm) {
-      paste0(nm, "=", row[[nm]])
-    }, character(1))
-    model_id <- paste(label_parts, collapse = "_")
-    result[[i]] <- row
-    names(result)[i] <- model_id
+  options <- lapply(params, function(values) {
+    # A settings object is a list, but one value to sweep.
+    if (inherits(values, "pagerank_settings")) list(values) else values
+  })
+  # Combine positions, so a value can be anything a list or vector holds.
+  combinations <- expand.grid(lapply(options, seq_along))
+  pick <- function(from, i) {
+    Map(function(values, at) values[[at]], from, combinations[i, ])
   }
+  labels <- Map(.auto_grid_labels, names(options), options)
+  rows <- seq_len(nrow(combinations))
+  stats::setNames(
+    lapply(rows, function(i) pick(options, i)),
+    vapply(rows, function(i) paste(pick(labels, i), collapse = "_"), "")
+  )
+}
 
-  result
+#' The part of the model ID each value of one parameter gives.
+#'
+#' A name in a list of values wins over the value.
+#' @noRd
+.auto_grid_labels <- function(parameter, values) {
+  given <- names(values)
+  vapply(seq_along(values), function(i) {
+    value <- values[[i]]
+    named <- is.list(values) && !is.null(given) && nzchar(given[i])
+    if (!named && inherits(value, "pagerank_settings")) {
+      code <- gsub(" = ", "=", format(value), fixed = TRUE)
+      return(gsub("\"", "", code, fixed = TRUE))
+    }
+    label <- if (named) {
+      given[i]
+    } else if (is.null(value)) {
+      "NULL"
+    } else {
+      paste(value, collapse = "+")
+    }
+    paste0(parameter, "=", label)
+  }, "")
 }

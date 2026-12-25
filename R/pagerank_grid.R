@@ -16,6 +16,8 @@
 #' @param ... Common parameters shared across all models (e.g.,
 #'   `clean_urls`, `rurl_params`, `damping`). These are passed to every
 #'   [pagerank()] call and can be overridden by entries in `params_grid`.
+#'   An entry replaces the whole argument, so a model that sets
+#'   `fold_rules = fold_rules(...)` names every rule it needs.
 #'   An argument [pagerank()] does not know stops the grid before any model
 #'   runs, here or in `params_grid`.
 #'
