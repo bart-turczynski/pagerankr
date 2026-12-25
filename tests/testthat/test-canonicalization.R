@@ -114,9 +114,9 @@ describe("canonical_profile", {
   it("flags any rurl knob the profile has neither pinned nor triaged", {
     skip_on_cran()
     # Surface guard against ADDITIONS. The tests of the identity knobs and of
-    # rurl's defaults iterate over `names(profile)`, so an argument rurl grows but pagerankr has never
-    # considered is invisible to them (rurl 2.7.0 added four). Read rurl's own
-    # formals instead: a new argument fails here until it is deliberately
+    # rurl's defaults iterate over `names(profile)`, so an argument rurl grows
+    # but pagerankr has never considered is invisible to them (rurl 2.7.0 added
+    # four). Read rurl's own formals instead: a new argument fails here until it is deliberately
     # pinned in canonical_profile() or listed in triaged_unpinned_args.
     diff <- canonicalization_surface_diff(names(formals(rurl::get_clean_url)))
     expect_identical(

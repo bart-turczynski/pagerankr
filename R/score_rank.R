@@ -7,13 +7,13 @@
 #' How far apart two scores have to be to count as different.
 #'
 #' A share of the scores themselves, or of the average score where they are
-#' below it. The default solver, PRPACK, stops when the scores of all pages together
-#' are within 1e-10, which is a share of 1e-10 for a page of average score. Its
-#' error does not shrink with the score, so a small score is known less well
-#' than its own size says: hence the average as the smallest scale. The value
-#' leaves a factor of ten. On generated graphs of 100 to 200,000 pages the
-#' scores of pages with the same links were at most 1e-10 apart on this scale.
-#' A loose `eps` for ARPACK can leave more.
+#' below it. The default solver, PRPACK, stops when the scores of all pages
+#' together are within 1e-10, which is a share of 1e-10 for a page of average
+#' score if the error is spread evenly. It does not shrink with the score, so a
+#' small score is known less well than its own size says: hence the average as
+#' the smallest scale. The value leaves a factor of ten. On generated graphs of
+#' 100 to 200,000 pages the scores of pages with the same links were at most
+#' 1e-10 apart on this scale. A loose `eps` for ARPACK can leave more.
 #' @noRd
 .score_tolerance <- 1e-9
 

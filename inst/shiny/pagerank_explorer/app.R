@@ -309,7 +309,8 @@ server <- function(input, output, session) {
     score <- igraph::V(g)$pagerank
     enough <- which(score >= input$min_pr)
     validate(need(
-      length(enough) > 0, "No page has that much PageRank. Max PR gives the highest score."
+      length(enough) > 0,
+      "No page has that much PageRank. Max PR gives the highest score."
     ))
     best_first <- enough[order(pagerankr:::.score_rank(score)[enough])]
     igraph::V(g)$name[sort(utils::head(best_first, input$max_nodes))]
