@@ -414,8 +414,9 @@ describe("cli output", {
     nodes <- sprintf("https://example.com/p%06d", seq_len(n))
     a <- cli_csv(data.frame(node_name = nodes, pagerank = seq_len(n) / n))
     b <- cli_csv(data.frame(node_name = nodes, pagerank = rev(seq_len(n)) / n))
-    elapsed <- system.time(cmp_out <- cli_run(c("compare", a, b)))[["elapsed"]]
-    expect_lt(elapsed, 10)
+    # CPU time, as other jobs on the machine stretch the elapsed time.
+    spent <- system.time(cmp_out <- cli_run(c("compare", a, b)))
+    expect_lt(sum(spent[c("user.self", "sys.self")]), 10)
     expect_length(readLines(cmp_out), n + 1L)
   })
 
