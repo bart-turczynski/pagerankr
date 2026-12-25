@@ -1,0 +1,201 @@
+---
+title: "Scoring a crawl from plain CSV files"
+author: "Bart Turczynski"
+date: "`r Sys.Date()`"
+output:
+  rmarkdown::html_vignette:
+    toc: true
+vignette: >
+  %\VignetteIndexEntry{Scoring a crawl from plain CSV files}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+library(pagerankr)
+```
+
+This guide is for a crawl you have as CSV files: links, redirects, pages and
+backlinks. It ends in one call that follows redirects, respects nofollow,
+noindex and dead pages, discounts menus and footers, and counts backlinks. For
+Screaming Frog exports use `pagerank_screaming_frog()`, which does the
+preparation for you.
+
+## Read the files
+
+Your files would come from `read.csv("links.csv")`. Here they are small enough
+to type:
+
+```{r}
+links <- read.csv(text = "
+source,target,rel,region
+https://shop.example.com/,https://shop.example.com/shoes,,Navigation
+https://shop.example.com/,https://shop.example.com/terms,,Footer
+https://shop.example.com/,https://shop.example.com/sale-old,,Main
+https://shop.example.com/shoes,https://shop.example.com/,,Navigation
+https://shop.example.com/shoes,https://shop.example.com/boot,,Main
+https://shop.example.com/shoes,https://shop.example.com/gone,,Main
+https://shop.example.com/boot,https://shop.example.com/shoes,,Main
+https://shop.example.com/boot,https://shop.example.com/,,Navigation
+https://shop.example.com/boot,https://social.example.net/share,nofollow,Footer
+https://shop.example.com/sale,https://shop.example.com/boot,,Main
+https://shop.example.com/sale,https://shop.example.com/,,Navigation
+https://shop.example.com/terms,https://shop.example.com/,,Navigation
+")
+
+redirects <- read.csv(text = "
+old,new
+https://shop.example.com/sale-old,https://shop.example.com/sale
+https://shop.example.com/sale-old,https://shop.example.com/
+")
+
+pages <- read.csv(text = "
+page,http,robots
+https://shop.example.com/,200,index
+https://shop.example.com/shoes,200,index
+https://shop.example.com/boot,200,index
+https://shop.example.com/sale,200,index
+https://shop.example.com/terms,200,noindex
+https://shop.example.com/gone,404,index
+")
+
+backlinks <- read.csv(text = "
+URL,ref_domains
+https://shop.example.com/,420
+https://shop.example.com/boot,12
+")
+```
+
+## Give the columns their names
+
+`pagerank()` finds the columns of its tables by name:
+
+| Table | Columns |
+|---|---|
+| links, `redirects_df`, `canonicals_df` | `from`, `to` |
+| `indexability_df` | `url`, `indexability_status` |
+| `status_df` | `url`, `status_code` |
+| `prior_df` | `url`, `weight` |
+
+Other columns can stay. Without these names the call stops and lists the
+columns it found.
+
+```{r}
+names(links)[1:2] <- c("from", "to")
+names(redirects) <- c("from", "to")
+names(pages) <- c("url", "status_code", "indexability_status")
+names(backlinks) <- c("url", "weight")
+```
+
+One table can serve as `indexability_df` and `status_df`, as `pages` does below.
+
+## Translate the regions and nofollow
+
+Regions have five names: `content`, `nav`, `header`, `footer` and `aside`. Your
+crawler may call them something else, so translate them. A label that is not
+one of the five gives a warning and keeps its full weight.
+
+```{r}
+regions <- c(
+  Main = "content", Navigation = "nav", Header = "header",
+  Footer = "footer", Aside = "aside"
+)
+links$region <- unname(regions[links$region])
+
+links$nofollow <- grepl("nofollow", links$rel, fixed = TRUE)
+```
+
+## Score
+
+```{r}
+scores <- pagerank(
+  links,
+  redirects_df = redirects,
+  indexability_df = pages,
+  status_df = pages,
+  prior_df = backlinks,
+  keep_hosts = "shop.example.com",
+  fold_rules = "lenient",
+  nofollow_col = "nofollow",
+  link_weights = link_weights(
+    placement_col = "region",
+    placement_weights = c(nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1)
+  ),
+  prior_rules = prior_rules(transform = "log", uniform_share = 0.15)
+)
+scores <- scores[order(-scores$pagerank), ]
+scores[, c("node_name", "pagerank", "page_state")]
+```
+
+The message says how many pages found their backlinks, and how many rows of the
+backlinks table match no page of the crawl.
+
+## The choices in that call
+
+Four of them can change the ranking. Tell whoever reads the result what you
+chose.
+
+**`fold_rules = "lenient"`.** `/sale-old` redirects to two pages. By default
+that stops the call, because one of the two rows must be wrong. `"lenient"`
+takes the first one, and leaves pages that redirect in a loop alone.
+`audit_redirects()` lists such pages. See `?fold_rules`.
+
+**`placement_weights`.** A menu link counts a tenth of a link in the main
+content here. When a page links to another one from both its menu and its text,
+the stronger link counts, once. `preset = "content"` has these same weights
+ready, and then you name only the column. See `?link_weights` and
+`vignette("presets")`.
+
+**`transform = "log"`.** The homepage has 35 times as many referring domains as
+the boot page. As they are, it would take nearly every start. The logarithm
+brings that down to about two and a half times. Use counts such as referring
+domains, never a rating from 0 to 100.
+
+**`uniform_share = 0.15`.** With backlinks, a visitor starts only on pages that
+have some, and the others live on what links pass to them. That is the default,
+and often too strict: here two pages have backlinks. A share of `0.15` spreads
+15% of the starts over all pages that can be one. There is no right value, so
+try a few:
+
+```{r}
+shares <- lapply(c("0" = 0, "0.15" = 0.15, "0.5" = 0.5), function(share) {
+  prior_rules(transform = "log", uniform_share = share, verbose = FALSE)
+})
+
+grid <- pagerank_grid(
+  links,
+  auto_grid(prior_rules = shares),
+  redirects_df = redirects,
+  indexability_df = pages,
+  status_df = pages,
+  prior_df = backlinks,
+  keep_hosts = "shop.example.com",
+  fold_rules = "lenient",
+  nofollow_col = "nofollow",
+  preset = "content",
+  link_weights = link_weights(placement_col = "region")
+)
+round(tapply(grid$pagerank, grid[c("node_name", "model_id")], sum), 3)
+```
+
+## Read the result
+
+**Dead and noindex pages stay in the table.** `/gone` and `/terms` collect a
+score from the links to them and pass none of it on. For a list of pages that
+can rank, keep the live ones:
+
+```{r}
+live <- scores[scores$page_state == "live", ]
+head(live[, c("node_name", "pagerank")], 10)
+```
+
+**The scores add up to less than 1.** What nofollow links carry off and what
+ends on dead pages is missing. `attr(scores, "transition_audit")` holds the
+amounts, and `?transition_audit` explains them.
+
+**Links to other hosts are gone.** `keep_hosts` removes them before anything is
+scored, so they take no share. Leave it out to see how much the site passes on.

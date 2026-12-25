@@ -8,6 +8,9 @@
 #' rel=canonical resolution, URL folding, domain/host filtering, model
 #' comparison, parameter grid search, and what-if simulation.
 #'
+#' Start with `vignette("csv-crawl")` for a crawl in CSV files, or with
+#' [pagerank_screaming_frog()] for Screaming Frog exports.
+#'
 #' @docType package
 #' @name pagerankr-package
 #' @aliases pagerankr

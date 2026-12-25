@@ -80,9 +80,11 @@ print(pr)
 The documentation site, <https://bart-turczynski.gitlab.io/pagerankr/>,
 holds the function reference and these articles:
 
+- Scoring a crawl from plain CSV files, `vignette("csv-crawl")`: links,
+  redirects, regions and backlinks in one call. Start here.
 - [Using the pagerankr
   Package](https://bart-turczynski.gitlab.io/pagerankr/articles/pagerankr-usage.html):
-  the full pipeline from an edge list to a scored graph. Start here.
+  the full pipeline from an edge list to a scored graph.
 - [Case study: measuring an internal-linking
   intervention](https://bart-turczynski.gitlab.io/pagerankr/articles/case-study.html)
 - [Presets: named views of the link

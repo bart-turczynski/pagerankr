@@ -3,6 +3,10 @@
 #' including URL cleaning, redirect resolution, edge deduplication,
 #' indexability handling, nofollow handling, isolate handling, and
 #' PageRank computation.
+#'
+#' `vignette("csv-crawl")` walks through a call for a crawl in CSV files, with
+#' redirects, regions and backlinks. For Screaming Frog exports see
+#' [pagerank_screaming_frog()].
 #' @name pagerank
 #'
 #' @param edge_list_df A data frame with one row per link, from the page in

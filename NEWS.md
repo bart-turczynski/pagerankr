@@ -26,6 +26,7 @@
 
 ## New features
 
+* New guide `vignette("csv-crawl")`: score a crawl from plain CSV files with redirects, regions and backlinks (#54).
 * `auto_grid()` sweeps settings objects such as `fold_rules()` and `link_weights()`. Pass a named list, and its names go into the model IDs (#54).
 * A preset can now set `algo`, `eps` and `niter`, which are named arguments of `pagerank()` (#54).
 * `cheirank()` measures global outflow centrality and returns the same scores as `pagerank(reverse = TRUE)` in the `pagerank` column (#17).

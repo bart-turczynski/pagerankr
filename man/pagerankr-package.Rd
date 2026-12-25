@@ -14,6 +14,10 @@ damping sensitivity sweeps, alpha-stability reporting, redirect and
 rel=canonical resolution, URL folding, domain/host filtering, model
 comparison, parameter grid search, and what-if simulation.
 }
+\details{
+Start with \code{vignette("csv-crawl")} for a crawl in CSV files, or with
+\code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}} for Screaming Frog exports.
+}
 \examples{
 # A quick tour: score a tiny link graph ...
 edges <- data.frame(

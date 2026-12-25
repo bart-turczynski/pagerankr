@@ -39,8 +39,9 @@ footer:
 
 articles:
   - title: "Getting started"
-    desc: "Read this first: the full pipeline from an edge list to a scored graph."
+    desc: "Score a crawl from CSV files, then the full pipeline step by step."
     contents:
+      - csv-crawl
       - pagerankr-usage
 
   - title: "Worked example"

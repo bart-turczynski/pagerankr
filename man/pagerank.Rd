@@ -293,6 +293,10 @@ Orchestrates the complete PageRank calculation workflow,
 including URL cleaning, redirect resolution, edge deduplication,
 indexability handling, nofollow handling, isolate handling, and
 PageRank computation.
+
+\code{vignette("csv-crawl")} walks through a call for a crawl in CSV files, with
+redirects, regions and backlinks. For Screaming Frog exports see
+\code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}.
 }
 \details{
 \subsection{Damping factor}{
