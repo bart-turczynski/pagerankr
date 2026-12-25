@@ -13,8 +13,9 @@
 #'   `pagerank_screaming_frog()` does this at the crawl boundary via
 #'   [sf_graph_eligible()] (`Hyperlink` only); a hand-built or non-SF edge list
 #'   should apply the same hyperlink-only filter before scoring.
-#' @param redirects_df An optional data frame for redirect rules, typically
-#'   with "from" and "to" columns. Defaults to NULL.
+#' @param redirects_df An optional data frame for redirect rules, with the
+#'   columns `redirect_from_col` and `redirect_to_col` name ("from" and "to"
+#'   by default). `NULL` (default) or no rows means no redirects.
 #' @param clean_edge_urls Logical, whether to clean URLs in the edge list.
 #'   Defaults to TRUE.
 #' @param clean_redirect_urls Logical, whether to clean URLs in the redirect
@@ -52,7 +53,9 @@
 #' @param placement_col Optional name of a column in `edge_list_df` holding the
 #'   page region each link sits in, using the crawler-neutral vocabulary
 #'   `"content"`, `"nav"`, `"header"`, `"footer"`, `"aside"`. Matching is
-#'   case-insensitive and whitespace is trimmed. `NULL` (default) means no
+#'   case-insensitive and whitespace is trimmed. Any other label gives a
+#'   warning when `accepted_placements` or `placement_weights` is set; a
+#'   missing or blank one does not. `NULL` (default) means no
 #'   placement handling. Placement is **not** a Screaming Frog concept: a
 #'   per-crawler adapter maps vendor labels onto this vocabulary (see
 #'   [sf_normalize_position()]) and `pagerank()` only consumes the result, so
@@ -156,8 +159,9 @@
 #'   }
 #'   The order of the rows never matters.
 #' @param nofollow_col Optional name of a logical or 0/1 column in
-#'   `edge_list_df` indicating nofollow edges. If `NULL` (default),
-#'   no nofollow handling is performed.
+#'   `edge_list_df` indicating nofollow edges. A missing value means followed;
+#'   a text column is an error. If `NULL` (default), no nofollow handling is
+#'   performed.
 #' @param nofollow_action How to handle nofollow edges when `nofollow_col` is
 #'   provided. One of:
 #'   \describe{
@@ -775,6 +779,8 @@ pagerank <- function(
   .validate_pagerank_args(
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
+    redirect_from_col = redirect_from_col,
+    redirect_to_col = redirect_to_col,
     canonicals_df = canonicals_df,
     clean_canonical_urls = clean_canonical_urls,
     canonical_from_col = canonical_from_col,
@@ -1308,6 +1314,8 @@ pagerank <- function(
 .validate_pagerank_args <- function(
   edge_list_df,
   redirects_df,
+  redirect_from_col,
+  redirect_to_col,
   canonicals_df,
   clean_canonical_urls,
   canonical_from_col,
@@ -1339,6 +1347,7 @@ pagerank <- function(
   }
   # Further column checks within functions called.
   .assert_df_or_null(redirects_df, "redirects_df")
+  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
   .assert_df_or_null(canonicals_df, "canonicals_df")
   .assert_flag(clean_canonical_urls, "clean_canonical_urls")
   .validate_canonical_cols(canonicals_df, canonical_from_col, canonical_to_col)
@@ -1361,6 +1370,7 @@ pagerank <- function(
 
   .assert_col_or_null(weight_col, "weight_col", edge_list_df)
   .assert_col_or_null(nofollow_col, "nofollow_col", edge_list_df)
+  .validate_nofollow_values(nofollow_col, edge_list_df)
   .validate_indexability_df(
     indexability_df,
     indexability_url_col,
@@ -1452,6 +1462,79 @@ pagerank <- function(
   invisible(NULL)
 }
 
+#' Whether a table has the columns, each given by name or by number.
+#' @keywords internal
+#' @noRd
+.has_columns <- function(df, ...) {
+  all(vapply(list(...), function(col) {
+    all(col %in% if (is.numeric(col)) seq_along(df) else names(df))
+  }, logical(1)))
+}
+
+#' Error unless `redirects_df` (when non-empty) has the declared from/to cols.
+#'
+#' Without them, every redirect would be ignored. The message names the columns
+#' found, as the cause is usually a table with other headers.
+#' @keywords internal
+#' @noRd
+.validate_redirect_cols <- function(
+  redirects_df,
+  redirect_from_col,
+  redirect_to_col
+) {
+  if (
+    !.df_has_rows(redirects_df) ||
+      .has_columns(redirects_df, redirect_from_col, redirect_to_col)
+  ) {
+    return(invisible(NULL))
+  }
+  found <- names(redirects_df)
+  shown <- if (length(found) == 0L) {
+    "no columns"
+  } else {
+    paste0("'", utils::head(found, 10L), "'")
+  }
+  stop(
+    "`redirects_df` must have '",
+    redirect_from_col,
+    "' and '",
+    redirect_to_col,
+    "' columns. It has ",
+    toString(c(shown, if (length(found) > 10L) "...")),
+    ". Name the right ones in `redirect_from_col` and `redirect_to_col`.",
+    call. = FALSE
+  )
+}
+
+#' Error unless the nofollow column is logical or numeric.
+#'
+#' Text such as "nofollow" or "TRUE" cannot be read as a flag.
+#' @keywords internal
+#' @noRd
+.validate_nofollow_values <- function(nofollow_col, edge_list_df) {
+  if (is.null(nofollow_col)) {
+    return(invisible(NULL))
+  }
+  flag <- edge_list_df[[nofollow_col]]
+  if (nrow(edge_list_df) == 0 || is.logical(flag) || is.numeric(flag)) {
+    return(invisible(NULL))
+  }
+  example <- as.character(flag)
+  example <- example[!is.na(example)]
+  stop(
+    "`nofollow_col` '",
+    nofollow_col,
+    "' must be TRUE/FALSE or 0/1. It is a ",
+    class(flag)[1L],
+    " column",
+    if (length(example) > 0) {
+      paste0(" with values such as \"", example[1L], "\"")
+    },
+    ".",
+    call. = FALSE
+  )
+}
+
 #' Error unless `canonicals_df` (when non-empty) has the declared from/to cols.
 #' @keywords internal
 #' @noRd
@@ -1460,11 +1543,10 @@ pagerank <- function(
   canonical_from_col,
   canonical_to_col
 ) {
-  canonical_cols <- c(canonical_from_col, canonical_to_col)
   if (
     !is.null(canonicals_df) &&
       nrow(canonicals_df) > 0 &&
-      !all(canonical_cols %in% names(canonicals_df))
+      !.has_columns(canonicals_df, canonical_from_col, canonical_to_col)
   ) {
     stop(
       "`canonicals_df` must have '",

@@ -45,8 +45,9 @@ must be filtered upstream or they collect authority as ordinary vertices.
 \code{\link[=sf_graph_eligible]{sf_graph_eligible()}} (\code{Hyperlink} only); a hand-built or non-SF edge list
 should apply the same hyperlink-only filter before scoring.}
 
-\item{redirects_df}{An optional data frame for redirect rules, typically
-with "from" and "to" columns. Defaults to NULL.}
+\item{redirects_df}{An optional data frame for redirect rules, with the
+columns \code{redirect_from_col} and \code{redirect_to_col} name ("from" and "to"
+by default). \code{NULL} (default) or no rows means no redirects.}
 
 \item{clean_edge_urls}{Logical, whether to clean URLs in the edge list.
 Defaults to TRUE.}

@@ -110,6 +110,8 @@ build_fold_map <- function(redirects_df = NULL,
   canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
   canonical_loop_handling <- match.arg(canonical_loop_handling)
   canonical_conflict_policy <- match.arg(canonical_conflict_policy)
+  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
+  .validate_canonical_cols(canonicals_df, canonical_from_col, canonical_to_col)
 
   fold <- .compose_fold_map(
     redirects_df = redirects_df,

@@ -456,7 +456,8 @@ hits <- function(edge_list_df,
   canonical_conflict_policy <- match.arg(canonical_conflict_policy)
 
   .validate_hits_inputs(
-    edge_list_df, redirects_df, canonicals_df,
+    edge_list_df, redirects_df, redirect_from_col, redirect_to_col,
+    canonicals_df,
     clean_canonical_urls, canonical_from_col, canonical_to_col,
     clean_edge_urls, clean_redirect_urls, rurl_params,
     drop_isolates_flag, weight_col
@@ -504,12 +505,15 @@ hits <- function(edge_list_df,
 
 #' Run all top-level hits() input validation
 #' @noRd
-.validate_hits_inputs <- function(edge_list_df, redirects_df, canonicals_df,
+.validate_hits_inputs <- function(edge_list_df, redirects_df,
+                                  redirect_from_col, redirect_to_col,
+                                  canonicals_df,
                                   clean_canonical_urls, canonical_from_col,
                                   canonical_to_col, clean_edge_urls,
                                   clean_redirect_urls, rurl_params,
                                   drop_isolates_flag, weight_col) {
   .validate_hits_frames(edge_list_df, redirects_df, canonicals_df)
+  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
   .validate_hits_canonicals(
     canonicals_df, clean_canonical_urls, canonical_from_col, canonical_to_col
   )

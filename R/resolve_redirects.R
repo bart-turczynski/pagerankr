@@ -193,14 +193,7 @@ resolve_redirects <- function(edge_list_df,
   if (!is.data.frame(redirects_df)) {
     stop("`redirects_df` must be a data frame.", call. = FALSE)
   }
-  if (nrow(redirects_df) > 0) {
-    if (!all(c(redirect_from_col, redirect_to_col) %in% names(redirects_df))) {
-      stop("`redirects_df` must have '", redirect_from_col, "' and '",
-        redirect_to_col, "' columns if not empty.",
-        call. = FALSE
-      )
-    }
-  }
+  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
 
   invisible(NULL)
 }

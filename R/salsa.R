@@ -461,6 +461,7 @@ salsa <- function(edge_list_df,
     edge_list_df, redirects_df, canonicals_df, clean_canonical_urls,
     canonical_from_col, canonical_to_col
   )
+  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
   .validate_cleaning_flags(
     clean_edge_urls, clean_redirect_urls, rurl_params, drop_isolates_flag
   )

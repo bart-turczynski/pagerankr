@@ -235,6 +235,10 @@ simulate_changes <- function(edge_list_df,
                                      remove_redirects = NULL) {
   edge_list_df <- baseline_args$edge_list_df
   baseline_redirects <- baseline_args$redirects_df
+  .assert_df_or_null(baseline_redirects, "redirects_df")
+  .validate_redirect_cols(
+    baseline_redirects, redirect_from_col, redirect_to_col
+  )
 
   # --- Validate the changeset ---
   required_cols <- c(edge_from_col, edge_to_col)

@@ -84,6 +84,7 @@ resolve_links <- function(edge_list_df,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col
   )
+  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
 
   # --- 1. Optional URL Cleaning ---
   cleaned <- .clean_resolve_links_urls(

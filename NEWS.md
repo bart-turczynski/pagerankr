@@ -18,6 +18,9 @@
 
 ## Bug fixes
 
+* A `redirects_df` without its two named columns now stops `pagerank()`, `hits()`, `salsa()`, `resolve_links()` and `build_fold_map()`, naming the columns found. The redirects were ignored without a word (#52).
+* `pagerank()` now warns, with row counts, about `placement_col` labels outside the five regions when `placement_weights` or `accepted_placements` reads them (#52).
+* A text `nofollow_col` now stops with an error that asks for TRUE/FALSE or 0/1 (#52).
 * `pagerank_screaming_frog()` and `simulate_changes_screaming_frog()` now apply every setting of a `preset`. `preset = "content"` returned the plain ranking there (#49).
 * When several links join two pages, row order no longer decides the score. `duplicate_edge_policy = "collapse"` counts the strongest link: followed before nofollow, then the highest weight (#50).
 * With `duplicate_edge_policy = "count_instances"`, a nofollow link no longer costs the followed links between the same two pages their share (#50).

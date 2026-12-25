@@ -78,8 +78,9 @@ must be filtered upstream or they collect authority as ordinary vertices.
 \code{\link[=sf_graph_eligible]{sf_graph_eligible()}} (\code{Hyperlink} only); a hand-built or non-SF edge list
 should apply the same hyperlink-only filter before scoring.}
 
-\item{redirects_df}{An optional data frame for redirect rules, typically
-with "from" and "to" columns. Defaults to NULL.}
+\item{redirects_df}{An optional data frame for redirect rules, with the
+columns \code{redirect_from_col} and \code{redirect_to_col} name ("from" and "to"
+by default). \code{NULL} (default) or no rows means no redirects.}
 
 \item{clean_edge_urls}{Logical, whether to clean URLs in the edge list.
 Defaults to TRUE.}
@@ -114,7 +115,9 @@ followed. If \code{NULL} (default), all edges have equal weight.}
 \item{placement_col}{Optional name of a column in \code{edge_list_df} holding the
 page region each link sits in, using the crawler-neutral vocabulary
 \code{"content"}, \code{"nav"}, \code{"header"}, \code{"footer"}, \code{"aside"}. Matching is
-case-insensitive and whitespace is trimmed. \code{NULL} (default) means no
+case-insensitive and whitespace is trimmed. Any other label gives a
+warning when \code{accepted_placements} or \code{placement_weights} is set; a
+missing or blank one does not. \code{NULL} (default) means no
 placement handling. Placement is \strong{not} a Screaming Frog concept: a
 per-crawler adapter maps vendor labels onto this vocabulary (see
 \code{\link[=sf_normalize_position]{sf_normalize_position()}}) and \code{pagerank()} only consumes the result, so
@@ -230,8 +233,9 @@ followed links still count.}
 The order of the rows never matters.}
 
 \item{nofollow_col}{Optional name of a logical or 0/1 column in
-\code{edge_list_df} indicating nofollow edges. If \code{NULL} (default),
-no nofollow handling is performed.}
+\code{edge_list_df} indicating nofollow edges. A missing value means followed;
+a text column is an error. If \code{NULL} (default), no nofollow handling is
+performed.}
 
 \item{nofollow_action}{How to handle nofollow edges when \code{nofollow_col} is
 provided. One of:

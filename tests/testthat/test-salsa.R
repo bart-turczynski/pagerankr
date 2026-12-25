@@ -557,16 +557,6 @@ describe("salsa wrapper edge-case branch coverage", {
     expect_setequal(s$node_name, c("A", "B"))
   })
 
-  it("no-ops folding when redirects_df lacks the expected from/to columns", {
-    # Missing columns short-circuit URL cleaning, and the resulting terminal
-    # map from NULL from/to vectors is empty, so the edge list passes through
-    # the shared .prepare_link_graph() clean + fold steps unchanged.
-    edges <- data.frame(from = "A", to = "B")
-    redirects <- data.frame(src = "X", dst = "Y")
-    s <- salsa(edges, redirects_df = redirects)
-    expect_setequal(s$node_name, c("A", "B"))
-  })
-
   it("returns an empty result for an empty edge list (drop_isolates = TRUE)", {
     edges <- data.frame(from = character(0), to = character(0))
     s <- salsa(edges)

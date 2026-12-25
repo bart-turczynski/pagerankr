@@ -240,6 +240,12 @@
   placement <- .pr_ascii_lower(
     trimws(as.character(edge_list_df[[placement_col]]))
   )
+  if (!is.null(accepted_placements) || !is.null(placement_weights)) {
+    .pr_warn_unknown_placements(
+      edge_list_df[[placement_col]], placement, placement_col,
+      dropped = !is.null(accepted_placements)
+    )
+  }
   if (!is.null(accepted_placements)) {
     keep <- !is.na(placement) & placement %in% accepted_placements
     provenance$n_rows_dropped <- sum(!keep)
@@ -260,6 +266,42 @@
     edge_list_df = edge_list_df,
     weight_col = weight_col,
     provenance = provenance
+  )
+}
+
+#' Warn about region labels outside the vocabulary, with their row counts
+#'
+#' A missing or blank label is no label, so it gives no warning.
+#' @param labels The labels as given; `placement` holds them normalized.
+#' @param dropped Whether `accepted_placements` drops these rows; if not, they
+#'   keep full weight.
+#' @keywords internal
+#' @noRd
+.pr_warn_unknown_placements <- function(labels, placement, placement_col,
+                                        dropped) {
+  unknown <- !is.na(placement) & nzchar(placement) &
+    !(placement %in% .pr_placement_vocabulary())
+  if (!any(unknown)) {
+    return(invisible(NULL))
+  }
+  labels <- trimws(as.character(labels[unknown]))
+  kinds <- unique(labels)
+  counts <- tabulate(match(labels, kinds))
+  top <- utils::head(order(-counts), 10L)
+  listed <- paste0("\"", kinds[top], "\" (", counts[top], ")")
+  if (length(kinds) > length(top)) {
+    listed <- c(listed, paste(length(kinds) - length(top), "more"))
+  }
+  warning(
+    "`placement_col` '", placement_col, "' has labels that are no known ",
+    "region (rows): ", toString(listed), ". ",
+    if (dropped) {
+      "`accepted_placements` drops these links. "
+    } else {
+      "These links keep full weight. "
+    },
+    "Known regions: ", toString(.pr_placement_vocabulary()), ".",
+    call. = FALSE
   )
 }
 
