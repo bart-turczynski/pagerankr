@@ -715,12 +715,11 @@ pagerank <- function(
   )
   list(
     edge_list_df = edge_list_df,
-    instance_count_col = dup$instance_count_col,
     effective_weight_col = dup$effective_weight_col,
-    duplicate_edges = dup$duplicate_edges,
-    n_duplicate_instances = dup$n_duplicate_instances,
-    n_edges = dup$n_edges,
-    nofollow_col = nofollow_col,
+    counts = dup[c(
+      "n_edges", "instance_count_col", "n_duplicate_instances",
+      "duplicate_edges", "n_rows_na", "n_rows_duplicate", "n_self_loops"
+    )],
     robots_blocked_urls = idx$robots_blocked_urls,
     noindex_urls = idx$noindex_urls,
     used_waste_sink = used_waste_sink
@@ -2037,50 +2036,6 @@ pagerank <- function(
   page
 }
 
-#' Count edge rows dropped at deduplication (NA endpoints / self-loops / dups).
-#'
-#' Measured against the post-fold/post-filter edge list, mirroring exactly what
-#' [get_unique_edges()] removes, so the audit reflects the data that actually
-#' reached the deduplication step.
-#'
-#' @return A list with `n_rows_na`, `n_self_loops`, and `n_rows_duplicate`.
-#' @keywords internal
-#' @noRd
-.count_dropped_edge_rows <- function(
-  edge_list_df,
-  self_loops
-) {
-  n_rows_na <- 0L
-  n_self_loops <- 0L
-  n_rows_duplicate <- 0L
-  if (
-    nrow(edge_list_df) > 0 &&
-      all(c("from", "to") %in% names(edge_list_df))
-  ) {
-    pre_from <- as.character(edge_list_df[["from"]])
-    pre_to <- as.character(edge_list_df[["to"]])
-    na_mask <- is.na(pre_from) | is.na(pre_to)
-    n_rows_na <- sum(na_mask)
-    nn_from <- pre_from[!na_mask]
-    nn_to <- pre_to[!na_mask]
-    self_mask <- nn_from == nn_to
-    if (self_loops == "drop") {
-      n_self_loops <- sum(self_mask)
-      nn_from <- nn_from[!self_mask]
-      nn_to <- nn_to[!self_mask]
-    }
-    if (length(nn_from) > 0) {
-      dup_mask <- duplicated(paste0(nn_from, "\t", nn_to))
-      n_rows_duplicate <- sum(dup_mask)
-    }
-  }
-  list(
-    n_rows_na = n_rows_na,
-    n_self_loops = n_self_loops,
-    n_rows_duplicate = n_rows_duplicate
-  )
-}
-
 #' Build the final vertex set (isolate handling + optional prior injection).
 #'
 #' With `drop_isolates_flag = TRUE` only nodes on a complete edge survive;
@@ -2207,345 +2162,123 @@ pagerank <- function(
   )
 }
 
-#' Assemble the transition_audit object attached to a pagerank() result.
+#' Build the transition_audit object attached to a pagerank() result.
 #'
-#' Derives the remaining audit scalars (behavioral-weight coverage, unmatched
-#' prior count, reported PageRank total, out-of-scope fold list) and constructs
-#' the [transition_audit] via [new_transition_audit()]. Kept out of `pagerank()`
-#' so the orchestrator stays readable; behavior is unchanged.
+#' Adds what only the solution shows to the counts the preparation took.
+#' @param results The scores to report, internal nodes removed.
+#' @param mass The masses from `.strip_internal_nodes()`.
+#' @param prepared From `.pagerank_prepare()`.
 #' @return A `transition_audit` object.
 #' @keywords internal
 #' @noRd
-.build_transition_audit <- function(
-  pagerank_results,
-  current_edge_list,
-  folded_prior_df,
-  vertices_for_pagerank_df,
-  node_col_name,
-  effective_weight_col,
-  weight_col,
-  n_input_rows,
-  n_edges,
-  duplicate_edge_policy,
-  instance_count_col,
-  n_duplicate_instances,
-  duplicate_edges,
-  n_rows_na,
-  n_rows_duplicate,
-  n_self_loops,
-  robots_blocked_urls,
-  status_dead_urls = character(0),
-  mass_evaporated,
-  mass_leaked,
-  mass_hidden,
-  out_of_scope_fold,
-  oos_sources,
-  oos_targets,
-  oos_signals,
-  oos_applied,
-  collisions_df,
-  self_loops,
-  drop_isolates_flag,
-  reverse,
-  nofollow_col,
-  nofollow_action,
-  robots_blocked_action,
-  prior_uniform_share,
-  prior_transform,
-  prior_inject_unmatched,
-  prior_exclude_waste,
-  has_redirects,
-  has_canonicals,
-  indexability_df,
-  status_df = NULL,
-  preset = NULL,
-  placement = NULL,
-  boilerplate = NULL,
-  position = NULL
-) {
-  # Derived scalars, config snapshot, and construction live in helpers below.
-  metrics <- .transition_audit_metrics(
-    pagerank_results = pagerank_results,
-    current_edge_list = current_edge_list,
-    folded_prior_df = folded_prior_df,
-    vertices_for_pagerank_df = vertices_for_pagerank_df,
-    node_col_name = node_col_name,
-    effective_weight_col = effective_weight_col,
-    oos_sources = oos_sources,
-    oos_targets = oos_targets,
-    oos_signals = oos_signals,
-    robots_blocked_urls = robots_blocked_urls,
-    status_dead_urls = status_dead_urls
-  )
-  .assemble_transition_audit(
-    metrics = metrics,
-    n_input_rows = n_input_rows,
-    n_edges = n_edges,
-    duplicate_edge_policy = duplicate_edge_policy,
-    instance_count_col = instance_count_col,
-    n_duplicate_instances = n_duplicate_instances,
-    duplicate_edges = duplicate_edges,
-    n_rows_na = n_rows_na,
-    n_rows_duplicate = n_rows_duplicate,
-    n_self_loops = n_self_loops,
-    mass_evaporated = mass_evaporated,
-    mass_leaked = mass_leaked,
-    mass_hidden = mass_hidden,
-    out_of_scope_fold = out_of_scope_fold,
-    oos_applied = oos_applied,
-    collisions_df = collisions_df,
-    self_loops = self_loops,
-    drop_isolates_flag = drop_isolates_flag,
-    reverse = reverse,
-    weight_col = weight_col,
-    effective_weight_col = effective_weight_col,
-    nofollow_col = nofollow_col,
-    nofollow_action = nofollow_action,
-    robots_blocked_action = robots_blocked_action,
-    prior_uniform_share = prior_uniform_share,
-    prior_transform = prior_transform,
-    prior_inject_unmatched = prior_inject_unmatched,
-    prior_exclude_waste = prior_exclude_waste,
-    has_redirects = has_redirects,
-    has_canonicals = has_canonicals,
-    indexability_df = indexability_df,
-    status_df = status_df,
-    folded_prior_df = folded_prior_df,
-    preset = preset,
-    placement = placement,
-    boilerplate = boilerplate,
-    position = position
-  )
-}
-
-#' Derive the scalar metrics carried by a transition_audit.
-#'
-#' Computes behavioral-weight coverage, the unmatched authority-prior count, the
-#' reported PageRank total, the out-of-scope fold list, and the vertex / robots
-#' / oos counts. Returns a named list consumed by `.assemble_transition_audit`.
-#' @keywords internal
-#' @noRd
-.transition_audit_metrics <- function(
-  pagerank_results,
-  current_edge_list,
-  folded_prior_df,
-  vertices_for_pagerank_df,
-  node_col_name,
-  effective_weight_col,
-  oos_sources,
-  oos_targets,
-  oos_signals,
-  robots_blocked_urls,
-  status_dead_urls = character(0)
-) {
-  # Behavioral-weight coverage: how many scored edges carry a usable weight.
-  weighted <- !is.null(effective_weight_col) &&
-    effective_weight_col %in% names(current_edge_list)
-  n_edges_weighted <- 0L
-  if (weighted && nrow(current_edge_list) > 0) {
-    w <- suppressWarnings(as.numeric(current_edge_list[[effective_weight_col]]))
-    n_edges_weighted <- sum(!is.na(w) & is.finite(w) & w > 0)
-  }
-
-  # Authority-prior URLs that never folded onto a vertex (unmatched).
-  n_prior_unmatched <- NA_integer_
-  if (!is.null(folded_prior_df) && !is.null(vertices_for_pagerank_df)) {
-    final_nodes <- vertices_for_pagerank_df[[node_col_name]]
-    prior_dests <- unique(stats::na.omit(folded_prior_df[["url"]]))
-    n_prior_unmatched <- length(setdiff(prior_dests, final_nodes))
-  }
-
-  pagerank_total <- if (
-    nrow(pagerank_results) > 0 &&
-      ncol(pagerank_results) >= 2
-  ) {
-    sum(pagerank_results[[2]], na.rm = TRUE)
+.build_transition_audit <- function(results, mass, prepared) {
+  total <- if (nrow(results) > 0 && ncol(results) >= 2) {
+    sum(results[[2]], na.rm = TRUE)
   } else {
     NA_real_
   }
+  solved <- c(
+    list(
+      n_vertices = nrow(results),
+      n_prior_unmatched = .count_unmatched_prior(prepared),
+      pagerank_total = total,
+      mass_reported = total
+    ),
+    .link_weight_coverage(prepared$graph),
+    mass[c("mass_evaporated", "mass_leaked", "mass_hidden")]
+  )
+  do.call(
+    new_transition_audit,
+    c(prepared$audit, solved, list(config = .transition_audit_config(prepared))),
+    quote = TRUE
+  )
+}
 
-  # Out-of-scope fold list (source, target, signal); NULL when there were none.
-  oos_fold_df <- if (length(oos_sources) > 0) {
-    data.frame(
-      source = oos_sources,
-      target = oos_targets,
-      signal = oos_signals
-    )
-  } else {
-    NULL
+#' The folds onto pages that were not crawled, for the transition_audit.
+#' @param fold From `.resolve_fold_and_apply()`.
+#' @param out_of_scope The rule for such folds.
+#' @return Five arguments of [new_transition_audit()].
+#' @keywords internal
+#' @noRd
+.audit_folds <- function(fold, out_of_scope) {
+  n <- length(fold$audit_oos_sources)
+  list(
+    out_of_scope_fold = out_of_scope,
+    n_out_of_scope_folds = n,
+    # TRUE when these folds were made, or led to the leak sink.
+    out_of_scope_folds_applied = out_of_scope %in% c("relabel", "leak"),
+    out_of_scope_fold_list = if (n > 0) {
+      data.frame(
+        source = fold$audit_oos_sources,
+        target = fold$audit_oos_targets,
+        signal = fold$audit_oos_signals
+      )
+    },
+    fold_collisions = fold$audit_collisions_df
+  )
+}
+
+#' How many scored links have a usable weight.
+#' @param graph The `graph` of `.pagerank_prepare()`.
+#' @return Three arguments of [new_transition_audit()].
+#' @keywords internal
+#' @noRd
+.link_weight_coverage <- function(graph) {
+  links <- graph$edge_list_df
+  weighted <- !is.null(graph$weight_col) && graph$weight_col %in% names(links)
+  n_edges_weighted <- 0L
+  if (weighted) {
+    w <- suppressWarnings(as.numeric(links[[graph$weight_col]]))
+    n_edges_weighted <- sum(is.finite(w) & w > 0)
   }
-
   list(
-    weighted = weighted,
-    weight_col = if (weighted) effective_weight_col else NULL,
-    n_edges_weighted = n_edges_weighted,
-    n_prior_unmatched = n_prior_unmatched,
-    pagerank_total = pagerank_total,
-    oos_fold_df = oos_fold_df,
-    n_vertices = nrow(pagerank_results),
-    n_robots_blocked = length(robots_blocked_urls),
-    n_status_dead = length(status_dead_urls),
-    n_out_of_scope_folds = length(oos_sources)
+    weighted = weighted, weight_col = if (weighted) graph$weight_col,
+    n_edges_weighted = n_edges_weighted
   )
 }
 
-#' Snapshot the pagerank() configuration into the transition_audit config list.
+#' Count the authority-prior pages that are no vertex.
+#' @return The number, or `NA` without a prior or a vertex set.
 #' @keywords internal
 #' @noRd
-.transition_audit_config <- function(
-  self_loops,
-  drop_isolates_flag,
-  reverse,
-  weight_col,
-  effective_weight_col,
-  duplicate_edge_policy,
-  nofollow_col,
-  nofollow_action,
-  robots_blocked_action,
-  prior_uniform_share,
-  prior_transform,
-  prior_inject_unmatched,
-  prior_exclude_waste,
-  has_redirects,
-  has_canonicals,
-  indexability_df,
-  status_df = NULL,
-  folded_prior_df,
-  preset = NULL,
-  placement = NULL,
-  boilerplate = NULL,
-  position = NULL
-) {
-  # noindex no longer synthesizes a nofollow column, so the config reports the
-  # caller-supplied nofollow_col verbatim (NULL when none was given).
-  config_nofollow_col <- nofollow_col
-  list(
-    preset = .pr_preset_label(preset),
-    placement = placement,
-    boilerplate = boilerplate,
-    position = position,
-    self_loops = self_loops,
-    drop_isolates_flag = drop_isolates_flag,
-    reverse = reverse,
-    weight_col = weight_col,
-    effective_weight_col = effective_weight_col,
-    duplicate_edge_policy = duplicate_edge_policy,
-    nofollow_col = config_nofollow_col,
-    nofollow_action = nofollow_action,
-    robots_blocked_action = robots_blocked_action,
-    prior_uniform_share = prior_uniform_share,
-    prior_transform = prior_transform,
-    prior_inject_unmatched = prior_inject_unmatched,
-    prior_exclude_waste = isTRUE(prior_exclude_waste),
-    has_redirects = isTRUE(has_redirects),
-    has_canonicals = isTRUE(has_canonicals),
-    has_indexability = !is.null(indexability_df) &&
-      nrow(indexability_df) > 0,
-    has_status = !is.null(status_df) &&
-      nrow(status_df) > 0,
-    has_prior = !is.null(folded_prior_df)
-  )
+.count_unmatched_prior <- function(prepared) {
+  prior_df <- prepared$prior$prior_df
+  vertices_df <- prepared$graph$vertices_df
+  if (is.null(prior_df) || is.null(vertices_df)) {
+    return(NA_integer_)
+  }
+  pages <- unique(stats::na.omit(prior_df[["url"]]))
+  length(setdiff(pages, vertices_df[[prepared$graph$node_col]]))
 }
 
-#' Construct the transition_audit object from precomputed metrics + raw counts.
-#'
-#' Packages the config snapshot (via `.transition_audit_config`) and forwards
-#' every field to [new_transition_audit()]. Split out so the derived-metric and
-#' config concerns live in their own helpers; behavior is unchanged.
+#' The settings of a run, as the `config` of its transition_audit.
+#' @inheritParams .build_transition_audit
 #' @keywords internal
 #' @noRd
-.assemble_transition_audit <- function(
-  metrics,
-  n_input_rows,
-  n_edges,
-  duplicate_edge_policy,
-  instance_count_col,
-  n_duplicate_instances,
-  duplicate_edges,
-  n_rows_na,
-  n_rows_duplicate,
-  n_self_loops,
-  mass_evaporated,
-  mass_leaked,
-  mass_hidden,
-  out_of_scope_fold,
-  oos_applied,
-  collisions_df,
-  self_loops,
-  drop_isolates_flag,
-  reverse,
-  weight_col,
-  effective_weight_col,
-  nofollow_col,
-  nofollow_action,
-  robots_blocked_action,
-  prior_uniform_share,
-  prior_transform,
-  prior_inject_unmatched,
-  prior_exclude_waste,
-  has_redirects,
-  has_canonicals,
-  indexability_df,
-  status_df = NULL,
-  folded_prior_df,
-  preset = NULL,
-  placement = NULL,
-  boilerplate = NULL,
-  position = NULL
-) {
-  new_transition_audit(
-    n_input_rows = n_input_rows,
-    n_edges = n_edges,
-    n_vertices = metrics$n_vertices,
-    weighted = metrics$weighted,
-    weight_col = metrics$weight_col,
-    n_edges_weighted = metrics$n_edges_weighted,
-    duplicate_edge_policy = duplicate_edge_policy,
-    instance_count_col = instance_count_col,
-    n_duplicate_instances = n_duplicate_instances,
-    duplicate_edges = duplicate_edges,
-    n_rows_na = n_rows_na,
-    n_rows_duplicate = n_rows_duplicate,
-    n_self_loops = n_self_loops,
-    n_prior_unmatched = metrics$n_prior_unmatched,
-    n_robots_blocked = metrics$n_robots_blocked,
-    n_status_dead = metrics$n_status_dead,
-    pagerank_total = metrics$pagerank_total,
-    mass_reported = metrics$pagerank_total,
-    mass_evaporated = mass_evaporated,
-    mass_leaked = mass_leaked,
-    mass_hidden = mass_hidden,
-    out_of_scope_fold = out_of_scope_fold,
-    n_out_of_scope_folds = metrics$n_out_of_scope_folds,
-    out_of_scope_folds_applied = oos_applied,
-    out_of_scope_fold_list = metrics$oos_fold_df,
-    fold_collisions = collisions_df,
-    config = .transition_audit_config(
-      self_loops = self_loops,
-      drop_isolates_flag = drop_isolates_flag,
-      reverse = reverse,
-      weight_col = weight_col,
-      effective_weight_col = effective_weight_col,
-      duplicate_edge_policy = duplicate_edge_policy,
-      nofollow_col = nofollow_col,
-      nofollow_action = nofollow_action,
-      robots_blocked_action = robots_blocked_action,
-      prior_uniform_share = prior_uniform_share,
-      prior_transform = prior_transform,
-      prior_inject_unmatched = prior_inject_unmatched,
-      prior_exclude_waste = prior_exclude_waste,
-      has_redirects = has_redirects,
-      has_canonicals = has_canonicals,
-      indexability_df = indexability_df,
-      status_df = status_df,
-      folded_prior_df = folded_prior_df,
-      preset = preset,
-      placement = placement,
-      boilerplate = boilerplate,
-      position = position
+.transition_audit_config <- function(prepared) {
+  prior <- prepared$prior
+  c(
+    list(preset = .pr_preset_label(prepared$preset)),
+    prepared$config,
+    list(
+      prior_uniform_share = prior$uniform_share,
+      prior_transform = prior$transform,
+      prior_inject_unmatched = prior$inject_unmatched,
+      prior_exclude_waste = isTRUE(prior$exclude_waste),
+      has_prior = !is.null(prior$prior_df)
     )
-  )
+  )[.audit_config_fields]
 }
+
+# The fields of `config`, in the order they are shown.
+.audit_config_fields <- c(
+  "preset", "placement", "boilerplate", "position", "self_loops",
+  "drop_isolates_flag", "reverse", "weight_col", "effective_weight_col",
+  "duplicate_edge_policy", "nofollow_col", "nofollow_action",
+  "robots_blocked_action", "prior_uniform_share", "prior_transform",
+  "prior_inject_unmatched", "prior_exclude_waste", "has_redirects",
+  "has_canonicals", "has_indexability", "has_status", "has_prior"
+)
 
 #' Apply the duplicate-edge policy and collect its audit metadata.
 #'
@@ -2555,13 +2288,15 @@ pagerank <- function(
 #' instance-count column when no `weight_col` was supplied), the per-edge
 #' duplicate audit rows, and the total duplicate-instance count. The audit
 #' counts `from -> to` pairs, so a pair scored as one followed and one nofollow
-#' edge is one edge there, with the instances and weights of both.
+#' edge is one edge there, with the instances and weights of both. Every row
+#' that is no edge afterwards is counted under the reason it went.
 #'
 #' @param nofollow_col The nofollow column, or `NULL` when nofollow links are
 #'   followed (`nofollow_action = "keep"`).
 #' @return A list with `edge_list_df`, `n_edges` (distinct pairs),
-#'   `instance_count_col`, `effective_weight_col`, `duplicate_edges`, and
-#'   `n_duplicate_instances`.
+#'   `instance_count_col`, `effective_weight_col`, `duplicate_edges`,
+#'   `n_duplicate_instances`, `n_rows_na`, `n_self_loops` and
+#'   `n_rows_duplicate`.
 #' @keywords internal
 #' @noRd
 .apply_duplicate_policy_audited <- function(
@@ -2571,6 +2306,16 @@ pagerank <- function(
   weight_col,
   nofollow_col = NULL
 ) {
+  n_rows <- nrow(edge_list_df)
+  # As text, since a factor can have a missing value among its levels.
+  from <- as.character(edge_list_df[["from"]])
+  to <- as.character(edge_list_df[["to"]])
+  no_page <- is.na(from) | is.na(to)
+  n_self_loops <- if (self_loops == "drop") {
+    sum(from == to, na.rm = TRUE)
+  } else {
+    0L
+  }
   edge_list_df <- .apply_duplicate_edge_policy(
     edge_list_df = edge_list_df,
     policy = duplicate_edge_policy,
@@ -2610,7 +2355,10 @@ pagerank <- function(
     instance_count_col = instance_count_col,
     effective_weight_col = effective_weight_col,
     duplicate_edges = duplicate_edges,
-    n_duplicate_instances = n_duplicate_instances
+    n_duplicate_instances = n_duplicate_instances,
+    n_rows_na = sum(no_page),
+    n_self_loops = n_self_loops,
+    n_rows_duplicate = n_rows - sum(no_page) - n_self_loops - n_edges
   )
 }
 

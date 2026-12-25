@@ -24,7 +24,8 @@
 #'   * `states`: what `.attach_page_state()` and `.strip_internal_nodes()`
 #'     read (`indexability_df`, `status_df`, `noindex_urls`,
 #'     `robots_blocked_urls`, `status_dead_urls`, `robots_blocked_action`).
-#'   * `audit`: the counts and settings `.build_transition_audit()` records.
+#'   * `audit`: the arguments of [new_transition_audit()] known by now.
+#'   * `config` and `preset`: the settings that object records.
 #' @keywords internal
 #' @noRd
 .pagerank_prepare <- function(inputs, shared = NULL) {
@@ -72,7 +73,9 @@
     damping = inputs$damping,
     sinks = built$sinks,
     states = built$states,
-    audit = c(built$audit, list(preset = inputs$preset))
+    audit = built$audit,
+    config = built$config,
+    preset = inputs$preset
   )
 }
 
@@ -80,8 +83,7 @@
 #'
 #' Runs the policies in their fixed order: placement, URL cleaning,
 #' boilerplate, position, the composed redirect and canonical fold, scope,
-#' response-dead classification, the dropped-row counts, the edge policies
-#' (dedup, nofollow, the waste and leak sinks) and the vertex set.
+#' response-dead classification, the edge policies (dedup, nofollow, the waste and leak sinks) and the vertex set.
 #'
 #' The result depends on these arguments and nothing else, which is what lets
 #' `.prepare_graph_once()` share it: a new setting that changes the graph
@@ -91,9 +93,9 @@
 #'   `.resolve_fold_rules()` and `.resolve_link_weights()`.
 #' @param inject_urls URLs whose pages join the graph without a link of their
 #'   own when it does not have them yet, or `NULL`.
-#' @return The `graph`, `sinks`, `states` and `audit` of `.pagerank_prepare()`,
-#'   `folding`, what `.fold_prior_urls()` needs to find a URL's page here, and
-#'   `inject_pages`, the page of each of `inject_urls`.
+#' @return The `graph`, `sinks`, `states`, `audit` and `config` of
+#'   `.pagerank_prepare()`, `folding`, what `.fold_prior_urls()` needs to find
+#'   a URL's page here, and `inject_pages`, the page of each of `inject_urls`.
 #' @keywords internal
 #' @noRd
 .prepare_graph <- function(
@@ -244,15 +246,6 @@
     naming = .prep$naming
   )
 
-  # --- Transition audit: account for rows dropped (dedup / NA / self-loops) ---
-  # Measured against the post-fold/post-filter edge list, mirroring exactly what
-  # get_unique_edges() removes, so the audit reflects the data that actually
-  # reached the deduplication step.
-  .dropped <- .count_dropped_edge_rows(
-    edge_list_df = current_edge_list,
-    self_loops = self_loops
-  )
-
   # --- 3. Edge policies: dedup, waste-sink routing, leak-sink self-loop ---
   # See .pagerank_apply_edge_policies: dedups per duplicate_edge_policy (fixing
   # n_edges before any synthetic rows are added), evaporates real nofollow edges
@@ -327,34 +320,33 @@
       status_dead_urls = status_dead_urls,
       robots_blocked_action = robots_blocked_action
     ),
-    audit = list(
-      weight_col = weight_col,
-      n_input_rows = .prep$n_input_rows,
-      n_edges = .edges$n_edges,
-      duplicate_edge_policy = duplicate_edge_policy,
-      instance_count_col = .edges$instance_count_col,
-      n_duplicate_instances = .edges$n_duplicate_instances,
-      duplicate_edges = .edges$duplicate_edges,
-      n_rows_na = .dropped$n_rows_na,
-      n_rows_duplicate = .dropped$n_rows_duplicate,
-      n_self_loops = .dropped$n_self_loops,
-      out_of_scope_fold = fold_rules$out_of_scope,
-      oos_sources = .fold$audit_oos_sources,
-      oos_targets = .fold$audit_oos_targets,
-      oos_signals = .fold$audit_oos_signals,
-      # TRUE when out-of-scope folds were acted upon (relabeled through, or
-      # routed to the leak sink), FALSE when skipped / kept.
-      oos_applied = fold_rules$out_of_scope %in% c("relabel", "leak"),
-      collisions_df = .fold$audit_collisions_df,
-      self_loops = self_loops,
-      drop_isolates_flag = drop_isolates_flag,
-      nofollow_col = .edges$nofollow_col,
-      nofollow_action = nofollow_action,
-      has_redirects = .fold$audit_has_redirects,
-      has_canonicals = .fold$audit_has_canonicals,
+    audit = c(
+      list(
+        n_input_rows = .prep$n_input_rows,
+        duplicate_edge_policy = duplicate_edge_policy,
+        n_robots_blocked = length(.edges$robots_blocked_urls),
+        n_status_dead = length(status_dead_urls)
+      ),
+      .edges$counts,
+      .audit_folds(.fold, fold_rules$out_of_scope)
+    ),
+    config = list(
       placement = .placement$provenance,
       boilerplate = .boilerplate$provenance,
-      position = .position$provenance
+      position = .position$provenance,
+      self_loops = self_loops,
+      drop_isolates_flag = drop_isolates_flag,
+      reverse = reverse,
+      weight_col = weight_col,
+      effective_weight_col = .edges$effective_weight_col,
+      duplicate_edge_policy = duplicate_edge_policy,
+      nofollow_col = nofollow_col,
+      nofollow_action = nofollow_action,
+      robots_blocked_action = robots_blocked_action,
+      has_redirects = isTRUE(.fold$audit_has_redirects),
+      has_canonicals = isTRUE(.fold$audit_has_canonicals),
+      has_indexability = .df_has_rows(indexability_df),
+      has_status = .df_has_rows(status_df)
     )
   )
 }
