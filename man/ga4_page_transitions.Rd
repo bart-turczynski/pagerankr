@@ -83,9 +83,8 @@ contaminated by page reloads, browser back/forward navigation, server
 redirects, single-page-application route changes, dropped/missing events,
 and off-site returns. A transition \code{A -> B} means "a session viewed page A
 and then viewed page B next", which is \strong{not} the same as "a user clicked
-a link from A to B." For link-click instrumentation (the actual element
-clicked), a separate \code{ga4_link_clicks()} product is required; do not use
-this function as a substitute for it.
+a link from A to B." To count clicks on links, record the clicks
+themselves; do not use this function as a substitute.
 }
 
 \section{Session / event ordering contract}{

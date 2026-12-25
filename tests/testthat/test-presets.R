@@ -341,7 +341,7 @@ describe("preset precedence (explicit arg > preset > default)", {
 pc_seen <- function(...) {
   call <- new.env(parent = emptyenv())
   local_mocked_bindings(
-    .pagerank_prepare = function(...) list(...),
+    .pagerank_prepare = function(inputs, shared) inputs,
     .pagerank_score = function(prepared) {
       function(...) {
         call$args <- c(prepared, list(...))

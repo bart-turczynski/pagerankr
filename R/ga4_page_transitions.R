@@ -18,9 +18,8 @@
 #'   redirects, single-page-application route changes, dropped/missing events,
 #'   and off-site returns. A transition `A -> B` means "a session viewed page A
 #'   and then viewed page B next", which is **not** the same as "a user clicked
-#'   a link from A to B." For link-click instrumentation (the actual element
-#'   clicked), a separate `ga4_link_clicks()` product is required; do not use
-#'   this function as a substitute for it.
+#'   a link from A to B." To count clicks on links, record the clicks
+#'   themselves; do not use this function as a substitute.
 #'
 #' @section Session / event ordering contract:
 #'   Within each session, events are ordered by `event_timestamp` and then by a

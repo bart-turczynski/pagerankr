@@ -23,14 +23,18 @@
 #'
 #' \describe{
 #'   \item{counts}{A list of integer counts: `n_input_rows` (rows in the raw
-#'     `edge_list_df`), `n_edges` (directed edges remaining after URL folding,
-#'     deduplication and self-loop handling — i.e. the edges actually scored),
-#'     and `n_vertices` (vertices in the returned result).}
+#'     `edge_list_df`), `n_edges` (the links between pages that were scored,
+#'     each `from` and `to` once: without the outgoing links of noindex,
+#'     blocked and dead pages, without nofollow links unless
+#'     `nofollow_action = "keep"`, and without links to pages that a fold with
+#'     `out_of_scope = "leak"` takes out of the graph), and
+#'     `n_vertices` (vertices in the returned result).}
 #'   \item{coverage}{A list describing behavioral-weight coverage: `weighted`
 #'     (logical, whether a `weight_col` was in effect), `weight_col` (its name
-#'     or `NULL`), `n_edges_weighted` (edges carrying a finite, positive
-#'     weight), and `coverage` (the fraction `n_edges_weighted / n_edges`, or
-#'     `NA_real_` when there are no edges / no weighting).}
+#'     or `NULL`), `n_edges_weighted` (how many of the `n_edges` links have a
+#'     finite, positive weight), and `coverage` (the fraction
+#'     `n_edges_weighted / n_edges`, or `NA_real_` when there are no edges / no
+#'     weighting).}
 #'   \item{normalization}{A list of normalization totals: `pagerank_total` (sum
 #'     of the returned PageRank scores; `< 1` when mass evaporated via nofollow,
 #'     vanished robots-blocked pages, etc.).}
@@ -38,8 +42,9 @@
 #'     `n_rows_na` (input rows dropped because `from`/`to` was `NA`),
 #'     `n_rows_duplicate` (rows collapsed by edge deduplication),
 #'     `n_self_loops` (self-loop edges dropped when `self_loops = "drop"`),
-#'     `n_rows_collapsed` (total input rows that did not survive as distinct
-#'     scored edges = `n_input_rows - n_edges`), `n_prior_unmatched` (authority
+#'     `n_rows_collapsed` (every input row that is no scored link of its own:
+#'     `n_input_rows - n_edges`, so the links that `n_edges` leaves out are in
+#'     it too), `n_prior_unmatched` (authority
 #'     prior URLs that did not fold onto any vertex; `NA_integer_` when no
 #'     `prior_df` was supplied), `n_robots_blocked` (URLs treated as
 #'     robots.txt-blocked), and `n_status_dead` (in-graph URLs whose HTTP
@@ -165,12 +170,12 @@ NULL
 #' list) still produce a well-formed object with the documented fields present.
 #'
 #' @param n_input_rows Integer, rows in the raw `edge_list_df`.
-#' @param n_edges Integer, directed edges that survived folding, dedup and
-#'   self-loop handling (the edges actually scored).
+#' @param n_edges Integer, the scored links between pages.
 #' @param n_vertices Integer, vertices in the returned result.
 #' @param weighted Logical, whether an edge `weight_col` was in effect.
 #' @param weight_col Character or `NULL`, the weight column name.
-#' @param n_edges_weighted Integer, edges carrying a finite positive weight.
+#' @param n_edges_weighted Integer, those of them with a finite, positive
+#'   weight.
 #' @param duplicate_edge_policy Character, the duplicate-edge policy used by
 #'   [pagerank()].
 #' @param instance_count_col Character or `NULL`, internal count column used by

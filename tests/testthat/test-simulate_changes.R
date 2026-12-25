@@ -615,8 +615,7 @@ sim_scores <- function(pr, ids) {
 }
 
 sim_ranks <- function(pr, ids) {
-  r <- rank(-pr$pagerank, ties.method = "min")
-  unname(stats::setNames(r, pr$node_name)[ids])
+  unname(stats::setNames(.score_rank(pr$pagerank), pr$node_name)[ids])
 }
 
 expect_standalone_match <- function(result, before, after) {
@@ -1205,12 +1204,12 @@ describe("simulate_changes changeset identity under URL cleaning", {
       url = c(sim_u("a"), sim_u("b"), sim_shout("b")),
       status_code = 200L
     )
-    args <- .apply_removed_status(
-      list(status_df = status), sim_shout("b"), sim_u("b"),
-      .simulate_identity(list())$page
+    frame <- .bind_pagerank(NULL, status_df = status)$frame
+    .apply_removed_status(
+      frame, sim_shout("b"), sim_u("b"), .simulate_identity(frame)$page
     )
     expect_identical(
-      args$status_df,
+      frame$status_df,
       data.frame(
         url = c(sim_u("a"), sim_shout("b")), status_code = c(200L, 404L)
       )

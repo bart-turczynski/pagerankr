@@ -194,7 +194,7 @@ describe("resolve_redirects ties", {
 describe("HITS validation and defensive branches", {
   edges <- data.frame(from = c("A", "B", "C"), to = c("B", "C", "A"))
 
-  it(".resolve_defined_nodes drops an all-NA vertex column", {
+  it("drops an all-NA vertex column", {
     res <- compute_hits(
       edges,
       vertices_df = data.frame(node_name = NA_character_)
@@ -372,11 +372,13 @@ describe("pagerank internal defensive helpers", {
     out <- .prepare_prior(
       prior_df = data.frame(url = "A", weight = 1),
       prior_weight_col = "weight",
-      naming = .page_naming(FALSE),
-      fold_map = character(0),
-      used_leak_sink = TRUE,
-      leak_sources = "A",
-      leak_sink_name = "__sink__"
+      folding = list(
+        naming = .page_naming(FALSE),
+        fold_map = character(0),
+        used_leak_sink = TRUE,
+        leak_sources = "A",
+        leak_sink_name = "__sink__"
+      )
     )
     expect_equal(out$url, "__sink__")
   })

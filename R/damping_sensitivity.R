@@ -90,19 +90,16 @@ damping_sensitivity <- function(edge_list_df,
   solves <- vector("list", length(damping))
   summary_rows <- vector("list", length(damping))
   once <- .show_notes_once()
-  sweep <- once(.ds_prepare_sweep(edge_list_df, damping, dots))
+  .shared_graph <- .new_shared_graph()
 
   for (i in seq_along(damping)) {
     value <- damping[i]
-    if (is.null(sweep)) {
-      res <- once(
-        do.call(pagerank, c(list(edge_list_df, damping = value), dots))
-      )
-    } else {
-      sweep$prepared$damping <- value
-      res <- once(do.call(.pagerank_score(sweep$prepared), sweep$solver))
-      if (!sweep$reuse) sweep <- NULL
-    }
+    # do.call() looks up the names in a quoted value in this frame, so a new
+    # variable here has a name that no caller uses.
+    res <- once(.run_pagerank(
+      do.call(.bind_pagerank, c(list(edge_list_df, damping = value), dots)),
+      .shared_graph
+    ))
     meta <- .ds_conv_meta(attr(res, "convergence"), value)
     solves[[i]] <- .ds_score_rows(res, value, meta)
     summary_rows[[i]] <- .ds_summary_df(value, meta, nrow(res))
@@ -111,72 +108,6 @@ damping_sensitivity <- function(edge_list_df,
   result <- .ds_assemble(solves, empty_cols)
   attr(result, "convergence") <- do.call(rbind, summary_rows)
   result
-}
-
-# Only exact, named options with known destinations can skip pagerank()'s
-# argument matching. Leave presets, custom weighting policies, unevaluated
-# calls and unfamiliar options to the public wrapper on every iteration.
-.ds_prepare_sweep <- function(edges, damping, dots) {
-  if (length(damping) == 1L || is.object(damping)) return(NULL)
-  policy <- c(
-    "clean_urls", "self_loops", "duplicate_edge_policy",
-    "drop_isolates_flag", "reverse", "weight_col", "prior_df",
-    "prior_rules", "status_df", "nofollow_col"
-  )
-  solver <- c("algo", "eps", "niter", "vids", "directed", "weights")
-  keys <- names(dots)
-  if (length(keys) != length(dots) || anyDuplicated(keys)) return(NULL)
-  if (!all(keys %in% c(policy, solver))) return(NULL)
-  if (!all(vapply(c(list(edges), dots), .ds_plain_input, logical(1)))) {
-    return(NULL)
-  }
-
-  # A warning or message from preparation belongs to each call. Let it
-  # through for the first value and prepare independently thereafter.
-  sweep <- new.env(parent = emptyenv())
-  sweep$reuse <- TRUE
-  disable <- function(cnd) sweep$reuse <- FALSE
-  sweep$solver <- dots[keys %in% solver]
-  sweep$prepared <- withCallingHandlers(
-    .ds_prepare(edges, damping[1L], dots[keys %in% policy]),
-    warning = disable, message = disable
-  )
-  sweep
-}
-
-.ds_plain_input <- function(x) {
-  if (identical(class(x), "data.frame")) {
-    return(all(vapply(x, function(col) !is.object(col) && is.atomic(col),
-                      logical(1))))
-  }
-  # Settings are plain values that their own function checked.
-  is.null(x) || (!is.object(x) && is.atomic(x)) || inherits(x, "prior_rules")
-}
-
-# Read the public defaults before overlaying the fixed sweep arguments.
-# The only vector defaults are match.arg choices. No supported option can
-# select a placement preset or conflict with an explicit weight column.
-.ds_prepare <- function(edges, damping, policy) {
-  defaults <- as.list(formals(pagerank))
-  defaults[c("edge_list_df", "...", "algo", "eps", "niter")] <- NULL
-  defaults <- lapply(defaults, eval, envir = baseenv())
-  args <- defaults
-  args[names(policy)] <- policy
-  # Matched here for its message on a removed choice, as pagerank() does.
-  args$duplicate_edge_policy <- .match_duplicate_edge_policy(
-    args$duplicate_edge_policy, weighted = !is.null(args$weight_col)
-  )
-  for (key in names(defaults)[lengths(defaults) > 1L]) {
-    args[[key]] <- match.arg(args[[key]], defaults[[key]])
-  }
-  args$fold_rules <- .resolve_fold_rules(args$fold_rules)
-  args$link_weights <- .resolve_link_weights(args$link_weights)
-  args$prior_rules <- .resolve_prior_rules(args$prior_rules, args$prior_df)
-  args$edge_list_df <- edges
-  args$damping <- damping
-  checks <- names(formals(.validate_pagerank_args))
-  do.call(.validate_pagerank_args, args[checks])
-  do.call(.pagerank_prepare, args)
 }
 
 #' Validate `damping_sensitivity()` inputs
@@ -247,7 +178,7 @@ damping_sensitivity <- function(edge_list_df,
   }
   node_col <- names(res)[1]
   value_col <- names(res)[2]
-  ord <- order(-res[[value_col]], res[[node_col]])
+  ord <- order(-.score_level(res[[value_col]]), res[[node_col]])
   data.frame(
     url = as.character(res[[node_col]])[ord],
     damping = damping,

@@ -1,18 +1,17 @@
 # The node that takes the score of pages folded out of the crawl.
 .leak_sink <- "__pr_leak_sink__"
 
-#' Prepare the graph `pagerank()` scores: every crawl policy, no solving.
+#' Prepare what `pagerank()` scores: every crawl policy, no solving.
 #'
 #' The first of the two stages behind [pagerank()] (the second is
-#' `.pagerank_score()` in R/pagerank_score.R). Takes the validated, matched
-#' arguments by name and runs the policies in their fixed order: placement,
-#' URL cleaning, boilerplate, position, the composed redirect and canonical
-#' fold, scope and prior folding, response-dead classification, the dropped-row
-#' counts, the edge policies (dedup, nofollow, the waste and leak sinks), the
-#' vertex set and the teleport exclusions.
+#' `.pagerank_score()` in R/pagerank_score.R). It has two parts.
+#' `.prepare_graph()` builds the graph. It is given only the settings a graph
+#' is made from, so runs that differ in the others can share one. Then the
+#' settings of the single run are added: the prior folded into the graph's page
+#' names, the pages without teleport, the damping and the name of the preset.
 #'
-#' @param fold_rules,link_weights Every setting, as plain lists: see
-#'   `.resolve_fold_rules()` and `.resolve_link_weights()`.
+#' @param inputs Every setting with its final value, from `.settle_pagerank()`.
+#' @param shared From `.new_shared_graph()`, or `NULL` to prepare anew.
 #' @return A list:
 #'   * `graph`: the edge list to score, synthetic sink rows included, with
 #'     `vertices_df` (the ordered vertex set, in column `node_col`),
@@ -25,10 +24,82 @@
 #'   * `states`: what `.attach_page_state()` and `.strip_internal_nodes()`
 #'     read (`indexability_df`, `status_df`, `noindex_urls`,
 #'     `robots_blocked_urls`, `status_dead_urls`, `robots_blocked_action`).
-#'   * `audit`: the counts and settings `.build_transition_audit()` records.
+#'   * `audit`: the arguments of [new_transition_audit()] known by now.
+#'   * `config` and `preset`: the settings that object records.
 #' @keywords internal
 #' @noRd
-.pagerank_prepare <- function(
+.pagerank_prepare <- function(inputs, shared = NULL) {
+  prior_rules <- inputs$prior_rules
+  # Every setting is a setting of the graph, but for these. A new one that is
+  # not named here has to become an argument of .prepare_graph(), or it stops.
+  of_the_run <- c("prior_df", "prior_rules", "damping", "preset")
+  graph_args <- inputs[setdiff(names(inputs), of_the_run)]
+  # The one way a prior changes the graph: its unmatched pages become vertices.
+  # Assigned as a list, so that no prior stays an argument with value NULL.
+  graph_args["inject_urls"] <- list(
+    if (prior_rules$inject_unmatched && .df_has_rows(inputs$prior_df)) {
+      inputs$prior_df[["url"]]
+    }
+  )
+  built <- .prepare_graph_once(graph_args, shared)
+
+  # The synthetic waste and leak sinks never receive teleport. By default
+  # (`exclude_waste = TRUE`) the collect-but-cannot-pass class
+  # (noindex / robots-blocked / response-dead) is excluded from teleport too:
+  # class members keep the authority that flows to them via inlinks but are no
+  # longer paid the uniform teleport share for merely existing (PAGE-bcpacnfm).
+  exclude_nodes <- .prior_exclude_nodes(
+    used_waste_sink = built$sinks$used_waste,
+    waste_sink_name = built$sinks$waste,
+    used_leak_sink = built$sinks$used_leak,
+    leak_sink_name = built$sinks$leak,
+    prior_exclude_waste = prior_rules$exclude_waste,
+    noindex_urls = built$states$noindex_urls,
+    robots_blocked_urls = built$states$robots_blocked_urls,
+    status_dead_urls = built$states$status_dead_urls
+  )
+  folded_prior_df <- .prepare_prior(
+    prior_df = inputs$prior_df,
+    prior_weight_col = prior_rules$weight_col,
+    folding = built$folding,
+    pages = built$inject_pages
+  )
+  list(
+    graph = built$graph,
+    prior = c(
+      list(prior_df = folded_prior_df, exclude_nodes = exclude_nodes),
+      prior_rules
+    ),
+    damping = inputs$damping,
+    sinks = built$sinks,
+    states = built$states,
+    audit = built$audit,
+    config = built$config,
+    preset = inputs$preset
+  )
+}
+
+#' Build the graph: every policy that decides its pages, links and weights.
+#'
+#' Runs the policies in their fixed order: placement, URL cleaning,
+#' boilerplate, position, the composed redirect and canonical fold, scope,
+#' response-dead classification, the edge policies (dedup, nofollow, the waste
+#' and leak sinks) and the vertex set.
+#'
+#' The result depends on these arguments and nothing else, which is what lets
+#' `.prepare_graph_once()` share it: a new setting that changes the graph
+#' becomes an argument here.
+#'
+#' @param fold_rules,link_weights Every setting, as plain lists: see
+#'   `.resolve_fold_rules()` and `.resolve_link_weights()`.
+#' @param inject_urls URLs whose pages join the graph without a link of their
+#'   own when it does not have them yet, or `NULL`.
+#' @return The `graph`, `sinks`, `states`, `audit` and `config` of
+#'   `.pagerank_prepare()`, `folding`, what `.fold_prior_urls()` needs to find
+#'   a URL's page here, and `inject_pages`, the page of each of `inject_urls`.
+#' @keywords internal
+#' @noRd
+.prepare_graph <- function(
   edge_list_df,
   redirects_df,
   canonicals_df,
@@ -50,10 +121,7 @@
   exclude_domains,
   keep_hosts,
   exclude_hosts,
-  prior_df,
-  prior_rules,
-  damping,
-  preset
+  inject_urls
 ) {
   # --- 0. Placement: region filter + region weighting -----------------------
   # Runs before URL cleaning so the rest of the pipeline sees a plain weighted
@@ -132,8 +200,8 @@
   # Build and apply the single composed fold map (redirects + canonicals),
   # handling out-of-scope-fold policy and fold-target collision detection. See
   # .resolve_fold_and_apply. `.fold$fold_map` remains the source of truth for
-  # TIPR prior folding (step 2.8). The leak sink is a synthetic node, distinct
-  # from the nofollow sink, that later absorbs equity flowing into
+  # TIPR prior folding (.fold_prior_urls). The leak sink is a synthetic node,
+  # distinct from the nofollow sink, that later absorbs equity flowing into
   # out-of-scope-folded sources under `out_of_scope = "leak"`.
   leak_sink_name <- .leak_sink
   .fold <- .resolve_fold_and_apply(
@@ -146,15 +214,14 @@
   )
   used_leak_sink <- .fold$used_leak_sink
 
-  # --- 2.5-2.8. Scope the post-fold namespace + prepare the prior ---
-  # See .pagerank_scope_and_prior: applies domain/host filtering (AFTER the
-  # fold), snapshots the full vertex universe BEFORE NA rows are stripped (so
-  # drop_isolates_flag = FALSE can keep partial-row nodes as isolates), routes
-  # out-of-scope-folded sources to the leak sink, and folds the TIPR prior into
-  # the same namespace. The leak-sink self-loop is added later (after dedup) so
-  # self_loops = "drop" cannot strip it.
+  # --- 2.5-2.7. Scope the post-fold namespace ---
+  # See .pagerank_scope: applies domain/host filtering (AFTER the fold),
+  # snapshots the full vertex universe BEFORE NA rows are stripped (so
+  # drop_isolates_flag = FALSE can keep partial-row nodes as isolates), and
+  # routes out-of-scope-folded sources to the leak sink. The leak-sink self-loop
+  # is added later (after dedup) so self_loops = "drop" cannot strip it.
   node_col_name <- "node_name"
-  .scoped <- .pagerank_scope_and_prior(
+  .scoped <- .pagerank_scope(
     edge_list_df = .fold$edge_list_df,
     sf_prefold_nodes = .prep$sf_prefold_nodes,
     filters = .prep$filters,
@@ -165,14 +232,10 @@
     naming = .prep$naming,
     used_leak_sink = used_leak_sink,
     leak_sources = .fold$leak_sources,
-    leak_sink_name = leak_sink_name,
-    prior_df = prior_df,
-    prior_weight_col = prior_rules$weight_col,
-    fold_map = .fold$fold_map
+    leak_sink_name = leak_sink_name
   )
   current_edge_list <- .scoped$edge_list_df
   all_vertex_universe <- .scoped$all_vertex_universe
-  folded_prior_df <- .scoped$folded_prior_df
 
   # Response-dead pages (HTTP 4xx/5xx) among the surviving vertices. Classified
   # against the post-fold universe so URLs folded away by a redirect/canonical
@@ -184,22 +247,13 @@
     naming = .prep$naming
   )
 
-  # --- Transition audit: account for rows dropped (dedup / NA / self-loops) ---
-  # Measured against the post-fold/post-filter edge list, mirroring exactly what
-  # get_unique_edges() removes, so the audit reflects the data that actually
-  # reached the deduplication step.
-  .dropped <- .count_dropped_edge_rows(
-    edge_list_df = current_edge_list,
-    self_loops = self_loops
-  )
-
   # --- 3. Edge policies: dedup, waste-sink routing, leak-sink self-loop ---
-  # See .pagerank_apply_edge_policies: dedups per duplicate_edge_policy (fixing
-  # n_edges before any synthetic rows are added), evaporates real nofollow edges
-  # per nofollow_action, routes the whole "collects PR but cannot pass it" class
-  # (noindex, robots-blocked, 4xx/5xx) through the shared waste sink -- exactly
-  # one member -> sink edge each -- and adds the leak-sink self-loop. All after
-  # dedup so self_loops = "drop" cannot strip the synthetic rows.
+  # See .pagerank_apply_edge_policies: dedups per duplicate_edge_policy,
+  # evaporates real nofollow edges per nofollow_action, routes the whole
+  # "collects PR but cannot pass it" class (noindex, robots-blocked, 4xx/5xx)
+  # through the shared waste sink -- exactly one member -> sink edge each -- and
+  # adds the leak-sink self-loop. All after dedup so self_loops = "drop" cannot
+  # strip the synthetic rows.
   waste_sink_name <- "__pr_waste_sink__"
   .edges <- .pagerank_apply_edge_policies(
     edge_list_df = current_edge_list,
@@ -221,32 +275,24 @@
   # --- 4. Handle isolates + inject unmatched prior URLs (opt-in) ---
   # See .build_vertex_set: with drop_isolates_flag = TRUE only nodes on a
   # complete edge survive; otherwise the full known universe (including
-  # synthetic sink / robots self-loop nodes) is kept, and
-  # inject_unmatched surfaces authoritative prior URLs that fold onto no
-  # vertex as edge-less isolates.
+  # synthetic sink / robots self-loop nodes) is kept, and the pages of
+  # inject_urls join as isolates when they are no vertex yet.
+  folding <- list(
+    naming = .prep$naming,
+    fold_map = .fold$fold_map,
+    used_leak_sink = used_leak_sink,
+    leak_sources = .fold$leak_sources,
+    leak_sink_name = leak_sink_name
+  )
+  inject_pages <- if (!is.null(inject_urls)) {
+    .fold_prior_urls(inject_urls, folding)
+  }
   vertices_df <- .build_vertex_set(
     edge_list_df = current_edge_list,
     all_vertex_universe = all_vertex_universe,
     drop_isolates_flag = drop_isolates_flag,
-    folded_prior_df = folded_prior_df,
-    prior_inject_unmatched = prior_rules$inject_unmatched,
+    inject_pages = inject_pages,
     node_col_name = node_col_name
-  )
-
-  # The synthetic waste and leak sinks never receive teleport. By default
-  # (`exclude_waste = TRUE`) the collect-but-cannot-pass class
-  # (noindex / robots-blocked / response-dead) is excluded from teleport too:
-  # class members keep the authority that flows to them via inlinks but are no
-  # longer paid the uniform teleport share for merely existing (PAGE-bcpacnfm).
-  exclude_nodes <- .prior_exclude_nodes(
-    used_waste_sink = .edges$used_waste_sink,
-    waste_sink_name = waste_sink_name,
-    used_leak_sink = used_leak_sink,
-    leak_sink_name = leak_sink_name,
-    prior_exclude_waste = prior_rules$exclude_waste,
-    noindex_urls = .edges$noindex_urls,
-    robots_blocked_urls = .edges$robots_blocked_urls,
-    status_dead_urls = status_dead_urls
   )
 
   list(
@@ -259,11 +305,8 @@
       weight_col = .edges$effective_weight_col,
       reverse = reverse
     ),
-    prior = c(
-      list(prior_df = folded_prior_df, exclude_nodes = exclude_nodes),
-      prior_rules
-    ),
-    damping = damping,
+    folding = folding,
+    inject_pages = inject_pages,
     sinks = list(
       waste = waste_sink_name,
       used_waste = .edges$used_waste_sink,
@@ -278,35 +321,33 @@
       status_dead_urls = status_dead_urls,
       robots_blocked_action = robots_blocked_action
     ),
-    audit = list(
-      weight_col = weight_col,
-      n_input_rows = .prep$n_input_rows,
-      n_edges = .edges$n_edges,
-      duplicate_edge_policy = duplicate_edge_policy,
-      instance_count_col = .edges$instance_count_col,
-      n_duplicate_instances = .edges$n_duplicate_instances,
-      duplicate_edges = .edges$duplicate_edges,
-      n_rows_na = .dropped$n_rows_na,
-      n_rows_duplicate = .dropped$n_rows_duplicate,
-      n_self_loops = .dropped$n_self_loops,
-      out_of_scope_fold = fold_rules$out_of_scope,
-      oos_sources = .fold$audit_oos_sources,
-      oos_targets = .fold$audit_oos_targets,
-      oos_signals = .fold$audit_oos_signals,
-      # TRUE when out-of-scope folds were acted upon (relabeled through, or
-      # routed to the leak sink), FALSE when skipped / kept.
-      oos_applied = fold_rules$out_of_scope %in% c("relabel", "leak"),
-      collisions_df = .fold$audit_collisions_df,
-      self_loops = self_loops,
-      drop_isolates_flag = drop_isolates_flag,
-      nofollow_col = .edges$nofollow_col,
-      nofollow_action = nofollow_action,
-      has_redirects = .fold$audit_has_redirects,
-      has_canonicals = .fold$audit_has_canonicals,
-      preset = preset,
+    audit = c(
+      list(
+        n_input_rows = .prep$n_input_rows,
+        duplicate_edge_policy = duplicate_edge_policy,
+        n_robots_blocked = length(.edges$robots_blocked_urls),
+        n_status_dead = length(status_dead_urls)
+      ),
+      .edges$counts,
+      .audit_folds(.fold, fold_rules$out_of_scope)
+    ),
+    config = list(
       placement = .placement$provenance,
       boilerplate = .boilerplate$provenance,
-      position = .position$provenance
+      position = .position$provenance,
+      self_loops = self_loops,
+      drop_isolates_flag = drop_isolates_flag,
+      reverse = reverse,
+      weight_col = weight_col,
+      effective_weight_col = .edges$effective_weight_col,
+      duplicate_edge_policy = duplicate_edge_policy,
+      nofollow_col = nofollow_col,
+      nofollow_action = nofollow_action,
+      robots_blocked_action = robots_blocked_action,
+      has_redirects = isTRUE(.fold$audit_has_redirects),
+      has_canonicals = isTRUE(.fold$audit_has_canonicals),
+      has_indexability = .df_has_rows(indexability_df),
+      has_status = .df_has_rows(status_df)
     )
   )
 }

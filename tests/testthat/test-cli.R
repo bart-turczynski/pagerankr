@@ -130,7 +130,7 @@ describe("compare_pagerank() on the case-study fixture (pinned for the CLI)", {
     summary <- attr(cmp, "summary")
     expect_identical(summary$nodes_gained, 18L)
     expect_identical(summary$nodes_lost, 6L)
-    expect_equal(summary$spearman_rho, 0.8322140496, tolerance = 1e-8)
+    expect_equal(summary$spearman_rho, 0.9653123822, tolerance = 1e-8)
     expect_equal(summary$mean_abs_delta, 0.0006117597391, tolerance = 1e-8)
   })
 })
@@ -235,8 +235,7 @@ describe("cli compare: fixture round trip", {
   expected_after <- cli_expected_scores(after)
 
   # The CLI writes scores with 15 significant digits (?cli, "Precision"), so
-  # the direct comparison runs on the in-memory scores rounded the same way:
-  # nodes whose scores differ only by floating-point noise then tie in both.
+  # the direct comparison runs on the in-memory scores rounded the same way.
   cli_direct_comparison <- function(direction, metric) {
     as_scores <- function(result) {
       out <- data.frame(node_name = result$node_name)
@@ -264,13 +263,10 @@ describe("cli compare: fixture round trip", {
     cli_expect_comparison(cmp, cli_direct_comparison("forward", "pagerank"))
     expect_identical(nrow(cmp), 96L)
 
-    # The scores and deltas also match the unrounded comparison.
-    unrounded <- compare_pagerank(
-      expected_before$forward, expected_after$forward
+    # The ranks, scores and deltas also match the unrounded comparison.
+    cli_expect_comparison(
+      cmp, compare_pagerank(expected_before$forward, expected_after$forward)
     )
-    rows <- match(cmp$node_name, unrounded$node_name)
-    expect_equal(cmp$pagerank_b, unrounded$pagerank_b[rows])
-    expect_equal(cmp$delta, unrounded$delta[rows])
   })
 
   it("compares CheiRank with --metric cheirank", {
@@ -434,7 +430,7 @@ describe("cli number and JSON encoding", {
       .cli_format_num(c(0.1, 1 / 3, 1e-20, 0, 272.214825628921)),
       c("0.1", "0.333333333333333", "1e-20", "0", "272.214825628921")
     )
-    # Noise past the 15th digit is gone, so near-equal scores tie.
+    # Noise past the 15th digit is gone.
     expect_identical(
       .cli_format_num(0.1 + 1e-17), .cli_format_num(0.1)
     )
@@ -578,8 +574,8 @@ describe("cli input errors", {
   edges_csv <- cli_csv(cli_small_edges())
   no_placement_csv <- cli_csv(cli_small_edges()[c("from", "to")])
 
-  expect_input_error <- function(args, pattern) {
-    err <- expect_error(cli(args), pattern)
+  expect_input_error <- function(args, pattern, ...) {
+    err <- expect_error(cli(args), pattern, ...)
     expect_false(inherits(err, "pagerankr_cli_usage"))
   }
 
@@ -635,7 +631,8 @@ describe("cli input errors", {
       paste0(
         "scores file '", blank_score,
         "' has a blank pagerank cell in data row 2"
-      )
+      ),
+      fixed = TRUE # a path on Windows has backslashes
     )
     blank_node <- cli_csv(
       data.frame(node_name = c(NA, "y"), pagerank = c(0.6, 0.4)),
@@ -649,7 +646,8 @@ describe("cli input errors", {
     )
     expect_input_error(
       c("compare", good, repeated),
-      paste0("scores file '", repeated, "' lists node_name 'x' more than once")
+      paste0("scores file '", repeated, "' lists node_name 'x' more than once"),
+      fixed = TRUE
     )
     # Only the compared metric's column has to be complete.
     blank_other <- cli_csv(

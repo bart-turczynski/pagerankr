@@ -76,8 +76,8 @@ with a \code{weight} column.
 \item \verb{--out FILE}: write the CSV to \code{FILE} instead of standard output.
 }
 
-The output has one row per scored node, highest written PageRank first and
-rows that print the same PageRank in \code{node_name} order:
+The output has one row per scored node, highest PageRank first. Nodes whose
+PageRank differs by no more than rounding error are in \code{node_name} order:
 \describe{
 \item{\code{node_name}}{The node, after URL cleaning.}
 \item{\code{pagerank}}{Its PageRank. The column sums to 1.}
@@ -113,16 +113,9 @@ row of the CSV. A missing value is \code{null}.
 \section{Precision}{
 
 Both commands write numbers with 15 significant digits, R's own CSV
-precision. Nodes in equivalent positions in the graph get scores that differ
-only by floating-point noise past that digit; written out, they are usually
-equal, so \code{compare} ranks them as ties instead of ordering them by the
-noise. Rounding makes a difference between platforms unlikely, not
-impossible: two values either side of a rounding boundary still print
-differently. A comparison of the written scores matches \code{\link[=compare_pagerank]{compare_pagerank()}}
-run on the scores rounded to 15 significant digits. Its ranks and
-\code{spearman_rho} are computed on the written, rounded values, so they can
-differ from \code{\link[=compare_pagerank]{compare_pagerank()}} run on the full-precision scores wherever
-scores differ only by floating-point noise.
+precision. Nodes in equivalent positions in the graph can still print scores
+that differ in the last digits. \code{compare} gives them the same rank, as
+\code{\link[=compare_pagerank]{compare_pagerank()}} does.
 }
 
 \section{Exit status}{

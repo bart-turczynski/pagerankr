@@ -159,13 +159,10 @@ prior_rules <- function(
 #' @keywords internal
 #' @noRd
 .seed_rules <- function(args, fun, column) {
-  bound <- .simulate_bind_pagerank_args(
-    c(list(edge_list_df = NULL, prior_df = NULL), args)
+  bound <- do.call(
+    .bind_pagerank, c(list(edge_list_df = NULL, prior_df = NULL), args)
   )
-  rules <- .settings_with_preset(
-    "prior_rules", bound$prior_rules,
-    .pr_resolve_preset(bound$preset)$prior_rules
-  )
+  rules <- bound$frame$prior_rules
   if ("weight_col" %in% names(rules)) {
     stop(
       "Leave `weight_col` out of `prior_rules`: `", fun, "()` builds the ",

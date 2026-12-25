@@ -13,7 +13,9 @@
 # duplicate_edge_policy default, pr_dup_count_weighted for the removed
 # "aggregate" case) and #51 (a `...` name nothing takes is an error:
 # pr_dots_bad, cp_reserved_dot and the *_dot_stage_formal* cases) and #53 (a
-# message on pages without a starting share: trustrank, topic_feeder).
+# message on pages without a starting share: trustrank, topic_feeder) and #63
+# (the counts of the transition audit in ten cases with noindex, blocked or
+# dead pages, nofollow links or leaked folds).
 #
 # Usage:
 #   Rscript --vanilla data-raw/pagerank-pipeline-goldens.R <root> [--write]

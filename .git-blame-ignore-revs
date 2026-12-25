@@ -1,0 +1,6 @@
+# Commits that only move or reformat code. GitLab's blame view skips them; for
+# git blame: git config blame.ignoreRevsFile .git-blame-ignore-revs
+# Code that moved to another file also needs git blame -C.
+
+# Split up R/pagerank.R, moving code only (#48)
+02be2812f1e30906900709252cc1aae38f12b36f

@@ -162,10 +162,10 @@ test_that("a sweep prepares once and diagnoses each distinct damping factor", {
   count <- new.env()
   count$preparations <- 0L
   count$diagnostics <- 0L
-  prepare <- .pagerank_prepare
+  prepare <- .prepare_graph
   diagnose <- .build_convergence_attr
   local_mocked_bindings(
-    .pagerank_prepare = function(...) {
+    .prepare_graph = function(...) {
       count$preparations <- count$preparations + 1L
       prepare(...)
     },
@@ -182,11 +182,12 @@ test_that("a sweep prepares once and diagnoses each distinct damping factor", {
   expect_identical(count$preparations, 2L)
   expect_identical(count$diagnostics, 5L)
 
-  # Options outside the supported set still reach the public wrapper.
+  # Every other option too: here a short name, tables and an igraph option.
   damping_sensitivity(
-    edges, c(0.6, 0.8), clean_urls = FALSE, pr_value_col = "value"
+    edges, c(0.6, 0.8), clean = FALSE, pr_value_col = "value",
+    redirects_df = data.frame(from = "C", to = "D"), preset = "raw"
   )
-  expect_identical(count$preparations, 4L)
+  expect_identical(count$preparations, 3L)
 })
 
 test_that("projected sweeps retain full diagnostics and scores by name", {

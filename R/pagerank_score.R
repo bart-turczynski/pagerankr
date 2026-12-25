@@ -120,58 +120,10 @@
     damping = prepared$damping
   )
 
-  # The transition audit / provenance object, assembled from the counts the
-  # preparation captured and the masses measured above. As an attribute, the
-  # return value stays the same data frame with the same columns.
-  graph <- prepared$graph
-  prior <- prepared$prior
-  audit <- prepared$audit
+  # As an attribute, so the return value stays the same data frame with the
+  # same columns.
   attr(pagerank_results, "transition_audit") <- .build_transition_audit(
-    pagerank_results = pagerank_results,
-    current_edge_list = graph$edge_list_df,
-    folded_prior_df = prior$prior_df,
-    vertices_for_pagerank_df = graph$vertices_df,
-    node_col_name = graph$node_col,
-    effective_weight_col = graph$weight_col,
-    weight_col = audit$weight_col,
-    n_input_rows = audit$n_input_rows,
-    n_edges = audit$n_edges,
-    duplicate_edge_policy = audit$duplicate_edge_policy,
-    instance_count_col = audit$instance_count_col,
-    n_duplicate_instances = audit$n_duplicate_instances,
-    duplicate_edges = audit$duplicate_edges,
-    n_rows_na = audit$n_rows_na,
-    n_rows_duplicate = audit$n_rows_duplicate,
-    n_self_loops = audit$n_self_loops,
-    robots_blocked_urls = states$robots_blocked_urls,
-    status_dead_urls = states$status_dead_urls,
-    mass_evaporated = .stripped$mass_evaporated,
-    mass_leaked = .stripped$mass_leaked,
-    mass_hidden = .stripped$mass_hidden,
-    out_of_scope_fold = audit$out_of_scope_fold,
-    oos_sources = audit$oos_sources,
-    oos_targets = audit$oos_targets,
-    oos_signals = audit$oos_signals,
-    oos_applied = audit$oos_applied,
-    collisions_df = audit$collisions_df,
-    self_loops = audit$self_loops,
-    drop_isolates_flag = audit$drop_isolates_flag,
-    reverse = graph$reverse,
-    nofollow_col = audit$nofollow_col,
-    nofollow_action = audit$nofollow_action,
-    robots_blocked_action = states$robots_blocked_action,
-    prior_uniform_share = prior$uniform_share,
-    prior_transform = prior$transform,
-    prior_inject_unmatched = prior$inject_unmatched,
-    prior_exclude_waste = prior$exclude_waste,
-    has_redirects = audit$has_redirects,
-    has_canonicals = audit$has_canonicals,
-    indexability_df = states$indexability_df,
-    status_df = states$status_df,
-    preset = audit$preset,
-    placement = audit$placement,
-    boilerplate = audit$boilerplate,
-    position = audit$position
+    results = pagerank_results, mass = .stripped, prepared = prepared
   )
   attr(pagerank_results, "convergence") <- convergence
 

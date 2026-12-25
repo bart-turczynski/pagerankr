@@ -39,6 +39,20 @@ canonicalization_surface_diff <- function(
   )
 }
 
+# rurl's built-in tracking parameters, which query_handling = "filter" drops
+# from the node key. The same in rurl 3.1.0 (CRAN) and on rurl's main at
+# b563b4a0 (toward 4.0.0). An entry with `*` is a pattern.
+tracking_params <- c(
+  "utm_*", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "gad_source",
+  "_gl", "fbclid", "msclkid", "twclid", "ttclid", "yclid", "igshid",
+  "mc_cid", "mc_eid", "_hsenc", "_hsmi", "mkt_tok"
+)
+
+# The guards on rurl itself (its arguments, their defaults, its tracking
+# parameters) skip on CRAN: a rurl release that changes one would otherwise
+# fail the pagerankr that is on CRAN by then. The gate and CI set NOT_CRAN, and
+# the gate fails on any skip, so they always run there.
+
 describe("canonical_profile", {
   it("pins every node-identity rurl::get_clean_url knob explicitly", {
     profile <- canonical_profile()
@@ -59,7 +73,7 @@ describe("canonical_profile", {
     expect_equal(profile$case_handling, "lower_host")
   })
 
-  it("overrides only the identity knobs; mirrors defaults otherwise", {
+  it("overrides the identity knobs", {
     profile <- canonical_profile()
     # Intentional overrides. `url_standard` is where identity semantics live;
     # `path_encoding = "keep"` holds the presentation dial at its only
@@ -72,9 +86,14 @@ describe("canonical_profile", {
     expect_identical(profile$port_handling, "strip_default")
     expect_identical(profile$host_encoding, "idna")
     expect_identical(profile$query_handling, "filter")
+    # `?a=1&b=2` and `?b=2&a=1` are two URLs in the standard, so two nodes.
+    expect_false(profile$sort_params)
+  })
 
-    # Every other knob still equals rurl's current default (so those stay
-    # drift-guarded; a future default change surfaces here).
+  it("mirrors rurl's defaults for every other knob", {
+    # Those stay drift-guarded: a future default change surfaces here.
+    skip_on_cran()
+    profile <- canonical_profile()
     defaults <- formals(rurl::get_clean_url)
     overridden <- c(
       "path_normalization", "path_encoding", "url_standard",
@@ -93,11 +112,13 @@ describe("canonical_profile", {
   })
 
   it("flags any rurl knob the profile has neither pinned nor triaged", {
-    # Surface guard against ADDITIONS. The two tests above both iterate over
-    # `names(profile)`, so an argument rurl grows but pagerankr has never
-    # considered is invisible to them (rurl 2.7.0 added four). Read rurl's own
-    # formals instead: a new argument fails here until it is deliberately
-    # pinned in canonical_profile() or listed in triaged_unpinned_args.
+    skip_on_cran()
+    # Surface guard against ADDITIONS. The tests of the identity knobs and of
+    # rurl's defaults iterate over `names(profile)`, so an argument rurl grows
+    # but pagerankr has never considered is invisible to them (rurl 2.7.0 added
+    # four). Read rurl's own formals instead: a new argument fails here until it
+    # is deliberately pinned in canonical_profile() or listed in
+    # triaged_unpinned_args.
     diff <- canonicalization_surface_diff(names(formals(rurl::get_clean_url)))
     expect_identical(
       diff$added, character(0),
@@ -111,6 +132,7 @@ describe("canonical_profile", {
   })
 
   it("flags any argument rurl has dropped since pagerankr triaged it", {
+    skip_on_cran()
     # Surface guard against REMOVALS -- the direction the additions-only
     # `setdiff` above is blind to. A shrinking surface is the realistic case:
     # the `Imports: rurl` floor is satisfied by releases that predate the
@@ -148,11 +170,11 @@ describe("canonical_profile", {
   it("surface diff detects removals as well as additions", {
     # Regression test for the guard itself: the original one-directional
     # `setdiff` returned character(0) for both "nothing changed" and
-    # "arguments disappeared". Stub the formal names rather than downgrading
-    # rurl for real.
-    actual <- names(formals(rurl::get_clean_url))
+    # "arguments disappeared". Stub the names of the arguments rather than
+    # downgrading rurl for real.
+    actual <- c(names(canonical_profile()), triaged_unpinned_args)
 
-    # Baseline: the real surface is fully accounted for in both directions.
+    # Baseline: a surface fully accounted for in both directions.
     clean <- canonicalization_surface_diff(actual)
     expect_identical(clean$added, character(0))
     expect_identical(clean$removed, character(0))
@@ -178,7 +200,7 @@ describe("canonical_profile", {
   it("accepts an optional alias whether or not the installed rurl has it", {
     # The Imports floor admits rurl releases on both sides of an alias's
     # introduction, so the guard must pass with and without it.
-    base <- setdiff(names(formals(rurl::get_clean_url)), triaged_optional_args)
+    base <- c(names(canonical_profile()), triaged_unpinned_args)
     none <- list(added = character(0), removed = character(0))
     expect_identical(canonicalization_surface_diff(base), none)
     expect_identical(
@@ -187,6 +209,7 @@ describe("canonical_profile", {
   })
 
   it("triages path_normalisation only because it is a true alias", {
+    skip_on_cran()
     skip_if_not(
       "path_normalisation" %in% names(formals(rurl::get_clean_url)),
       "the installed rurl predates the path_normalisation alias"
@@ -200,6 +223,46 @@ describe("canonical_profile", {
       url,
       path_normalization = "dot_segments", path_normalisation = "none"
     ))
+  })
+
+  it("flags any change to rurl's list of tracking parameters", {
+    # The list is part of node identity, and rurl can change it without
+    # touching an argument. An added name merges pages that were two nodes, a
+    # removed one splits them.
+    skip_on_cran()
+    lookup <- get0(
+      ".resolve_query_denylist", asNamespace("rurl"),
+      mode = "function"
+    )
+    expect_false(is.null(lookup), info = paste(
+      "rurl moved its list of tracking parameters.",
+      "Find it and read it here again."
+    ))
+    actual <- lookup()
+    added <- setdiff(actual, tracking_params)
+    removed <- setdiff(tracking_params, actual)
+    expect_identical(c(added, removed), character(0), info = paste0(
+      "rurl ", utils::packageVersion("rurl"), " added [", toString(added),
+      "] to its tracking parameters and removed [", toString(removed),
+      "]. This renames pages: add a NEWS line and update tracking_params."
+    ))
+  })
+
+  it("drops every tracking parameter from the key", {
+    skip_on_cran()
+    # `*` stands for any ending.
+    params <- sub("*", "source", tracking_params, fixed = TRUE)
+    urls <- paste0("https://example.com/a?", params, "=x&c=1")
+    keys <- clean_url_columns(data.frame(url = urls), columns = "url")$url
+    expect_identical(
+      unname(keys), rep("https://example.com/a?c=1", length(urls))
+    )
+  })
+
+  it("keeps reordered queries apart", {
+    urls <- c("https://example.com/a?a=1&b=2", "https://example.com/a?b=2&a=1")
+    keys <- clean_url_columns(data.frame(url = urls), columns = "url")$url
+    expect_identical(unname(keys), urls)
   })
 
   it("keeps what identifies the resource and drops what does not", {

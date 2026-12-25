@@ -104,35 +104,17 @@ compute_hits <- function(edge_list_df,
   .validate_compute_hits_scalars(scale, node_cols)
   .validate_weight_col(weight_col, edge_list_df)
 
-  # --- Empty result template ---
   empty_result <- .empty_hits_result(node_cols)
-
-  defined_nodes <- .resolve_defined_nodes(vertices_df, vertex_col_name)
-
-  # --- Prepare edges (remove NAs, extract aligned weights) ---
-  prepared <- .prepare_hits_edges(
-    edge_list_df, from_col, to_col, weight_col, weight_validation
+  current_graph <- .build_pagerank_input(
+    edge_list_df, vertices_df, vertex_col_name, from_col, to_col,
+    weight_col = weight_col, weight_validation = weight_validation
   )
-  valid_edges_df <- prepared$edges
-  weight_vector <- prepared$weights
-
-  # --- Build graph ---
-  if (nrow(valid_edges_df) == 0 && is.null(defined_nodes)) {
-    return(empty_result)
-  }
-
-  current_graph <- .build_hits_graph(
-    valid_edges_df, defined_nodes, weight_vector
-  )
-
-  if (igraph::vcount(current_graph) == 0) {
+  if (is.null(current_graph)) {
     return(empty_result)
   }
 
   # --- Compute HITS ---
-  .run_hits_scores(
-    current_graph, scale, weight_vector, node_cols, empty_result, ...
-  )
+  .run_hits_scores(current_graph, scale, node_cols, empty_result, ...)
 }
 
 # --- Internal helpers for compute_hits() -------------------------------------
@@ -200,90 +182,16 @@ compute_hits <- function(edge_list_df,
   )
 }
 
-#' Resolve the user-supplied vertex set (or NULL) for compute_hits()
-#' @noRd
-.resolve_defined_nodes <- function(vertices_df, vertex_col_name) {
-  defined_nodes <- NULL
-  if (!is.null(vertices_df) && nrow(vertices_df) > 0 &&
-        vertex_col_name %in% names(vertices_df)) {
-    defined_nodes <- unique(
-      stats::na.omit(as.character(vertices_df[[vertex_col_name]]))
-    )
-    if (length(defined_nodes) == 0) defined_nodes <- NULL
-  }
-  defined_nodes
-}
-
-#' Prepare the edge data frame (drop NA endpoints, extract aligned weights)
-#' @noRd
-.prepare_hits_edges <- function(edge_list_df, from_col, to_col,
-                                weight_col, weight_validation) {
-  if (nrow(edge_list_df) == 0) {
-    valid_edges_df <- data.frame(
-      matrix(ncol = 2, nrow = 0, dimnames = list(NULL, c(from_col, to_col)))
-    )
-    valid_edges_df[[from_col]] <- character(0)
-    valid_edges_df[[to_col]] <- character(0)
-    return(list(edges = valid_edges_df, weights = NULL))
-  }
-
-  cols_to_keep <- c(from_col, to_col)
-  if (!is.null(weight_col)) cols_to_keep <- c(cols_to_keep, weight_col)
-  edges_for_graph <- edge_list_df[, cols_to_keep, drop = FALSE]
-  edges_for_graph[[from_col]] <- as.character(edges_for_graph[[from_col]])
-  edges_for_graph[[to_col]] <- as.character(edges_for_graph[[to_col]])
-
-  na_in_edges <- is.na(edges_for_graph[[from_col]]) |
-    is.na(edges_for_graph[[to_col]])
-  valid_edges_df <- edges_for_graph[!na_in_edges, , drop = FALSE]
-
-  weight_vector <- NULL
-  if (!is.null(weight_col) && nrow(valid_edges_df) > 0) {
-    validate_edge_weights(
-      edge_list_df = valid_edges_df,
-      weight_col = weight_col,
-      from_col = from_col,
-      action = weight_validation
-    )
-    weight_vector <- valid_edges_df[[weight_col]]
-    valid_edges_df <- valid_edges_df[, c(from_col, to_col), drop = FALSE]
-  }
-
-  list(edges = valid_edges_df, weights = weight_vector)
-}
-
-#' Build the directed igraph graph from prepared edges / vertices
-#' @noRd
-.build_hits_graph <- function(valid_edges_df, defined_nodes, weight_vector) {
-  if (nrow(valid_edges_df) > 0) {
-    current_graph <- igraph::graph_from_data_frame(
-      d = valid_edges_df,
-      directed = TRUE,
-      vertices = defined_nodes
-    )
-    if (!is.null(weight_vector)) {
-      igraph::E(current_graph)$weight <- weight_vector
-    }
-  } else {
-    current_graph <- igraph::make_empty_graph(
-      n = length(defined_nodes), directed = TRUE
-    )
-    igraph::V(current_graph)$name <- defined_nodes
-  }
-  current_graph
-}
-
 #' Run igraph::hits_scores() and assemble the output data frame
 #' @noRd
-.run_hits_scores <- function(current_graph, scale, weight_vector,
-                             node_cols, empty_result, ...) {
-  # hits_scores() returns hub and authority in one pass. Weights are passed
-  # explicitly; igraph would also read E(graph)$weight when weights is NULL.
+.run_hits_scores <- function(current_graph, scale, node_cols, empty_result,
+                             ...) {
+  # hits_scores() returns hub and authority in one pass, and reads the weights
+  # of the links from the graph.
   hits_out <- tryCatch(
     igraph::hits_scores(
       graph = current_graph,
       scale = scale,
-      weights = weight_vector,
       ...
     ),
     error = function(e) {

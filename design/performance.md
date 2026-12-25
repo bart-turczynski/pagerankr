@@ -27,11 +27,12 @@ Keep timings informational. Test deterministic preparation counts and
 
 ## Safe reuse
 
-Start with damping-only sweeps and one prepared graph per call. Check
-that all other effective arguments are identical. Fall back to independent
-calls for unknown options or changes to identities, policies, weights,
-direction, vertices or priors. Recompute diagnostics at each damping.
-Test interleaved models and one-model overhead. Avoid persistent caches.
+Topics, sweeps and grids share a prepared graph through
+`.prepare_graph_once()` (`R/pagerank_run.R`), only when every value the graph
+is made from is identical. Priors, damping and the solver's options are not
+among them, except the pages that `inject_unmatched` adds. Every run settles
+its own arguments and gets its own diagnostics. Test each new setting in
+`test-shared-graph.R`, with models in turn. Avoid persistent caches.
 
 Scale to 100,000 and one million edges as memory permits. Include skewed
 degrees, repeated URLs, isolates and dangling nodes. Stop before exhausting

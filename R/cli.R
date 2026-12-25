@@ -62,8 +62,8 @@
 #'   with a `weight` column.
 #' * `--out FILE`: write the CSV to `FILE` instead of standard output.
 #'
-#' The output has one row per scored node, highest written PageRank first and
-#' rows that print the same PageRank in `node_name` order:
+#' The output has one row per scored node, highest PageRank first. Nodes whose
+#' PageRank differs by no more than rounding error are in `node_name` order:
 #' \describe{
 #'   \item{`node_name`}{The node, after URL cleaning.}
 #'   \item{`pagerank`}{Its PageRank. The column sums to 1.}
@@ -95,16 +95,9 @@
 #'
 #' @section Precision:
 #' Both commands write numbers with 15 significant digits, R's own CSV
-#' precision. Nodes in equivalent positions in the graph get scores that differ
-#' only by floating-point noise past that digit; written out, they are usually
-#' equal, so `compare` ranks them as ties instead of ordering them by the
-#' noise. Rounding makes a difference between platforms unlikely, not
-#' impossible: two values either side of a rounding boundary still print
-#' differently. A comparison of the written scores matches [compare_pagerank()]
-#' run on the scores rounded to 15 significant digits. Its ranks and
-#' `spearman_rho` are computed on the written, rounded values, so they can
-#' differ from [compare_pagerank()] run on the full-precision scores wherever
-#' scores differ only by floating-point noise.
+#' precision. Nodes in equivalent positions in the graph can still print scores
+#' that differ in the last digits. `compare` gives them the same rank, as
+#' [compare_pagerank()] does.
 #'
 #' @section Exit status:
 #' The script exits 0 on success, 2 on a usage error (an unknown command or
@@ -574,11 +567,10 @@ cli <- function(args = commandArgs(trailingOnly = TRUE)) {
   invisible(NULL)
 }
 
-#' Join forward PageRank and CheiRank, highest written PageRank first
+#' Join forward PageRank and CheiRank, highest PageRank first
 #'
-#' Rows are ordered on the PageRank as written (15 significant digits), then
-#' on `node_name`, so rows that print the same score are not ordered by the
-#' noise past the 15th digit.
+#' Rows with the same PageRank are ordered on `node_name`; see `.score_level()`
+#' for what counts as the same.
 #'
 #' @keywords internal
 #' @noRd
@@ -588,11 +580,10 @@ cli <- function(args = commandArgs(trailingOnly = TRUE)) {
     data.frame(node_name = reverse$node_name, cheirank = reverse$pagerank),
     by = "node_name", all = TRUE
   )
-  written <- as.numeric(.cli_format_num(scores$pagerank))
-  scores <- scores[
-    order(-written, scores$node_name, method = "radix"), ,
-    drop = FALSE
-  ]
+  highest_first <- order(
+    -.score_level(scores$pagerank), scores$node_name, method = "radix"
+  )
+  scores <- scores[highest_first, , drop = FALSE]
   row.names(scores) <- NULL
   scores
 }
@@ -661,12 +652,9 @@ cli <- function(args = commandArgs(trailingOnly = TRUE)) {
 #' Format doubles with 15 significant digits; non-finite values become `NA`
 #'
 #' Fifteen digits is R's own CSV precision. It is deliberately not the 17 a
-#' double needs to round-trip: scores of nodes in equivalent graph positions
-#' differ only by floating-point noise past the 15th digit, and on platforms
-#' where R reads decimals with double rather than extended precision a 17-digit
-#' value can come back one unit in the last place off. Either way the ranks
-#' `compare` computes from such near-ties would depend on the noise and the
-#' platform; at 15 digits they are ties.
+#' double needs to round-trip: the digits past the 15th are noise, and on
+#' platforms where R reads decimals with double rather than extended precision
+#' a 17-digit value can come back one unit in the last place off.
 #'
 #' @keywords internal
 #' @noRd

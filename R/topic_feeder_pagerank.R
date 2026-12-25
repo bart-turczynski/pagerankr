@@ -158,7 +158,7 @@ topic_feeder_pagerank <- function(edge_list_df,
     )
   )
   audit <- attr(res, "transition_audit")
-  res <- res[order(-res$pagerank, res$node_name), , drop = FALSE]
+  res <- res[order(-.score_level(res$pagerank), res$node_name), , drop = FALSE]
   row.names(res) <- NULL
   attr(res, "transition_audit") <- audit
   res

@@ -175,24 +175,16 @@ difference in PageRank mixes the intervention with the arithmetic of a smaller
 graph.
 
 ```{r deltas}
-ranked <- function(x) {
-  d <- data.frame(
-    url  = x$node_name,
-    pr   = x$pagerank,
-    stringsAsFactors = FALSE
-  )
-  d$rank <- rank(-d$pr, ties.method = "min")
-  d
-}
-
-moves <- merge(
-  ranked(ed_before), ranked(ed_after),
-  by = "url", suffixes = c("_before", "_after")
+moves <- compare_pagerank(
+  ed_before, ed_after,
+  label_a = "before", label_b = "after"
 )
-moves$change <- round(100 * (moves$pr_after / moves$pr_before - 1))
+moves$change <- round(moves$pct_change)
 
-# Rank over everything scored; report internal pages only.
-moves <- moves[grepl("reviews-microsite", moves$url, fixed = TRUE), ]
+# Ranks count everything scored; report internal pages of both crawls only.
+is_internal <- grepl("reviews-microsite", moves$node_name, fixed = TRUE)
+moves <- moves[is_internal & !is.na(moves$change), ]
+moves <- moves[order(moves$node_name), ]
 nrow(moves)
 ```
 
@@ -200,14 +192,12 @@ Sixty-two pages appear in both crawls. The four biggest losses:
 
 ```{r losers}
 show <- function(d) {
-  d$page <- sub("^https://[^/]+", "", d$url)
-  cols <- c(
-    "page", "pr_before", "pr_after", "change",
-    "rank_before", "rank_after"
+  out <- data.frame(
+    page = sub("^https://[^/]+", "", d$node_name),
+    pr_before = round(d$pagerank_before, 3),
+    pr_after = round(d$pagerank_after, 3),
+    d[c("change", "rank_before", "rank_after")]
   )
-  out <- d[, cols]
-  out$pr_before <- round(out$pr_before, 3)
-  out$pr_after  <- round(out$pr_after, 3)
   print(out, row.names = FALSE)
 }
 
@@ -262,16 +252,16 @@ Now score both crawls without the placement filter.
 
 ```{r fullgraph}
 full <- merge(
-  ranked(full_before), ranked(full_after),
-  by = "url", suffixes = c("_before", "_after")
+  full_before, full_after,
+  by = "node_name", suffixes = c("_before", "_after")
 )
-full <- full[grepl("reviews-microsite", full$url, fixed = TRUE), ]
+full <- full[grepl("reviews-microsite", full$node_name, fixed = TRUE), ]
 
 c(
   pages       = nrow(full),
   gini_before = round(pr_gini(internal(full_before)$pagerank), 3),
   gini_after  = round(pr_gini(internal(full_after)$pagerank), 3),
-  pearson     = round(cor(full$pr_before, full$pr_after), 4)
+  pearson     = round(cor(full$pagerank_before, full$pagerank_after), 4)
 )
 ```
 

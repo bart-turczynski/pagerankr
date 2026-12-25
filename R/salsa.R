@@ -107,17 +107,10 @@ compute_salsa <- function(edge_list_df,
     node_cols
   )
 
-  defined_nodes <- .compute_salsa_defined_nodes(vertices_df, vertex_col_name)
-  valid_edges_df <- .compute_salsa_prepare_edges(edge_list_df, from_col, to_col)
-
-  # --- Build graph ---
-  if (nrow(valid_edges_df) == 0 && is.null(defined_nodes)) {
-    return(empty_result)
-  }
-
-  current_graph <- .compute_salsa_build_graph(valid_edges_df, defined_nodes)
-
-  if (igraph::vcount(current_graph) == 0) {
+  current_graph <- .build_pagerank_input(
+    edge_list_df, vertices_df, vertex_col_name, from_col, to_col
+  )
+  if (is.null(current_graph)) {
     return(empty_result)
   }
 
@@ -178,63 +171,6 @@ compute_salsa <- function(edge_list_df,
 #' @noRd
 .compute_salsa_is_valid_col <- function(x) {
   is.character(x) && length(x) == 1 && nchar(x) > 0
-}
-
-#' Resolve the defined-node universe from a vertices data frame.
-#'
-#' Returns `NULL` when no usable vertices are supplied.
-#' @keywords internal
-#' @noRd
-.compute_salsa_defined_nodes <- function(vertices_df, vertex_col_name) {
-  if (is.null(vertices_df) || nrow(vertices_df) == 0 ||
-        !(vertex_col_name %in% names(vertices_df))) {
-    return(NULL)
-  }
-  defined_nodes <- unique(
-    stats::na.omit(as.character(vertices_df[[vertex_col_name]]))
-  )
-  if (length(defined_nodes) == 0) {
-    return(NULL)
-  }
-  defined_nodes
-}
-
-#' Prepare the edge frame for graph construction (drop NA endpoints).
-#' @keywords internal
-#' @noRd
-.compute_salsa_prepare_edges <- function(edge_list_df, from_col, to_col) {
-  if (nrow(edge_list_df) == 0) {
-    valid_edges_df <- data.frame(
-      matrix(ncol = 2, nrow = 0, dimnames = list(NULL, c(from_col, to_col)))
-    )
-    valid_edges_df[[from_col]] <- character(0)
-    valid_edges_df[[to_col]] <- character(0)
-    return(valid_edges_df)
-  }
-  edges_for_graph <- edge_list_df[, c(from_col, to_col), drop = FALSE]
-  edges_for_graph[[from_col]] <- as.character(edges_for_graph[[from_col]])
-  edges_for_graph[[to_col]] <- as.character(edges_for_graph[[to_col]])
-  na_in_edges <- is.na(edges_for_graph[[from_col]]) |
-    is.na(edges_for_graph[[to_col]])
-  edges_for_graph[!na_in_edges, , drop = FALSE]
-}
-
-#' Build the directed igraph object from prepared edges / defined nodes.
-#' @keywords internal
-#' @noRd
-.compute_salsa_build_graph <- function(valid_edges_df, defined_nodes) {
-  if (nrow(valid_edges_df) > 0) {
-    return(igraph::graph_from_data_frame(
-      d = valid_edges_df,
-      directed = TRUE,
-      vertices = defined_nodes
-    ))
-  }
-  current_graph <- igraph::make_empty_graph(
-    n = length(defined_nodes), directed = TRUE
-  )
-  igraph::V(current_graph)$name <- defined_nodes
-  current_graph
 }
 
 #' Components of the SALSA bipartite hub/authority graph.

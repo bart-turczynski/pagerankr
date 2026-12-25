@@ -174,8 +174,8 @@ test_that("a negative seed weight identifies the topic before alignment", {
 
 test_that("a topic hands pagerank() what seed_prior() makes of its seeds", {
   seen <- new.env()
-  local_mocked_bindings(pagerank = function(edge_list_df, prior_df, ...) {
-    seen$prior <- prior_df
+  local_mocked_bindings(.run_pagerank = function(run, ...) {
+    seen$prior <- run$frame$prior_df
     data.frame(node_name = "/ai", pagerank = 1)
   })
   # Rows without a URL go before the weights are checked.
@@ -280,10 +280,7 @@ test_that("NA and empty-string topic names are rejected", {
 
 test_that("an internal pagerank() result missing expected columns errors", {
   local_mocked_bindings(
-    pagerank = function(edge_list_df, prior_df, clean_urls, ...) {
-      data.frame(node_name = "a")
-    },
-    .package = "pagerankr"
+    .run_pagerank = function(...) data.frame(node_name = "a")
   )
   expect_error(
     topic_sensitive_pagerank(
@@ -622,12 +619,12 @@ describe("seeds that do not count (#42)", {
     )
   }
 
-  it("prepares and solves once per topic, whatever the rules", {
+  it("prepares once and solves once per topic, whatever the rules", {
     count <- new.env()
-    prepare <- .pagerank_prepare
+    prepare <- .prepare_graph
     solve <- .pagerank_solve
     local_mocked_bindings(
-      .pagerank_prepare = function(...) {
+      .prepare_graph = function(...) {
         count$prepare <- count$prepare + 1L
         prepare(...)
       },
@@ -644,10 +641,14 @@ describe("seeds that do not count (#42)", {
       for (verbose in c(TRUE, FALSE)) {
         count$prepare <- count$solve <- 0L
         with_rules(topics, uniform_share = share, verbose = verbose)
-        expect_identical(count$prepare, 2L * length(topics))
+        expect_identical(count$prepare, 2L)
         expect_identical(count$solve, 2L * length(topics))
       }
     }
+    # Injected seeds are vertices, so each topic has its own graph.
+    count$prepare <- 0L
+    with_rules(topics, inject_unmatched = TRUE)
+    expect_identical(count$prepare, 2L * length(topics))
   })
 
   it("warns, naming the topic, wherever the uniform share comes from", {

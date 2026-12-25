@@ -10,7 +10,7 @@
 #'   'to' columns (or as specified by `redirect_from_col`/`redirect_to_col`).
 #'   If `NULL`, no redirects are applied.
 #' @param clean_urls Logical, whether to clean/normalize URLs using
-#'   \code{rurl::clean_url} before resolving. Default `TRUE`.
+#'   `rurl::get_clean_url()` before resolving. Default `TRUE`.
 #' @param self_loops Character, how to handle self-loops created after
 #'   redirect resolution. One of `"drop"` (default) or `"keep"`.
 #' @param edge_from_col,edge_to_col Names of the from/to columns in
@@ -20,7 +20,7 @@
 #' @param fold_rules What to do with several targets for one page and with
 #'   loops: `"strict"` (default), `"lenient"` or the result of [fold_rules()].
 #' @param rurl_params Named list of additional arguments passed to
-#'   \code{rurl::clean_url} when `clean_urls = TRUE`.
+#'   `rurl::get_clean_url()` when `clean_urls = TRUE`.
 #' @param ... Not used. An argument name from before version 0.2.0 stops with
 #'   its new form.
 #'
