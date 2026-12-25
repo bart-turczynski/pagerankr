@@ -579,7 +579,8 @@ with \code{algo} (forwarded via \code{...}):
 tunable tolerance or iteration cap, and reports no iteration count.}
 \item{\code{"arpack"}}{An iterative eigensolver that honors \code{eps} (the L1
 tolerance) and \code{niter} (the maximum iterations), and reports how many
-iterations it used.}
+iterations it used. When it finds no valid scores, which happens on some
+graphs with few pages, the call stops with an error.}
 }
 
 Modern \code{igraph} (2.x) removed the legacy \code{page_rank()} \code{eps} / \code{niter}

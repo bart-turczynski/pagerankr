@@ -20,7 +20,9 @@
 #'     maximum iteration count and reports the iterations it actually used and
 #'     whether it converged. This is the only back-end on which `eps` and
 #'     `niter` take effect; supplying either to [compute_pagerank()] /
-#'     [pagerank()] therefore transparently selects it.}
+#'     [pagerank()] therefore transparently selects it. On some graphs with
+#'     few pages ARPACK finds a wrong solution; the call then stops with an
+#'     error, and `"prpack"` gives the scores.}
 #' }
 #'
 #' The old `igraph` `eps` / `niter` arguments to `page_rank()` were removed in

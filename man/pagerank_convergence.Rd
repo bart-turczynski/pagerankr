@@ -24,7 +24,9 @@ any way it exposes: there is no iteration count and no tolerance knob, so
 maximum iteration count and reports the iterations it actually used and
 whether it converged. This is the only back-end on which \code{eps} and
 \code{niter} take effect; supplying either to \code{\link[=compute_pagerank]{compute_pagerank()}} /
-\code{\link[=pagerank]{pagerank()}} therefore transparently selects it.}
+\code{\link[=pagerank]{pagerank()}} therefore transparently selects it. On some graphs with
+few pages ARPACK finds a wrong solution; the call then stops with an
+error, and \code{"prpack"} gives the scores.}
 }
 
 The old \code{igraph} \code{eps} / \code{niter} arguments to \code{page_rank()} were removed in

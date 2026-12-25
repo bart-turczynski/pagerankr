@@ -21,7 +21,8 @@
 #'   `eps` / `niter` and reports its iteration count). Supplying `eps` or
 #'   `niter` while leaving `algo` at its default transparently switches to
 #'   `"arpack"`, since PRPACK ignores those controls. See [pagerank_convergence]
-#'   for the trade-offs.
+#'   for the trade-offs. When ARPACK finds no valid scores, which happens on
+#'   some graphs with few pages, the call stops with an error.
 #' @param eps Optional convergence tolerance (L1, the ARPACK `options$tol`).
 #'   When supplied, the solver switches to `"arpack"` and iterates until the
 #'   residual is at or below `eps`. A single finite positive number, or `NULL`
@@ -355,6 +356,7 @@ compute_pagerank <- function(edge_list_df,
     eps, niter, pr_igraph_output$options,
     directed = walk$directed, weights = walk$weights
   )
+  .stop_on_wrong_arpack(full_vector, convergence, damping)
 
   pagerank_df <- .format_pagerank_output(
     pr_igraph_output, pr_node_col, pr_value_col, personalized_vec, graph,
@@ -363,6 +365,41 @@ compute_pagerank <- function(edge_list_df,
   attr(pagerank_df, "convergence") <- convergence
 
   pagerank_df
+}
+
+#' Stop when ARPACK's answer is no probability vector.
+#'
+#' On some small graphs ARPACK gives a vector for another eigenvalue than 1
+#' and reports success. Such a vector sums to 0, so scaling it to a sum of 1
+#' gives scores up to 1e15, negative ones among them. The answer is refused
+#' when it is not finite, negative beyond the tolerance, or off by more than
+#' 100 times the tolerance. A tolerance is counted as at least 1.5e-8, far
+#' above rounding noise.
+#' @param x The full score vector.
+#' @param convergence From `.build_convergence_attr()`.
+#' @keywords internal
+#' @noRd
+.stop_on_wrong_arpack <- function(x, convergence, damping) {
+  if (convergence$algo != "arpack") {
+    return(invisible(NULL))
+  }
+  tol <- max(convergence$tol, sqrt(.Machine$double.eps))
+  # A loose `eps` must not pass a clearly negative score.
+  is_wrong <- !all(is.finite(x)) || min(x) < -min(tol, 1e-3) ||
+    convergence$residual > 100 * tol
+  if (is_wrong) {
+    shown <- function(value) format(value, digits = 3)
+    stop(
+      "The ARPACK solver found no valid scores for this graph: they run from ",
+      shown(min(x)), " to ", shown(max(x)), ", with a residual of ",
+      shown(convergence$residual), ". Use the default solver",
+      if (damping == 1) " and a `damping` below 1",
+      ": leave out `algo`, `eps` and `niter`, as `eps` and `niter` select ",
+      "ARPACK too.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
 }
 
 #' Read the walk settings from the `...` forwarded to `igraph::page_rank()`.
