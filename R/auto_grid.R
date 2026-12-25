@@ -69,13 +69,15 @@ auto_grid <- function(...) {
   )
 }
 
-#' The values to sweep. Some lists are one value: a settings object, and a
-#' `rurl_params` list that holds the parameters themselves.
+#' The values to sweep. Some lists are one value: a settings object, the result
+#' of `pr_preset()`, and a `rurl_params` list that holds the parameters
+#' themselves.
 #' @noRd
 .auto_grid_options <- function(parameter, values) {
   holds_values <- is.list(values) &&
     !all(vapply(values, function(x) is.list(x) || is.null(x), NA))
   one <- inherits(values, "pagerank_settings") ||
+    !is.null(attr(values, "pr_preset_name")) ||
     (parameter == "rurl_params" && holds_values)
   if (one) list(values) else values
 }
@@ -95,7 +97,8 @@ auto_grid <- function(...) {
       code <- gsub(" = ", "=", format(value), fixed = TRUE)
       return(gsub("\"", "", code, fixed = TRUE))
     }
-    paste0(parameter, "=", .auto_grid_text(value))
+    text <- attr(value, "pr_preset_name")
+    paste0(parameter, "=", if (is.null(text)) .auto_grid_text(value) else text)
   }, "")
   twice <- labels[duplicated(labels)]
   if (length(twice) > 0L) {

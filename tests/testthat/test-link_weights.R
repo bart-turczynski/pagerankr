@@ -104,13 +104,27 @@ describe("the link_weights argument", {
     }
   })
 
-  it("lets NULL turn a part of a preset off, without a column", {
-    expect_identical(
-      lw_score(
-        preset = "content",
-        link_weights = link_weights(placement_weights = NULL)
-      )$pagerank,
-      lw_score()$pagerank
+  it("lets NULL turn a part of a preset off, by its column or weights", {
+    plain <- lw_score()$pagerank
+    for (off in list(
+      link_weights(placement_weights = NULL), link_weights(placement_col = NULL)
+    )) {
+      off <- lw_score(preset = "content", link_weights = off)
+      expect_identical(off$pagerank, plain)
+    }
+    mine <- list(link_weights = do.call(link_weights, lw_values))
+    expect_false(identical(lw_score(preset = mine)$pagerank, plain))
+    without <- lw_score(preset = mine, link_weights = link_weights(
+      placement_col = NULL, container_col = NULL, position_col = NULL
+    ))
+    expect_identical(without$pagerank, plain)
+    # What the caller typed is not dropped without a word.
+    expect_error(
+      lw_score(preset = mine, link_weights = link_weights(
+        container_col = NULL, boilerplate_weight = 0.3
+      )),
+      "`boilerplate_weight` in `link_weights` requires `container_col`.",
+      fixed = TRUE
     )
   })
 
@@ -158,6 +172,20 @@ describe("the link_weights argument", {
       ),
       fixed = TRUE
     )
+  })
+
+  it("blames no preset for a setting that was passed as an argument", {
+    content <- pr_preset("content")
+    for (call in list(
+      function() do.call(pagerank, c(list(lw_edges), content)),
+      function() lw_score(link_weights = content$link_weights),
+      function() lw_score(preset = "raw", link_weights = content$link_weights)
+    )) {
+      expect_error(
+        call(),
+        "^`placement_weights` in `link_weights` requires `placement_col`.$"
+      )
+    }
   })
 
   it("explains several old arguments in one sentence", {

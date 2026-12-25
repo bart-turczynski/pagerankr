@@ -236,12 +236,13 @@ pagerank_screaming_frog <- function(bundle,
 }
 
 #' Stop on a fold rule whose table is switched off, naming the switch.
+#' @param changes Redirects from a changeset, which count as a table too.
 #' @noRd
-.sf_check_fold_rules <- function(pr_args) {
+.sf_check_fold_rules <- function(pr_args, changes = NULL) {
   if (!is.null(pr_args[["fold_rules"]])) {
     .resolve_fold_rules(
       pr_args[["fold_rules"]],
-      redirects_df = pr_args[["redirects_df"]],
+      redirects_df = c(pr_args[["redirects_df"]], changes),
       canonicals_df = pr_args[["canonicals_df"]],
       tables = list(
         redirects_df = "`apply_redirects = TRUE`",

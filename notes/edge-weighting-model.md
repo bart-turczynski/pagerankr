@@ -676,7 +676,7 @@ from ≤10-page containers.
 
 **Open question, not a settled result.** Surfaced by the question "can we reverse on content
 only?" while shipping the `content` preset. The answer is yes mechanically —
-`pagerank(edges, preset = "content", placement_col = ..., reverse = TRUE)`, and it is a coherent
+`pagerank(edges, preset = "content", link_weights = link_weights(placement_col = ...), reverse = TRUE)`, and it is a coherent
 operator. But it is **not the same claim** as the forward view, it has a site-dependent blind
 spot, and the empirical behavior was not what anyone predicted.
 

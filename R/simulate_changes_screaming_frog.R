@@ -100,7 +100,7 @@ simulate_changes_screaming_frog <- function(bundle,
     missing(apply_redirects)
   )
   # Redirects in the changeset are a table the rules can work on.
-  if (is.null(redirect_urls_df)) .sf_check_fold_rules(prep$pr_args)
+  .sf_check_fold_rules(prep$pr_args, redirect_urls_df)
 
   .simulate_changes_engine(
     baseline_args = prep$pr_args,

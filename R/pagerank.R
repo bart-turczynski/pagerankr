@@ -55,7 +55,8 @@
 #'   by how often the template repeats them, and by their position on the page:
 #'   the result of [link_weights()], such as
 #'   `link_weights(placement_col = "region", placement_weights = c(nav = 0.1))`.
-#'   `NULL` (default) weighs all links alike. Can't be combined with
+#'   `NULL` (default) names no setting, so all links weigh the same unless
+#'   `preset` says otherwise. Weights from it can't be combined with
 #'   `weight_col`.
 #' @param duplicate_edge_policy How repeated `from -> to` rows are represented
 #'   after URL cleaning, redirect/canonical folding, and domain filtering. One

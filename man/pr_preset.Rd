@@ -18,10 +18,9 @@ named bundle of those arguments describing one recurring \emph{view} of the link
 graph, so a view is a one-liner instead of a hand-assembled argument list.
 }
 \details{
-\code{pr_preset()} returns the bundle as a plain named list, so it is
-inspectable (print it to audit exactly what a preset does) and spliceable
-(\code{do.call(pagerank, c(list(edges), pr_preset("raw")))}). Passing the name
-directly -- \code{pagerank(edges, preset = "raw")} -- is equivalent.
+\code{pr_preset()} returns the bundle as a plain named list. Print it to see
+exactly what a preset does, or change it and pass the result as \code{preset}.
+\code{pagerank(edges, preset = "raw")} and \code{pagerank(edges, preset = pr_preset("raw"))} are the same.
 }
 \section{Presets}{
 
@@ -76,9 +75,11 @@ argument is never silently overridden:
 pagerank(edges, preset = "raw", nofollow_action = "drop")  # "drop" wins
 }\if{html}{\out{</div>}}
 
-In a settings object such as \code{\link[=fold_rules]{fold_rules()}} or \code{\link[=link_weights]{link_weights()}} the rule
-holds setting by setting: the ones you name win, and the preset fills the
-others.
+In a settings object, from \code{\link[=fold_rules]{fold_rules()}}, \code{\link[=link_weights]{link_weights()}} or
+\code{\link[=prior_rules]{prior_rules()}}, the rule holds setting by setting: the ones you name win,
+and the preset fills the others. \code{link_weights = NULL} names none, so the
+preset's weights stay; \code{link_weights(placement_weights = NULL)} turns them
+off.
 
 This holds through the wrappers that forward \code{...} to \code{\link[=pagerank]{pagerank()}}
 (\code{\link[=cheirank]{cheirank()}}, \code{\link[=trustrank]{trustrank()}}, \code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}},

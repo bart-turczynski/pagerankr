@@ -196,14 +196,12 @@ leaves everything else at its default.
 
 ## Inspecting and adapting a bundle
 
-Because a preset is an ordinary list, you can splice it, print it, or use it as
-a starting point:
+Because a preset is an ordinary list, you can print it, or use it as a starting
+point:
 
 ```{r}
-# Splice a bundle into a call
-do.call(pagerank, c(list(edges), pr_preset("raw")))
+pr_preset("raw")
 
-# Start from a preset and adjust
 my_view <- pr_preset("raw")
 my_view$drop_isolates_flag <- TRUE
 pagerank(edges, preset = my_view)

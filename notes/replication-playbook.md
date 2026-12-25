@@ -76,7 +76,7 @@ belong in the graph only if you are deliberately measuring outbound leakage.
 - **Full graph** — every link. This is what a naive audit produces, and on most
   template-driven sites it is mostly a readout of the navigation. Expect it to
   be nearly flat and nearly immovable.
-- **Editorial graph** — `accepted_placements = "Content"`. Links a human chose
+- **Editorial graph** — `link_weights(accepted_placements = "Content")`. Links a human chose
   on that page.
 
 The two answer different questions and routinely disagree. On the case-study

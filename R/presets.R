@@ -4,10 +4,10 @@
 #' named bundle of those arguments describing one recurring *view* of the link
 #' graph, so a view is a one-liner instead of a hand-assembled argument list.
 #'
-#' `pr_preset()` returns the bundle as a plain named list, so it is
-#' inspectable (print it to audit exactly what a preset does) and spliceable
-#' (`do.call(pagerank, c(list(edges), pr_preset("raw")))`). Passing the name
-#' directly -- `pagerank(edges, preset = "raw")` -- is equivalent.
+#' `pr_preset()` returns the bundle as a plain named list. Print it to see
+#' exactly what a preset does, or change it and pass the result as `preset`.
+#' `pagerank(edges, preset = "raw")` and `pagerank(edges, preset =
+#' pr_preset("raw"))` are the same.
 #'
 #' @section Presets:
 #'
@@ -58,9 +58,11 @@
 #' pagerank(edges, preset = "raw", nofollow_action = "drop")  # "drop" wins
 #' ```
 #'
-#' In a settings object such as [fold_rules()] or [link_weights()] the rule
-#' holds setting by setting: the ones you name win, and the preset fills the
-#' others.
+#' In a settings object, from [fold_rules()], [link_weights()] or
+#' [prior_rules()], the rule holds setting by setting: the ones you name win,
+#' and the preset fills the others. `link_weights = NULL` names none, so the
+#' preset's weights stay; `link_weights(placement_weights = NULL)` turns them
+#' off.
 #'
 #' This holds through the wrappers that forward `...` to [pagerank()]
 #' ([cheirank()], [trustrank()], [topic_sensitive_pagerank()],

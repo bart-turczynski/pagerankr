@@ -1018,5 +1018,20 @@ describe("the Screaming Frog wrappers' other arguments", {
         "needs `apply_canonicals = TRUE`", fixed = TRUE
       )
     }
+    # Redirects in the changeset are a table too.
+    change <- function(rules) {
+      simulate_changes_screaming_frog(
+        bundle, apply_redirects = FALSE, apply_canonicals = FALSE,
+        redirect_urls_df = data.frame(
+          from = "https://example.com/a", to = "https://example.com/"
+        ),
+        fold_rules = rules
+      )
+    }
+    expect_no_error(change(fold_rules(loops = "prune_loop")))
+    expect_error(
+      change(fold_rules(canonical_loops = "prune_loop")),
+      "needs `apply_canonicals = TRUE`", fixed = TRUE
+    )
   })
 })

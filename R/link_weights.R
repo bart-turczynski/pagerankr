@@ -4,8 +4,8 @@
 #'   and the first link of a text is clicked more than the last. Pass the result
 #'   to [pagerank()] as `link_weights` to make such links count less.
 #'
-#'   There are three parts, and each one starts with a column of the links table
-#'   that you name:
+#'   There are three parts, and each one reads a column of the links table that
+#'   you name:
 #'
 #'   * **Region** (`placement_col`): menu, header, footer and sidebar links
 #'     count less than links in the main content, by `placement_weights`.
@@ -15,8 +15,11 @@
 #'     earlier one, by `position_transform`.
 #'
 #'   A part you leave out changes nothing, and a column is only read when you
-#'   name it here. When the links already have a column of weights, use
-#'   `weight_col` in [pagerank()] instead; the two can't be combined.
+#'   name it here. `container_col` and `position_col` work on their own;
+#'   `placement_col` needs `placement_weights` or `accepted_placements` beside
+#'   it. When the links already have a column of weights, use `weight_col` in
+#'   [pagerank()] instead. It can't be combined with weights from here, only
+#'   with `accepted_placements`.
 #'
 #' @param placement_col Column with the region of each link: `"content"`,
 #'   `"nav"`, `"header"`, `"footer"` or `"aside"`, in any case. Another label
@@ -50,13 +53,15 @@
 #'   export.
 #' @param position_transform How weights fall with the position:
 #'   \describe{
-#'     \item{`"zipf"`}{(default) `1 / position^position_exponent`. The first
-#'       link keeps its weight, and later ones drop fast.}
+#'     \item{`"zipf"`}{(default) `1 / rank^position_exponent`. The first link
+#'       keeps its weight, and later ones drop fast.}
 #'     \item{`"rank_linear"`}{Evenly, from `1` for the first of `n` links to
 #'       `1 / n` for the last.}
 #'   }
-#'   Positions are ranked per page as crawled, so `/x` and `/x?utm_source=a`
-#'   each have a first link. Needs `position_col`.
+#'   The rank is the place of a link among those of its page that are kept and
+#'   have a position, so positions 5, 10 and 20 count as 1, 2 and 3. Pages are
+#'   taken as crawled: `/x` and `/x?utm_source=a` each have a first link. Needs
+#'   `position_col`.
 #' @param position_exponent How steeply `"zipf"` falls, a positive number.
 #'   Default `1`; more is steeper. Needs `position_col`.
 #' @param position_floor Smallest weight a position can give, in `(0, 1]`.
@@ -81,8 +86,8 @@
 #' ## Settings that need another one
 #'
 #' Each part does nothing without its column, so a setting whose column is
-#' missing stops the call. `NULL` in a column or in `placement_weights` turns
-#' that part off, also when a preset sets it.
+#' missing stops the call. To turn a part off that a preset sets, pass `NULL`
+#' for its column or for `placement_weights`.
 #'
 #' ## With a preset
 #'
@@ -168,10 +173,27 @@ link_weights <- function(
 #' @keywords internal
 #' @noRd
 .resolve_link_weights <- function(value, weight_col = NULL, preset = NULL) {
-  given <- .as_link_weights(value)
+  given <- .drop_parts_off(.as_link_weights(value))
   .check_one_weight(given, weight_col, preset)
   .check_link_columns(given, preset)
   .fill_settings("link_weights", unclass(given))
+}
+
+#' Drop what a preset sets for a part that the caller turned off.
+#'
+#' `container_col = NULL` turns the template part off, so the preset's
+#' `boilerplate_weight` has nothing to work on. A setting the caller typed
+#' stays, and stops the call for want of its column.
+#' @keywords internal
+#' @noRd
+.drop_parts_off <- function(given) {
+  for (column in names(.link_weight_parts)) {
+    if (column %in% names(given) && is.null(given[[column]])) {
+      given[intersect(.link_weight_parts[[column]], attr(given, "general"))] <-
+        NULL
+    }
+  }
+  given
 }
 
 #' Whether any part of the settings gives the links weights.
@@ -238,11 +260,16 @@ link_weights <- function(
   invisible(NULL)
 }
 
-#' Say that a setting the caller never typed came from the preset.
+#' Say that a setting the caller never typed came from the call's preset.
+#'
+#' A setting can also be general because the caller took it out of
+#' `pr_preset()` and passed it as an argument. Then no preset is to blame.
 #' @keywords internal
 #' @noRd
 .preset_hint <- function(given, setting, preset) {
-  if (!setting %in% attr(given, "general")) {
+  bundle <- if (is.character(preset)) pr_preset(preset) else preset
+  sets <- names(bundle[["link_weights"]])
+  if (!setting %in% intersect(attr(given, "general"), sets)) {
     return("")
   }
   label <- .pr_preset_label(preset)

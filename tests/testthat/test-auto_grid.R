@@ -74,6 +74,16 @@ describe("auto_grid", {
     ))
   })
 
+  it("takes a preset as one value, by name or as a bundle", {
+    raw <- pr_preset("raw")
+    one <- auto_grid(preset = raw, damping = c(0.5, 0.85))
+    expect_named(one, c("preset=raw_damping=0.5", "preset=raw_damping=0.85"))
+    expect_identical(one[[1L]]$preset, raw)
+    ids <- c("preset=raw", "preset=content")
+    expect_named(auto_grid(preset = c("raw", "content")), ids)
+    expect_named(auto_grid(preset = list(raw, pr_preset("content"))), ids)
+  })
+
   it("never gives two models one ID", {
     sweep <- function(...) auto_grid(link_weights = list(...))
     weights <- function(...) link_weights(placement_weights = c(...))

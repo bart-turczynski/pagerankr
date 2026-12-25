@@ -17,7 +17,8 @@
 * `fold_rules` replaces the six arguments for redirects and canonicals in 11 functions. It takes `"strict"` (default), `"lenient"` or `fold_rules()`; the old names stop with their new form (#54).
 * Rules for canonicals now follow those for redirects unless `fold_rules()` names them. Add `canonical_duplicates = "strict"` or `canonical_loops = "error"` to keep a different rule (#54).
 * A rule in `fold_rules()` stops with an error when its table is missing or the function can't use it. It was ignored (#54).
-* `link_weights()` replaces the 11 arguments of `pagerank()` for weights by region, template and position. The old names stop with their new form (#54).
+* `link_weights()` replaces 11 arguments of `pagerank()` for weights by region, template and position, two of them also in the Screaming Frog functions. The old names stop with their new form (#54).
+* `pr_preset()` returns settings objects: `pr_preset("content")$placement_weights` is now `pr_preset("content")$link_weights$placement_weights` (#54).
 * A template or position setting in `link_weights()` stops with an error when its column is not named. It was ignored (#54).
 * `prior_rules()` replaces the `prior_` arguments of `pagerank()`, except `prior_df`. `prior_alpha` is now its `uniform_share`. The old names stop with their new form (#54).
 * `transform`, `uniform_share`, `inject_unmatched` and `weight_col` in `prior_rules()` stop with an error without `prior_df`. They were ignored (#54).

@@ -60,13 +60,15 @@ export.}
 
 \item{position_transform}{How weights fall with the position:
 \describe{
-\item{\code{"zipf"}}{(default) \code{1 / position^position_exponent}. The first
-link keeps its weight, and later ones drop fast.}
+\item{\code{"zipf"}}{(default) \code{1 / rank^position_exponent}. The first link
+keeps its weight, and later ones drop fast.}
 \item{\code{"rank_linear"}}{Evenly, from \code{1} for the first of \code{n} links to
 \code{1 / n} for the last.}
 }
-Positions are ranked per page as crawled, so \verb{/x} and \verb{/x?utm_source=a}
-each have a first link. Needs \code{position_col}.}
+The rank is the place of a link among those of its page that are kept and
+have a position, so positions 5, 10 and 20 count as 1, 2 and 3. Pages are
+taken as crawled: \verb{/x} and \verb{/x?utm_source=a} each have a first link. Needs
+\code{position_col}.}
 
 \item{position_exponent}{How steeply \code{"zipf"} falls, a positive number.
 Default \code{1}; more is steeper. Needs \code{position_col}.}
@@ -86,8 +88,8 @@ to the same few pages everywhere, a "related articles" box repeats itself,
 and the first link of a text is clicked more than the last. Pass the result
 to \code{\link[=pagerank]{pagerank()}} as \code{link_weights} to make such links count less.
 
-There are three parts, and each one starts with a column of the links table
-that you name:
+There are three parts, and each one reads a column of the links table that
+you name:
 \itemize{
 \item \strong{Region} (\code{placement_col}): menu, header, footer and sidebar links
 count less than links in the main content, by \code{placement_weights}.
@@ -98,8 +100,11 @@ earlier one, by \code{position_transform}.
 }
 
 A part you leave out changes nothing, and a column is only read when you
-name it here. When the links already have a column of weights, use
-\code{weight_col} in \code{\link[=pagerank]{pagerank()}} instead; the two can't be combined.
+name it here. \code{container_col} and \code{position_col} work on their own;
+\code{placement_col} needs \code{placement_weights} or \code{accepted_placements} beside
+it. When the links already have a column of weights, use \code{weight_col} in
+\code{\link[=pagerank]{pagerank()}} instead. It can't be combined with weights from here, only
+with \code{accepted_placements}.
 }
 \details{
 \subsection{How the parts combine}{
@@ -119,8 +124,8 @@ says.
 \subsection{Settings that need another one}{
 
 Each part does nothing without its column, so a setting whose column is
-missing stops the call. \code{NULL} in a column or in \code{placement_weights} turns
-that part off, also when a preset sets it.
+missing stops the call. To turn a part off that a preset sets, pass \code{NULL}
+for its column or for \code{placement_weights}.
 }
 
 \subsection{With a preset}{

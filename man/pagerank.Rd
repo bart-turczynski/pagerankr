@@ -148,7 +148,8 @@ followed. If \code{NULL} (default), all edges have equal weight.}
 by how often the template repeats them, and by their position on the page:
 the result of \code{\link[=link_weights]{link_weights()}}, such as
 \code{link_weights(placement_col = "region", placement_weights = c(nav = 0.1))}.
-\code{NULL} (default) weighs all links alike. Can't be combined with
+\code{NULL} (default) names no setting, so all links weigh the same unless
+\code{preset} says otherwise. Weights from it can't be combined with
 \code{weight_col}.}
 
 \item{duplicate_edge_policy}{How repeated \code{from -> to} rows are represented
