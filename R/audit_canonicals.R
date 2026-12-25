@@ -215,7 +215,7 @@ audit_fold <- function(redirects_df = NULL,
       "`canonicals_df`"
     ),
     sprintf(
-      "`%s` redirects to `%s` but declares the canonical `%s`",
+      "the redirect of `%s` leads to `%s`, but its canonical to `%s`",
       disagree$source, disagree$redirect_to, disagree$canonical_to
     ),
     .loop_problems(

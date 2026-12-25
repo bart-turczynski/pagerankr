@@ -526,6 +526,15 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     }
   })
 
+  it("adds a link to a table with a list column", {
+    links <- data.frame(from = c("p", "q"), to = c("q", "x"))
+    added <- data.frame(from = "x", to = "p")
+    plain <- simulate_changes(links, add_links_df = added, clean_urls = FALSE)
+    links$notes <- list("one", 2:3)
+    result <- simulate_changes(links, add_links_df = added, clean_urls = FALSE)
+    expect_equal(result$pagerank_proposed, plain$pagerank_proposed)
+  })
+
   it("binds an abbreviated status argument for removals", {
     status <- data.frame(url = c("B", "C"), status_code = c(200L, 503L))
     exact <- simulate_changes(

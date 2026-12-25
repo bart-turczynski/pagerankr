@@ -168,8 +168,8 @@ describe("audit_fold() where scoring would stop (#43)", {
     )
     expect_identical(audit$problems, c(
       paste(
-        "Scoring would stop: `a` redirects to `b` but declares the canonical",
-        "`z`."
+        "Scoring would stop: the redirect of `a` leads to `b`, but its",
+        "canonical to `z`."
       ),
       paste(
         "Scoring would stop: c -> d -> c is a loop in `redirects_df` and",
@@ -291,6 +291,37 @@ describe("those who read the way of a fold (#43)", {
     }
   })
 
+  it("a host filter goes past a loop of both signals, and keeps `www.`", {
+    at <- function(host, ...) {
+      df <- pairs_of(...)
+      data.frame(from = paste0(host, df$from), to = paste0(host, df$to))
+    }
+    kept <- function(host, redirects, canonicals, rules, profile) {
+      lapply(list(pagerank, hits, salsa), function(score) {
+        score(
+          at(host, "q>x"), redirects, canonicals, fold_rules = rules,
+          keep_hosts = host, rurl_params = profile
+        )$node_name
+      })
+    }
+    # The canonical back to y closes a loop, and pruning drops it.
+    plain <- "https://example.com/"
+    for (pages in kept(
+      plain, at(plain, "x>y", "y>z"), at(plain, "z>y"), "lenient",
+      list(scheme_policy = "require", protocol_handling = "strip")
+    )) {
+      expect_setequal(pages, c("example.com/q", "example.com/z"))
+    }
+    # Of two `www.` only one goes, and none is lost to a second cleaning.
+    www <- "https://www.www.example.com/"
+    for (pages in kept(
+      www, at(www, "x>y", "y>z"), at(www, "y>w"),
+      fold_rules(conflicts = "canonical_wins"), list(www_handling = "strip")
+    )) {
+      expect_setequal(pages, paste0("https://www.example.com/", c("q", "z")))
+    }
+  })
+
   it("a host filter reads no host from a fold that wasn't applied", {
     # Without its scheme, the link to y is a token. The redirect from x to y
     # would give it a host, but `"keep"` leaves x alone.
@@ -347,6 +378,43 @@ describe("those who read the way of a fold (#43)", {
     expect_warning(run(), missing, fixed = TRUE)
     expect_warning(run(redirect_urls_df = urls("x>p")), missing, fixed = TRUE)
     expect_warning(run(remove_redirects = url("x")), missing, fixed = TRUE)
+  })
+
+  it("simulate_changes() misses the end of a fold that no graph has", {
+    run <- function(..., links = urls("p>q", "q>x"), removed = url("z")) {
+      simulate_changes(links, remove_urls = removed, ...)
+    }
+    missing <- "Found no matching node for `remove_urls`: https://example.com/z"
+    for (rule in c("keep", "leak")) {
+      expect_warning(
+        run(
+          redirects_df = urls("x>z"), redirect_urls_df = urls("x>p"),
+          fold_rules = fold_rules(out_of_scope = rule)
+        ),
+        missing, fixed = TRUE
+      )
+    }
+    # The only link to x goes with the same change.
+    expect_warning(
+      run(remove_links_df = urls("q>x"), redirect_urls_df = urls("x>z"),
+          on_unknown_target = "allow"),
+      missing, fixed = TRUE
+    )
+  })
+
+  it("simulate_changes() ignores a canonical that a rule dropped", {
+    run <- function(canonicals) {
+      simulate_changes(
+        urls("p>q", "q>x"), redirects_df = urls("x>p"),
+        canonicals_df = canonicals, fold_rules = "lenient",
+        remove_redirects = url("x"), remove_urls = url("x")
+      )
+    }
+    result <- run(urls("q>x", "x>q"))
+    expect_identical(
+      result$node_status[result$node_name == url("x")], "removed-dead"
+    )
+    expect_error(run(urls("x>q")), "Remove the conflicting canonical")
   })
 
   it("simulate_changes() knows a page that only the old graph has", {

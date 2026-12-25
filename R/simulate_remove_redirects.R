@@ -46,7 +46,7 @@
     canonicals$from, canonicals$to,
     rules$canonical_duplicates, rules$canonical_loops
   )
-  conflict <- intersect(dead, fold$hops$from)
+  conflict <- intersect(dead, fold$hops$from[fold$hops$kept])
   if (length(conflict)) {
     stop("Remove the conflicting canonical before modeling a 404 for ",
       toString(conflict), ".", call. = FALSE

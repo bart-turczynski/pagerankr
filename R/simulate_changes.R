@@ -305,7 +305,7 @@ simulate_changes <- function(edge_list_df,
   attr(result, "manifest") <- manifest
   .warn_missing_sources(
     result, remove_keys, redirect_sources, redirect_source_keys,
-    edge_list_df, add_links_df, proposed_redirects, keys
+    edge_list_df, proposed_edges, proposed_redirects, keys
   )
   result
 }
@@ -315,8 +315,8 @@ simulate_changes <- function(edge_list_df,
 # A missing output row alone is inconclusive: a fold or filter can hide a
 # genuine endpoint. Only clean the inputs again for unresolved sources.
 .warn_missing_sources <- function(result, remove_keys, redirect_sources,
-                                  redirect_keys, edges, added, redirects,
-                                  keys) {
+                                  redirect_keys, edges, proposed_edges,
+                                  redirects, keys) {
   manifest <- attr(result, "manifest")
   missing_remove <- !duplicated(remove_keys) &
     !remove_keys %in% result$node_name
@@ -329,14 +329,15 @@ simulate_changes <- function(edge_list_df,
     keys$page(unique(c(as.character(df[["from"]]), as.character(df[["to"]]))))
   }
   crawled <- endpoints(edges)
-  nodes <- c(crawled, endpoints(added))
-  missing_remove <- missing_remove & !remove_keys %in% nodes
-  missing_redirect <- missing_redirect & !redirect_keys %in% nodes
+  proposed <- endpoints(proposed_edges)
+  linked <- c(crawled, proposed)
+  missing_remove <- missing_remove & !remove_keys %in% linked
+  missing_redirect <- missing_redirect & !redirect_keys %in% linked
 
   # A fold can introduce a removed page before vids projects the result.
   # Its intermediate targets can also feed a redirect without a direct edge.
   if (any(missing_remove) || any(missing_redirect)) {
-    inputs <- .simulate_fold_inputs(crawled, nodes, redirects, keys)
+    inputs <- .simulate_fold_inputs(crawled, proposed, redirects, keys)
     missing_remove <- missing_remove & !remove_keys %in% inputs$nodes
     missing_redirect <- missing_redirect & !redirect_keys %in% inputs$sources
   }
@@ -363,20 +364,27 @@ simulate_changes <- function(edge_list_df,
 #'
 #' A page on the way of a fold is no node, only the last one is. But a redirect
 #' can start from any of them, also on the way of a prior that is not injected.
-#' @param crawled,nodes The pages on links before and after the change.
+#' @param crawled,proposed The pages on links before and after the change.
 #' @param redirects The redirects after the change.
 #' @param keys From `.simulate_identity()`.
 #' @return A list: `nodes`, the pages that can be in a graph, and `sources`,
 #'   those a redirect can start from.
 #' @noRd
-.simulate_fold_inputs <- function(crawled, nodes, redirects, keys) {
+.simulate_fold_inputs <- function(crawled, proposed, redirects, keys) {
   rules <- keys$fold_rules()
   canonicals <- keys$pairs(keys$setting("canonicals_df"))
-  fold <- function(redirects) {
-    .compose_fold_map(keys$pairs(redirects), canonicals, rules = rules)
+  fold_for <- function(pages, redirects) {
+    fold <- .compose_fold_map(keys$pairs(redirects), canonicals, rules = rules)
+    if (rules$out_of_scope != "relabel") {
+      # Such a fold is left undone when its end is not on a link.
+      done <- fold$map %in% pages
+      fold$map <- fold$map[done]
+      fold$signal <- fold$signal[done]
+    }
+    fold
   }
-  before <- fold(keys$setting("redirects_df"))
-  after <- fold(redirects)
+  before <- fold_for(crawled, keys$setting("redirects_df"))
+  after <- fold_for(proposed, redirects)
   prior <- keys$setting("prior_df")
   prior_urls <- keys$page(prior[["url"]])
 
@@ -385,12 +393,12 @@ simulate_changes <- function(edge_list_df,
     nodes = c(
       injected,
       .apply_fold_map(c(crawled, injected), before$map),
-      .apply_fold_map(c(nodes, injected), after$map)
+      .apply_fold_map(c(proposed, injected), after$map)
     ),
     sources = c(
       before$redirects$hops$from, prior_urls,
       .hops_taken(before, c(crawled, prior_urls))$to,
-      .hops_taken(after, c(nodes, prior_urls))$to
+      .hops_taken(after, c(proposed, prior_urls))$to
     )
   )
 }
@@ -718,8 +726,7 @@ simulate_changes <- function(edge_list_df,
       base_df[[cn]][rep(NA_integer_, n)]
     }
   }
-  new_rows <- data.frame(filled, check.names = FALSE)
-  rbind(base_df, new_rows)
+  rbind(base_df, list2DF(filled, n))
 }
 
 
