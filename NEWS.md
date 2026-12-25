@@ -27,6 +27,9 @@
 * `uniform_share` replaces `alpha` in `align_prior_to_vertices()` and `ga4_entrance_teleport()`, and `prior_uniform_share` replaces `prior_alpha` in `compute_pagerank()`. The old names stop with an error (#55).
 * `exponent` replaces `alpha` in `transform_weights()` and `transform_edge_weights()`. The old name stops with an error (#55).
 * The transition audit renames two fields of `config`: `prior_alpha` to `prior_uniform_share`, and `position_alpha` under `position` to `position_exponent` (#55).
+* With rurl 4.0.0, URLs with a backslash or with `+` in the query get other default names: `?q=a+b` was `?q=a%2Bb`. Compare only scores made with one rurl version (#67).
+* With rurl 4.0.0, `rurl_params` changes more names. `host_encoding = "keep"` gives `münchen.de` in punycode, and `path_encoding = "decode"` leaves `%2F`, `%25` and `%20` escaped (#67).
+* With rurl 4.0.0, `scheme_relative_handling = "keep"` leaves `//example.com/a` and `url_standard = "rfc3986"` leaves URLs outside ASCII as written. `www_handling = "strip"` keeps `www.gov.uk` (#67).
 
 ## New features
 
@@ -77,12 +80,10 @@
 * `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).
 * `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as on some very small graphs. Scores around 1e15 came back without a word (#56).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.
-* With rurl versions after 3.1.0, explicit `path_encoding = "decode"` preserves `%25` and `%2F` in node keys. The default keeps these paths distinct on both versions.
 * `pagerank()` now matches HTTP statuses from `status_df` and Screaming Frog using the same URL cleaning settings as the graph edges (#21).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` warn when a removal or redirect source matches no node under the chosen URL cleaning settings (#23).
 * With `out_of_scope = "leak"` in `fold_rules()`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).
 * `pagerank_grid()` fills absent columns with `NA`, reserves `model_id` for labels and requires a common score column and consistent column types across models (#28).
-* With rurl versions after 3.1.0, `rurl_params = list(host_encoding = "keep")` no longer splits an IDN host from its punycode form (WHATWG URL, host parsing) (`PAGE-ipvachda`).
 * Case-insensitive matching of Screaming Frog headers, XPath regions, placement labels and hosts no longer depends on the locale (`PAGE-vzetnwuu`).
 * Help pages render their Markdown formatting instead of showing it as literal text (`PAGE-iyfuhqyz`).
 * `salsa()` and `compute_salsa()` now weight scores by components of the bipartite hub/authority graph, not weakly connected components, which gave wrong scores when one split (`PAGE-bboqnfll`).
