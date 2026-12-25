@@ -308,24 +308,15 @@ describe("compute_salsa", {
     expect_error(compute_salsa(list(a = 1)), "must be a data frame")
   })
 
-  it("returns the empty result when the built graph has zero vertices", {
-    # Defensive branch: .compute_salsa_build_graph() cannot itself return a
-    # zero-vertex graph through the public API's validated inputs, so mock it
-    # directly to exercise compute_salsa()'s vcount == 0 guard.
-    edges <- data.frame(from = "A", to = "B")
-    local_mocked_bindings(
-      .compute_salsa_build_graph = function(...) {
-        igraph::make_empty_graph(n = 0, directed = TRUE)
-      }
-    )
-    res <- compute_salsa(edges)
+  it("returns the empty result when there is no graph to score", {
+    res <- compute_salsa(data.frame(from = NA, to = "B"))
     expect_named(res, c("node_name", "hub", "authority"))
     expect_equal(nrow(res), 0)
   })
 
   it("builds an empty-edge graph from defined_nodes (isolate-only universe)", {
     # All edges drop to NA, but vertices_df still supplies a defined-node
-    # universe, so .compute_salsa_build_graph() takes the make_empty_graph()
+    # universe, so .build_pagerank_graph() takes the make_empty_graph()
     # branch instead of graph_from_data_frame().
     edges <- data.frame(from = NA_character_, to = NA_character_)
     verts <- data.frame(node_name = c("X", "Y"))

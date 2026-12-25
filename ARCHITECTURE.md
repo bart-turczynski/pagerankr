@@ -102,7 +102,8 @@ requested rows. `.build_pagerank_input()`, `.run_page_rank()`,
 `test-pagerank-pipeline.R` pins both exports against goldens written before
 the split. Keep the [compatibility checks](design/invariants.md) alongside
 any further extraction. HITS and SALSA share `R/prepare_link_graph.R`. Their
-preparation omits PageRank-specific leak, prior and reverse handling.
+preparation omits PageRank-specific leak, prior and reverse handling. All
+three turn their links into a graph with `.build_pagerank_input()`.
 
 ### Several runs in one call
 

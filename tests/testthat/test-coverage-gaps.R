@@ -194,7 +194,7 @@ describe("resolve_redirects ties", {
 describe("HITS validation and defensive branches", {
   edges <- data.frame(from = c("A", "B", "C"), to = c("B", "C", "A"))
 
-  it(".resolve_defined_nodes drops an all-NA vertex column", {
+  it("drops an all-NA vertex column", {
     res <- compute_hits(
       edges,
       vertices_df = data.frame(node_name = NA_character_)

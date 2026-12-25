@@ -229,16 +229,19 @@ compute_pagerank <- function(edge_list_df,
   empty_pr_result
 }
 
-#' Resolve vertices + edges and build the igraph object to score.
+#' Resolve vertices + edges and build the igraph object to score, also for
+#' [compute_hits()] and [compute_salsa()].
 #'
 #' Returns the graph, or `NULL` when the result should be the empty data frame
 #' (no valid edges and no defined nodes, or an empty / vertex-less graph).
 #' @keywords internal
 #' @noRd
 .build_pagerank_input <- function(edge_list_df, vertices_df, vertex_col_name,
-                                  from_col, to_col, weight_col,
-                                  weight_expected_total, weight_tolerance,
-                                  weight_validation, reverse) {
+                                  from_col, to_col, weight_col = NULL,
+                                  weight_expected_total = NULL,
+                                  weight_tolerance = sqrt(.Machine$double.eps),
+                                  weight_validation = "error",
+                                  reverse = FALSE) {
   defined_nodes <- .compute_defined_nodes(vertices_df, vertex_col_name)
 
   # --- Prepare edges (remove NAs, extract aligned weight vector) ---
