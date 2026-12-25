@@ -153,14 +153,16 @@
   # The orthogonal axis. Placement and recurrence feed one graded axis (via
   # `pmin`); position measures reading order instead and so *multiplies* into
   # the weight. Runs after boilerplate so it composes on top of whatever the
-  # graded axis produced, and before the fold so the per-source choice sets are
-  # still the ones that were crawled. The per-source position index is data the
-  # caller supplies (materialized at ingest); pagerank() never reads order from
+  # graded axis produced. Links are ranked per source page as crawled, so by
+  # the spelling from before URL cleaning (step 1) as well as before the fold
+  # (step 2): a page crawled under two spellings has two lists of links, each
+  # with its own first link. The per-source position index is data the caller
+  # supplies (materialized at ingest); pagerank() never reads order from
   # row order here. See .pr_apply_position() in R/position.R.
   .position <- .pr_apply_position(
     edge_list_df = current_edge_list,
     position_col = position_col,
-    from_col = edge_from_col,
+    source_page = edge_list_df[[edge_from_col]],
     position_transform = position_transform,
     position_alpha = position_alpha,
     position_floor = position_floor,

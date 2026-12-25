@@ -128,7 +128,9 @@
 #'   supersedes by building a weight column of its own.
 #' @param position_transform The reading-order decay applied to `position_col`,
 #'   one of `"zipf"` (default) or `"rank_linear"`, reusing [transform_weights()]
-#'   within each source page's choice set. `"zipf"` gives
+#'   within each source page's choice set. A page crawled under two spellings,
+#'   such as `/x` and `/x?utm_source=a`, has two sets, each ranked on its own.
+#'   `"zipf"` gives
 #'   `weight = 1 / rank^position_alpha` (position 1 keeps weight `1`, later
 #'   positions drop off as a power law); `"rank_linear"` gives
 #'   `weight = (n - rank + 1) / n` across a source's `n` indexed links. Only

@@ -198,7 +198,9 @@ supersedes by building a weight column of its own.}
 
 \item{position_transform}{The reading-order decay applied to \code{position_col},
 one of \code{"zipf"} (default) or \code{"rank_linear"}, reusing \code{\link[=transform_weights]{transform_weights()}}
-within each source page's choice set. \code{"zipf"} gives
+within each source page's choice set. A page crawled under two spellings,
+such as \verb{/x} and \verb{/x?utm_source=a}, has two sets, each ranked on its own.
+\code{"zipf"} gives
 \code{weight = 1 / rank^position_alpha} (position 1 keeps weight \code{1}, later
 positions drop off as a power law); \code{"rank_linear"} gives
 \code{weight = (n - rank + 1) / n} across a source's \code{n} indexed links. Only

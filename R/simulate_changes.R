@@ -11,6 +11,10 @@
 #'   from/to column names as \code{edge_list_df}. Columns present in
 #'   \code{edge_list_df} but absent here are padded with \code{NA} on the added
 #'   rows, so weighted / annotated edge lists keep their schema.
+#'   With \code{position_col}, an added link is ranked among the links its
+#'   page has in the crawl, even when the page is spelled differently there.
+#'   Of several crawled spellings it joins the page name itself, or else the
+#'   one with the most links.
 #'   Default \code{NULL}.
 #' @param remove_links_df Optional data frame of links to remove. Matching is
 #'   by from+to pair. Must have the same from/to column names as
@@ -801,10 +805,38 @@ simulate_changes <- function(edge_list_df,
   }
 
   if (!is.null(add_links_df) && nrow(add_links_df) > 0) {
+    add_links_df[[from_col]] <- .as_crawled(
+      as.character(add_links_df[[from_col]]),
+      as.character(proposed_edges[[from_col]]), edge_key
+    )
     proposed_edges <- .rbind_aligned(proposed_edges, add_links_df)
   }
 
   proposed_edges
+}
+
+
+#' Spell added link sources as the crawl does
+#'
+#' Link position is ranked within each page as crawled, so an added link has to
+#' join its page's list even when it spells the page differently. Of several
+#' crawled spellings, it takes the page name itself, or else the one with the
+#' most links, the first in alphabetical order on a tie.
+#' @param crawled The source of every crawled link.
+#' @noRd
+.as_crawled <- function(urls, crawled, edge_key) {
+  new <- which(!(urls %in% crawled))
+  if (length(new) == 0L) {
+    return(urls)
+  }
+  crawled <- crawled[!is.na(crawled)]
+  spelling <- unique(crawled)
+  key <- edge_key(spelling)
+  n_links <- tabulate(match(crawled, spelling), length(spelling))
+  first <- order(spelling != key, -n_links, spelling, method = "radix")
+  at <- match(edge_key(urls[new]), key[first], incomparables = NA)
+  urls[new] <- ifelse(is.na(at), urls[new], spelling[first][at])
+  urls
 }
 
 

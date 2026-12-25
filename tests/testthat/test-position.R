@@ -10,7 +10,7 @@ apply_pos <- function(edges,
   pagerankr:::.pr_apply_position(
     edge_list_df = edges,
     position_col = position_col,
-    from_col = "from",
+    source_page = edges[["from"]],
     position_transform = transform,
     position_alpha = alpha,
     position_floor = floor,
@@ -97,7 +97,7 @@ describe("the reading-order decay", {
     res <- pagerankr:::.pr_apply_position(
       edge_list_df = edges,
       position_col = NULL,
-      from_col = "from",
+      source_page = edges[["from"]],
       position_transform = "zipf",
       position_alpha = 1,
       position_floor = 0.01,
@@ -225,6 +225,110 @@ describe("pagerank() end to end", {
       pagerank(edges, position_col = "pos", weight_col = "w",
         clean_edge_urls = FALSE),
       "cannot be combined with `position_col`"
+    )
+  })
+})
+
+describe("a source page crawled under two spellings", {
+  # A page with four links, and pages that link back to it.
+  hub <- "https://example.com/x"
+  targets <- paste0("https://example.com/t", 1:4)
+  one <- data.frame(
+    from = c(rep(hub, 4L), targets), to = c(targets, rep(hub, 4L)),
+    pos = c(1:4, rep(NA, 4L))
+  )
+  two <- rbind(
+    one,
+    data.frame(
+      from = rep(paste0(hub, "?utm_source=a"), 4L), to = targets, pos = 1:4
+    )
+  )
+
+  for (transform in c("zipf", "rank_linear")) {
+    for (policy in c("collapse", "count_instances")) {
+      it(paste("scores as under one spelling:", transform, policy), {
+        score <- function(edges) {
+          pagerank(
+            edges, position_col = "pos", position_transform = transform,
+            duplicate_edge_policy = policy
+          )
+        }
+        expected <- score(one)
+        for (rows in list(seq_len(nrow(two)), rev(seq_len(nrow(two))))) {
+          result <- score(two[rows, ])
+          expect_identical(result$node_name, expected$node_name)
+          expect_equal(result$pagerank, expected$pagerank)
+        }
+      })
+    }
+  }
+
+  it("gives the scores the ticket expects", {
+    scores <- pagerank(two, position_col = "pos")
+    expect_equal(
+      scores$pagerank[match(targets, scores$node_name)],
+      c(0.2240757, 0.1270378, 0.0946919, 0.0785189), tolerance = 1e-6
+    )
+  })
+
+  it("counts the two lists as two sources in the audit", {
+    position <- function(edges) {
+      result <- pagerank(edges, position_col = "pos")
+      attr(result, "transition_audit")$config$position
+    }
+    expect_equal(position(one)$n_sources_scored, 1L)
+    expect_equal(position(two)$n_sources_scored, 2L)
+    expect_equal(position(two)$min_position_weight, 0.25)
+  })
+
+  it("keeps the lists apart when placement drops rows first", {
+    menu <- data.frame(from = hub, to = targets[4], pos = NA, region = "nav")
+    result <- pagerank(
+      rbind(menu, cbind(two, region = "content")), position_col = "pos",
+      placement_col = "region", accepted_placements = "content"
+    )
+    expect_equal(result$pagerank, pagerank(one, position_col = "pos")$pagerank)
+  })
+})
+
+describe("link position with simulate_changes()", {
+  it("ranks an added link among its page's links, however it is spelled", {
+    page <- "https://example.com/x"
+    edges <- data.frame(
+      from = c(rep(page, 4), "https://example.com/p1"),
+      to = c(paste0("https://example.com/p", 1:4), page),
+      pos = c(1:4, 1L)
+    )
+    after_adding <- function(source, crawl = edges) {
+      result <- simulate_changes(
+        crawl,
+        add_links_df = data.frame(
+          from = source, to = "https://example.com/new", pos = 5L
+        ),
+        position_col = "pos", on_unknown_target = "allow"
+      )
+      result[order(result$node_name), c("node_name", "pagerank_proposed")]
+    }
+    expected <- after_adding(page)
+    for (source in c("https://EXAMPLE.com/x", paste0(page, "#top"))) {
+      expect_equal(after_adding(source), expected, ignore_attr = TRUE)
+    }
+    # Without the page name, the longest list takes the link, in any order.
+    split <- edges
+    split$from[1:4] <- paste0(page, "?utm_source=", c("a", "b", "b", "b"))
+    moved <- after_adding(page, split)
+    expect_equal(after_adding(page, split[5:1, ]), moved, ignore_attr = TRUE)
+    expect_equal(
+      after_adding(paste0(page, "?utm_source=b"), split), moved,
+      ignore_attr = TRUE
+    )
+    # Of several crawled spellings, the page name's list takes the link.
+    tracked <- edges[1:4, ]
+    tracked$from <- paste0(page, "?utm_source=a")
+    both <- rbind(tracked[1:2, ], edges)
+    expect_equal(
+      after_adding("https://EXAMPLE.com/x", both), after_adding(page, both),
+      ignore_attr = TRUE
     )
   })
 })
