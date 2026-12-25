@@ -448,12 +448,23 @@
 #' **Priority rule:** robots.txt always takes precedence over noindex. If a
 #' page is both robots-blocked and noindex, it is treated as robots-blocked.
 #'
+#' **Which row counts:** URLs in `indexability_df` and `status_df` are cleaned
+#' with the same `clean_edge_urls` and `rurl_params` settings as edge URLs, so
+#' several rows can name one page. The page's own row decides: the one spelled
+#' exactly like its name in the result. Cleaning rewrites some normal
+#' addresses, such as `/s?q=a+b`, so if no row has the exact name, a row with
+#' the page's normal address and all its parameters is its own. Other
+#' spellings, such as `/x?utm_source=a`, `/x#top` or `https://EXAMPLE.com/x`
+#' for `/x`, count only when the page has no row of its own. If several rows
+#' count, the worst one applies. An own row with a blank indexability status
+#' keeps its page `live`; a row without a status code is skipped. With
+#' `clean_edge_urls = FALSE` only the exact spelling matches.
+#'
 #' ## HTTP response status
 #'
-#' Status URLs use the same `clean_edge_urls` and `rurl_params` settings as
-#' edge URLs. If several rows match one vertex, any code in `400:599` marks
-#' it response-dead once. Only surviving vertices count. A redirect or
-#' canonical target does not inherit the source's status.
+#' Rows of `status_df` are matched to pages as described above. Only surviving
+#' vertices count. A redirect or canonical target does not inherit the
+#' source's status.
 #'
 #' When `status_df` is provided, pages whose HTTP status code falls in
 #' `400:599` are recognized as **response-dead**: at crawl time they returned
@@ -472,8 +483,9 @@
 #' recovery on its behalf.
 #'
 #' `3xx` redirects are **not** part of this class; they are modeled through
-#' `redirects_df`. Codes below `400`, and rows whose status is missing or
-#' cannot be parsed as an integer, are treated as live. Response-dead pages
+#' `redirects_df`. Codes below `400` are live. A row whose status is missing or
+#' cannot be parsed as an integer is skipped, and a page with no other row is
+#' treated as live. Response-dead pages
 #' that are present in the graph are counted in the returned `transition_audit`
 #' (`config$has_status` and `n_status_dead`).
 #'
@@ -1049,6 +1061,8 @@ pagerank <- function(
   indexability_df,
   indexability_url_col,
   indexability_status_col,
+  clean_edge_urls,
+  effective_rurl_params,
   status_dead_urls,
   nofollow_col,
   all_vertex_universe,
@@ -1073,7 +1087,9 @@ pagerank <- function(
   idx <- .classify_indexability(
     indexability_df = indexability_df,
     indexability_url_col = indexability_url_col,
-    indexability_status_col = indexability_status_col
+    indexability_status_col = indexability_status_col,
+    clean_edge_urls = clean_edge_urls,
+    effective_rurl_params = effective_rurl_params
   )
 
   # Real rel=nofollow edges evaporate to (or drop before reaching) the shared
@@ -1697,13 +1713,14 @@ pagerank <- function(
 
 #' Identify response-dead URLs (HTTP 4xx/5xx) present in the graph.
 #'
-#' Parses `status_df[[status_col]]` to integer and returns the subset of
-#' `status_df[[status_url_col]]` whose code is in `400:599` AND that appears as
-#' a vertex in `vertex_universe`. Restricting to actual vertices keeps phantom
-#' rows (URLs listed in the status export but never linked in the graph) out of
-#' the count and out of any downstream flow treatment. 4xx and 5xx are one
-#' class (no split); 3xx and codes below 400 are not dead; codes that cannot be
-#' parsed as an integer are treated as live.
+#' Parses `status_df[[status_col]]` to integer and returns the pages whose code
+#' is in `400:599` (see `.worst_row_per_page()` for a page with several rows)
+#' AND that appear as a vertex in `vertex_universe`. Restricting to actual
+#' vertices keeps phantom rows (URLs listed in the status export but never
+#' linked in the graph) out of the count and out of any downstream flow
+#' treatment. 4xx and 5xx are one class (no split); 3xx and codes below 400 are
+#' not dead. A code that cannot be parsed as an integer says nothing, so its
+#' row is skipped, and a page with no other row is live.
 #' @keywords internal
 #' @noRd
 .classify_status_dead <- function(
@@ -1718,17 +1735,120 @@ pagerank <- function(
     return(character(0))
   }
   codes <- suppressWarnings(as.integer(as.character(status_df[[status_col]])))
-  urls <- as.character(status_df[[status_url_col]])
-  is_dead <- !is.na(codes) & codes >= 400L & codes <= 599L
-  # Only dead rows can affect the graph. Clean them before intersecting
-  # so multiple spellings count once, regardless of status row order.
-  dead_urls <- urls[is_dead]
-  if (clean_edge_urls && length(dead_urls) > 0L) {
-    dead_urls <- .clean_cols_if(
-      data.frame(url = dead_urls), "url", TRUE, effective_rurl_params
-    )$url
+  known <- !is.na(codes)
+  dead <- .worst_row_per_page(
+    urls = status_df[[status_url_col]][known],
+    severity = as.integer(codes >= 400L & codes <= 599L)[known],
+    clean = clean_edge_urls,
+    rurl_params = effective_rurl_params
+  )
+  intersect(dead$page, vertex_universe)
+}
+
+#' What a table of URL states says about each page.
+#'
+#' Rows are matched to pages by cleaned URL. The page's own row decides (see
+#' `.is_own_row()`). Other spellings count only for a page without a row of its
+#' own, since cleaning drops tracking parameters and a noindex on
+#' `/x?utm_source=a` must not hide `/x`. Among the rows that count, the highest
+#' `severity` applies. Without cleaning, every row is the own row of the page
+#' it names.
+#'
+#' @param urls URLs as given in the table.
+#' @param severity Integer per row, `0` for a page in good order.
+#' @return A list with the `page` names above severity 0, in the order the
+#'   table first mentions them, and the `severity` of each.
+#' @keywords internal
+#' @noRd
+.worst_row_per_page <- function(urls, severity, clean, rurl_params) {
+  urls <- as.character(urls)
+  # R stops when text marked as bytes is compared with a page name.
+  marked <- Encoding(urls) == "bytes"
+  Encoding(urls[marked]) <- "unknown"
+  flagged <- severity > 0L
+  # Only a flagged page needs its other rows, and its exact row settles it, so
+  # most of a large table is not cleaned as long as that row is there. Without
+  # it any row may turn out to be the page's own, so all are cleaned.
+  flagged_pages <- unique(.simulate_key(urls[flagged], clean, rurl_params))
+  rows <- which(flagged | urls %in% flagged_pages)
+  page <- .simulate_key(urls[rows], clean, rurl_params)
+  if (!all(flagged_pages %in% c(NA, page[which(page == urls[rows])]))) {
+    page <- .simulate_key(urls, clean, rurl_params)
+    rows <- which(page %in% flagged_pages)
+    page <- page[rows]
   }
-  intersect(dead_urls, vertex_universe)
+  urls <- urls[rows]
+  severity <- severity[rows]
+  own <- .is_own_row(urls, page, rurl_params)
+  counts <- own | !(page %in% page[own])
+  worst <- integer(length(flagged_pages))
+  for (level in sort(unique(severity[counts]))) {
+    at <- match(page[counts & severity == level], flagged_pages)
+    worst[at[!is.na(at)]] <- level
+  }
+  list(page = flagged_pages[worst > 0L], severity = worst[worst > 0L])
+}
+
+#' Which rows of a crawl table are the pages' own?
+#'
+#' The row spelled exactly like the page name. Cleaning rewrites some normal
+#' addresses, though: it escapes the `+` of a query, encodes an international
+#' host, and `rurl_params` can drop `www.` or a trailing slash. No row can then
+#' have the exact name. So for a page without an exact row, a row is its own
+#' when cleaning dropped none of its parameters and the address is spelled the
+#' usual way.
+#'
+#' Whether a parameter was dropped shows in the key made with the query kept
+#' whole. Every other option acts on both keys alike, whatever it rewrites.
+#' @param urls URLs as crawled.
+#' @param page The page each one names.
+#' @param rurl_params The profile that cleaned them.
+#' @keywords internal
+#' @noRd
+.is_own_row <- function(urls, page, rurl_params) {
+  own <- !is.na(urls) & urls == page
+  rest <- which(!is.na(page) & !(page %in% page[own]))
+  if (length(rest) == 0L) {
+    return(own)
+  }
+  rurl_params$query_handling <- "keep"
+  rurl_params$empty_param_handling <- "keep"
+  own[rest] <- .simulate_key(urls[rest], TRUE, rurl_params) == page[rest] &
+    .is_usual_spelling(urls[rest], page[rest])
+  own
+}
+
+#' Is each address spelled the way a crawler would report it?
+#'
+#' `FALSE` for a fragment, an uppercase host, an explicit default port,
+#' userinfo, stray whitespace, a home page without its slash and the like: a
+#' second way to write an address that has a usual one. Works on bytes, because
+#' a crawl can hold URLs in a broken encoding.
+#' @noRd
+.is_usual_spelling <- function(urls, page) {
+  stray <- grepl("#|[\\x01-\\x1F]|^ | $", urls, perl = TRUE, useBytes = TRUE)
+  # The default profile undoes the other spellings, so it must leave the part
+  # before the query alone. It would also encode an international host and
+  # escape a space, which are usual spellings, so letters stand in for those.
+  # A `?` with nothing after it stays, for the profile to remove.
+  plain <- gsub("[^!-~]+", "x", urls, perl = TRUE, useBytes = TRUE)
+  plain <- sub("[?].+", "", plain)
+  # A crawl may leave out the scheme, which the page name always has.
+  plain <- sub("^//", "", plain)
+  bare <- !grepl("^[A-Za-z][A-Za-z0-9+.-]*:/", plain)
+  plain[bare] <- paste0("http://", plain[bare], recycle0 = TRUE)
+  !stray & .simulate_key(plain, TRUE, list()) == plain &
+    .count_idle_escapes(urls) <= .count_idle_escapes(page)
+}
+
+#' Count the escapes of characters that never need one, as `%61` for `a`
+#'
+#' A page name has fewer of them than the row if cleaning resolved some.
+#' @noRd
+.count_idle_escapes <- function(urls) {
+  idle <- "%(?:2[DE]|3[0-9]|[46][1-9A-F]|[57][0-9A]|5F|7E)"
+  rest <- gsub(idle, "", urls, perl = TRUE, useBytes = TRUE, ignore.case = TRUE)
+  (nchar(urls, "bytes") - nchar(rest, "bytes")) / 3L
 }
 
 #' Validate the TIPR `prior_df` and its url/weight column names.
@@ -1901,8 +2021,8 @@ pagerank <- function(
 
 #' Canonicalize known crawled URLs into the edge namespace.
 #'
-#' Indexability URLs are not cleaned elsewhere, so clean them here through the
-#' same resolved rurl profile when edge cleaning is on, then drop NA/duplicates.
+#' Cleans them through the same resolved rurl profile when edge cleaning is on,
+#' then drops NA and duplicates.
 #' @keywords internal
 #' @noRd
 .detect_crawl_urls <- function(
@@ -1975,12 +2095,13 @@ pagerank <- function(
 
 #' Classify indexability directives into noindex / robots-blocked URL sets.
 #'
-#' Detection only: parses `indexability_df` statuses and returns the URLs
+#' Detection only: parses `indexability_df` statuses and returns the pages
 #' declared noindex or robots.txt-blocked, with robots.txt taking priority (a
-#' page that is both is treated as robots-blocked, never noindex). Flow
-#' treatment — routing the whole "collects PR but cannot pass it" class through
-#' the waste sink — happens uniformly in `.route_waste_class`, so this no longer
-#' mutates edges or the nofollow column.
+#' page that is both is treated as robots-blocked, never noindex). Rows are
+#' matched to pages by `.worst_row_per_page()`. Flow treatment — routing the
+#' whole "collects PR but cannot pass it" class through the waste sink — happens
+#' uniformly in `.route_waste_class`, so this no longer mutates edges or the
+#' nofollow column.
 #'
 #' @return A list with `noindex_urls` and `robots_blocked_urls` character
 #'   vectors (both empty when no `indexability_df` was supplied).
@@ -1989,7 +2110,9 @@ pagerank <- function(
 .classify_indexability <- function(
   indexability_df,
   indexability_url_col,
-  indexability_status_col
+  indexability_status_col,
+  clean_edge_urls,
+  effective_rurl_params
 ) {
   if (is.null(indexability_df) || nrow(indexability_df) == 0) {
     return(list(
@@ -1998,16 +2121,20 @@ pagerank <- function(
     ))
   }
   statuses <- as.character(indexability_df[[indexability_status_col]])
-  urls <- as.character(indexability_df[[indexability_url_col]])
-
   # robots.txt takes priority over noindex.
-  is_robots_blocked <- grepl("Blocked by robots.txt", statuses, fixed = TRUE)
-  is_noindex <- grepl("noindex", statuses, ignore.case = TRUE) &
-    !is_robots_blocked
-
+  severity <- ifelse(
+    grepl("Blocked by robots.txt", statuses, fixed = TRUE), 2L,
+    as.integer(grepl("noindex", statuses, ignore.case = TRUE))
+  )
+  state <- .worst_row_per_page(
+    urls = indexability_df[[indexability_url_col]],
+    severity = severity,
+    clean = clean_edge_urls,
+    rurl_params = effective_rurl_params
+  )
   list(
-    noindex_urls = unique(urls[is_noindex]),
-    robots_blocked_urls = unique(urls[is_robots_blocked])
+    noindex_urls = state$page[state$severity == 1L],
+    robots_blocked_urls = state$page[state$severity == 2L]
   )
 }
 

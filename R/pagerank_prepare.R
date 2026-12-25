@@ -280,6 +280,8 @@
     indexability_df = indexability_df,
     indexability_url_col = indexability_url_col,
     indexability_status_col = indexability_status_col,
+    clean_edge_urls = clean_edge_urls,
+    effective_rurl_params = .prep$effective_rurl_params,
     status_dead_urls = status_dead_urls,
     nofollow_col = nofollow_col,
     all_vertex_universe = all_vertex_universe,

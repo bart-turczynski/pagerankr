@@ -382,7 +382,9 @@ describe("pagerank internal defensive helpers", {
         )
       ),
       indexability_url_col = "url",
-      indexability_status_col = "indexability_status"
+      indexability_status_col = "indexability_status",
+      clean_edge_urls = FALSE,
+      effective_rurl_params = list()
     )
     expect_equal(res$noindex_urls, "A")
     # C is both, but robots.txt takes priority, so it is never noindex.

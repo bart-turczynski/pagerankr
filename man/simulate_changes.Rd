@@ -72,11 +72,12 @@ page's own outbound links are dropped. The node stays in the output holding
 the mass it absorbed once, flagged \code{"removed-dead"} in
 \code{node_status} so its residual score is never misread as earned
 authority. Under the hood this forces a \code{status_df} entry (HTTP
-\code{404}) into the proposed model only; 4xx and 5xx are one class (no
-split). A URL appearing in both \code{remove_urls} and
-\code{redirect_urls_df} is an error (a page cannot be both a 301 and a
-404). To also model cleaning up the inbound links, compose with
-\code{remove_links_df}. Default \code{NULL}.}
+\code{404}) into the proposed model only, and clears the page's statuses in
+\code{indexability_df} there; 4xx and 5xx are one class (no split). A URL
+appearing in both \code{remove_urls} and \code{redirect_urls_df} is an
+error (a page cannot be both a 301 and a 404). To also model cleaning up
+the inbound links, compose with \code{remove_links_df}. Default
+\code{NULL}.}
 
 \item{redirects_df}{Optional data frame of existing redirects (baseline).
 Default \code{NULL}.}

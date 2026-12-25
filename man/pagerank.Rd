@@ -625,14 +625,25 @@ page's throughput to the sink.
 
 \strong{Priority rule:} robots.txt always takes precedence over noindex. If a
 page is both robots-blocked and noindex, it is treated as robots-blocked.
+
+\strong{Which row counts:} URLs in \code{indexability_df} and \code{status_df} are cleaned
+with the same \code{clean_edge_urls} and \code{rurl_params} settings as edge URLs, so
+several rows can name one page. The page's own row decides: the one spelled
+exactly like its name in the result. Cleaning rewrites some normal
+addresses, such as \verb{/s?q=a+b}, so if no row has the exact name, a row with
+the page's normal address and all its parameters is its own. Other
+spellings, such as \verb{/x?utm_source=a}, \verb{/x#top} or \verb{https://EXAMPLE.com/x}
+for \verb{/x}, count only when the page has no row of its own. If several rows
+count, the worst one applies. An own row with a blank indexability status
+keeps its page \code{live}; a row without a status code is skipped. With
+\code{clean_edge_urls = FALSE} only the exact spelling matches.
 }
 
 \subsection{HTTP response status}{
 
-Status URLs use the same \code{clean_edge_urls} and \code{rurl_params} settings as
-edge URLs. If several rows match one vertex, any code in \code{400:599} marks
-it response-dead once. Only surviving vertices count. A redirect or
-canonical target does not inherit the source's status.
+Rows of \code{status_df} are matched to pages as described above. Only surviving
+vertices count. A redirect or canonical target does not inherit the
+source's status.
 
 When \code{status_df} is provided, pages whose HTTP status code falls in
 \code{400:599} are recognized as \strong{response-dead}: at crawl time they returned
@@ -651,8 +662,9 @@ given \verb{5xx} was a blip should re-crawl rather than have the tool assume
 recovery on its behalf.
 
 \verb{3xx} redirects are \strong{not} part of this class; they are modeled through
-\code{redirects_df}. Codes below \code{400}, and rows whose status is missing or
-cannot be parsed as an integer, are treated as live. Response-dead pages
+\code{redirects_df}. Codes below \code{400} are live. A row whose status is missing or
+cannot be parsed as an integer is skipped, and a page with no other row is
+treated as live. Response-dead pages
 that are present in the graph are counted in the returned \code{transition_audit}
 (\code{config$has_status} and \code{n_status_dead}).
 }
