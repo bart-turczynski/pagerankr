@@ -79,7 +79,7 @@
 #'   `vids`, the full graph is scored and the selected scores are returned
 #'   in `vids` order, without rescaling; the `"convergence"` residual
 #'   covers the full vector and the walk set by `directed`, `weights` and
-#'   `personalized`, abbreviated or not.
+#'   `personalized`, abbreviated or not. Any other name is an error.
 #'
 #' @return A data frame with two columns: one for node names (named by
 #'   `pr_node_col`)
@@ -164,6 +164,10 @@ compute_pagerank <- function(edge_list_df,
                              prior_exclude_nodes = character(0),
                              prior_verbose = TRUE,
                              ...) {
+  .check_unknown_args(
+    ...names(), .igraph_pagerank_free_args,
+    suggest = names(formals(compute_pagerank))
+  )
   weight_validation <- match.arg(weight_validation)
   algo <- match.arg(algo)
 
@@ -194,17 +198,6 @@ compute_pagerank <- function(edge_list_df,
     return(empty_pr_result)
   }
 
-  # A `...` name that is also an internal argument on the way to igraph
-  # would collide with it; reject it as igraph rejects an unusable name.
-  reserved <- intersect(...names(), .pagerank_reserved_dots)
-  if (length(reserved) > 0) {
-    warning("igraph::page_rank computation failed: `...` must not name ",
-      "the internal argument `", reserved[1], "`",
-      call. = FALSE
-    )
-    return(empty_pr_result)
-  }
-
   # --- Personalization, PageRank, formatting, convergence attribute ---
   .finalize_pagerank(
     ...,
@@ -216,15 +209,6 @@ compute_pagerank <- function(edge_list_df,
     prior_exclude_nodes = prior_exclude_nodes, prior_verbose = prior_verbose
   )
 }
-
-#' Internal arguments between `compute_pagerank()` and `igraph::page_rank()`
-#' that compute_pagerank()'s own arguments do not cover: a `...` element of
-#' that exact name would match them twice.
-#' @keywords internal
-#' @noRd
-.pagerank_reserved_dots <- c(
-  "graph", "empty_pr_result", "personalized_vec", "personalized_taken"
-)
 
 #' Build the empty (zero-row) PageRank result data frame.
 #'
@@ -292,8 +276,7 @@ compute_pagerank <- function(edge_list_df,
 #' empty, in which case `empty_pr_result` is returned) computes the
 #' `"convergence"` diagnostic of the full vector before formatting the
 #' requested scores and attaching it. Call it with every
-#' argument but `...` named, so that an abbreviated name in `...` (`g`,
-#' `em`) cannot match one of them.
+#' argument but `...` named, so that no name in `...` can match one of them.
 #' @keywords internal
 #' @noRd
 .finalize_pagerank <- function(graph, algo, damping, eps, niter,
@@ -916,7 +899,8 @@ compute_pagerank <- function(edge_list_df,
 #' Build the TIPR personalization vector aligned to the graph's vertex set.
 #'
 #' Returns `NULL` (uniform teleport) when no `prior_df` is supplied; otherwise
-#' delegates to [align_prior_to_vertices()].
+#' delegates to [align_prior_to_vertices()], and says how many vertices the
+#' prior leaves without a share.
 #' @keywords internal
 #' @noRd
 .compute_personalization <- function(graph,
@@ -937,8 +921,9 @@ compute_pagerank <- function(edge_list_df,
       igraph::V(graph)$name, prior_exclude_nodes
     ))
   }
-  align_prior_to_vertices(
-    vertex_names = igraph::V(graph)$name,
+  vertex_names <- igraph::V(graph)$name
+  teleport <- align_prior_to_vertices(
+    vertex_names = vertex_names,
     prior_df = prior_df,
     prior_url_col = prior_url_col,
     prior_weight_col = prior_weight_col,
@@ -947,6 +932,10 @@ compute_pagerank <- function(edge_list_df,
     exclude_nodes = prior_exclude_nodes,
     verbose = prior_verbose
   )
+  if (prior_verbose) {
+    .note_prior_share(teleport, !(vertex_names %in% prior_exclude_nodes))
+  }
+  teleport
 }
 
 #' Uniform teleport that skips excluded nodes.

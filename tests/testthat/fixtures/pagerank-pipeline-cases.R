@@ -97,8 +97,8 @@ pp_cases <- function() {
     pr_nofollow_keep = function() {
       pp_pr(nofollow_col = "nf", nofollow_action = "keep")
     },
-    pr_dup_aggregate = function() {
-      pp_pr(weight_col = "w", duplicate_edge_policy = "aggregate")
+    pr_dup_count_weighted = function() {
+      pp_pr(weight_col = "w", duplicate_edge_policy = "count_instances")
     },
     pr_dup_count = function() {
       pp_pr(duplicate_edge_policy = "count_instances")

@@ -38,9 +38,9 @@
 #' divide the outgoing weight among links and do not estimate how often a
 #' visitor exits. Assign them to a column and pass its name as `weight_col`
 #' to [compute_pagerank()] or [pagerank()]. With [pagerank()], set
-#' `duplicate_edge_policy = "aggregate"` to sum weights for placements
-#' that share a destination, including after redirects or URL folding.
-#' The default keeps only the first weight for each pair.
+#' `duplicate_edge_policy = "count_instances"` to add up the weights of
+#' links that share a destination, including after redirects or URL folding.
+#' The default keeps only the highest weight for each pair.
 #'
 #' @return `reasonable_surfer()` returns a named numeric vector starting
 #'   with `(Intercept)` followed by the coefficients in `feature_cols` order.

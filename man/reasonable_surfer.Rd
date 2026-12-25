@@ -60,9 +60,9 @@ When scoring, the link intercept cancels. The resulting probabilities
 divide the outgoing weight among links and do not estimate how often a
 visitor exits. Assign them to a column and pass its name as \code{weight_col}
 to \code{\link[=compute_pagerank]{compute_pagerank()}} or \code{\link[=pagerank]{pagerank()}}. With \code{\link[=pagerank]{pagerank()}}, set
-\code{duplicate_edge_policy = "aggregate"} to sum weights for placements
-that share a destination, including after redirects or URL folding.
-The default keeps only the first weight for each pair.
+\code{duplicate_edge_policy = "count_instances"} to add up the weights of
+links that share a destination, including after redirects or URL folding.
+The default keeps only the highest weight for each pair.
 }
 \examples{
 impressions <- data.frame(

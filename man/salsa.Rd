@@ -12,7 +12,7 @@ salsa(
   rurl_params = list(),
   self_loops = c("drop", "keep"),
   drop_isolates_flag = TRUE,
-  duplicate_edge_policy = c("collapse", "aggregate", "count_instances"),
+  duplicate_edge_policy = c("collapse", "count_instances"),
   edge_from_col = "from",
   edge_to_col = "to",
   redirect_from_col = "from",
@@ -45,8 +45,9 @@ must be filtered upstream or they collect authority as ordinary vertices.
 \code{\link[=sf_graph_eligible]{sf_graph_eligible()}} (\code{Hyperlink} only); a hand-built or non-SF edge list
 should apply the same hyperlink-only filter before scoring.}
 
-\item{redirects_df}{An optional data frame for redirect rules, typically
-with "from" and "to" columns. Defaults to NULL.}
+\item{redirects_df}{An optional data frame for redirect rules, with the
+columns \code{redirect_from_col} and \code{redirect_to_col} name ("from" and "to"
+by default). \code{NULL} (default) or no rows means no redirects.}
 
 \item{clean_edge_urls}{Logical, whether to clean URLs in the edge list.
 Defaults to TRUE.}
@@ -70,24 +71,9 @@ Either "drop" (default) or "keep".}
 \item{drop_isolates_flag}{Logical, whether to drop isolated nodes before
 PageRank computation. Defaults to TRUE.}
 
-\item{duplicate_edge_policy}{How repeated \code{from -> to} rows are represented
-after URL cleaning, redirect/canonical folding, and domain filtering. One
-of:
-\describe{
-\item{\code{"collapse"}}{(default) Destination-level surfer: repeated rows
-collapse to one unweighted destination edge, preserving legacy
-\code{get_unique_edges()} behavior and the common binary PageRank
-convention.}
-\item{\code{"aggregate"}}{Collapse each \code{from -> to} pair with
-\code{\link[=aggregate_edges]{aggregate_edges()}} semantics. Numeric columns, including
-\code{weight_col}, are summed; logical columns such as \code{nofollow} use the
-default \code{"any"} conflict policy.}
-\item{\code{"count_instances"}}{Link-slot / edge-level surfer: repeated
-rows increase transition probability. With no \code{weight_col}, each
-surviving \code{from -> to} pair receives an internal weight equal to its
-duplicate-row count. With \code{weight_col}, weights are summed and an
-\code{instance_count} audit column is retained.}
-}}
+\item{duplicate_edge_policy}{\code{"collapse"} (default) or \code{"count_instances"},
+as in \code{\link[=pagerank]{pagerank()}}. SALSA scores are unweighted here, so repeated
+\code{from -> to} rows count once and both give the same scores.}
 
 \item{edge_from_col, edge_to_col}{Names of from/to columns in \code{edge_list_df}.}
 
@@ -161,7 +147,8 @@ folding (\code{host_encoding} in \code{rurl_params}) applies consistently. Defau
 Edges where either endpoint matches one of these hosts are removed. Ignore
 rules override keep rules. Default \code{NULL}.}
 
-\item{...}{Additional arguments forwarded to \code{\link[=compute_salsa]{compute_salsa()}}.}
+\item{...}{Additional arguments forwarded to \code{\link[=compute_salsa]{compute_salsa()}}. A name it
+does not take is an error.}
 }
 \value{
 A data frame with one row per node and columns \code{node_name}, \code{hub},

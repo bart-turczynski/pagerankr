@@ -74,7 +74,7 @@ describe("pagerank() on the case-study fixture (pinned for the CLI)", {
       placement_col = "placement", placement_weights = weights, damping = 0.7
     )
     top <- cli_top_node(pr)
-    expect_equal(top$pagerank, 0.01823862222, tolerance = 1e-8)
+    expect_equal(top$pagerank, 0.08318074614, tolerance = 1e-8)
 
     content_only <- pagerank(
       edges,

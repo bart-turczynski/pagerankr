@@ -172,14 +172,20 @@ simulate_changes <- function(edge_list_df,
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
-  dots <- list(...)
-  if ("add_redirects_df" %in% names(dots)) {
+  if ("add_redirects_df" %in% ...names()) {
     stop("`add_redirects_df` has been removed. Use `redirect_urls_df` ",
       "(create-or-override, retire semantics) instead.",
       call. = FALSE
     )
   }
 
+  .check_pagerank_args(
+    c(
+      "edge_list_df", "redirects_df", "edge_from_col", "edge_to_col",
+      "redirect_from_col", "redirect_to_col", ...names()
+    ),
+    simulate_changes, c(add_redirects_df = "redirect_urls_df")
+  )
   baseline_args <- c(
     list(
       edge_list_df = edge_list_df,
@@ -189,7 +195,7 @@ simulate_changes <- function(edge_list_df,
       redirect_from_col = redirect_from_col,
       redirect_to_col = redirect_to_col
     ),
-    dots
+    list(...)
   )
 
   .simulate_changes_engine(
@@ -229,6 +235,10 @@ simulate_changes <- function(edge_list_df,
                                      remove_redirects = NULL) {
   edge_list_df <- baseline_args$edge_list_df
   baseline_redirects <- baseline_args$redirects_df
+  .assert_df_or_null(baseline_redirects, "redirects_df")
+  .validate_redirect_cols(
+    baseline_redirects, redirect_from_col, redirect_to_col
+  )
 
   # --- Validate the changeset ---
   required_cols <- c(edge_from_col, edge_to_col)
@@ -292,7 +302,8 @@ simulate_changes <- function(edge_list_df,
   # removed URLs to 404 so pagerank()'s waste-sink mechanism strips their
   # outedges and evaporates their inbound authority (the first consumer of the
   # PAGE-qzskzcfd dead-class mechanism). Removal affects the proposed model.
-  pr_baseline <- do.call(pagerank, baseline_args)
+  once <- .show_notes_once()
+  pr_baseline <- once(do.call(pagerank, baseline_args))
   if (length(removal$removed) && length(remove_keys)) {
     .check_redirect_removal_404(removal$removed, remove_keys, keys)
   }
@@ -302,7 +313,7 @@ simulate_changes <- function(edge_list_df,
   proposed_args <- .apply_removed_status(
     proposed_args, remove_urls, remove_keys, keys$edge
   )
-  pr_proposed <- do.call(pagerank, proposed_args)
+  pr_proposed <- once(do.call(pagerank, proposed_args))
 
   # --- Assemble output ---
   result <- compare_pagerank(

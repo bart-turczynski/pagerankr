@@ -344,11 +344,11 @@ print(pr)
 
 Duplicate `from -> to` rows are a separate modeling choice. By default,
 `pagerank()` uses `duplicate_edge_policy = "collapse"`: repeated links from one
-source page to the same destination become one binary destination edge, matching
-the common textbook PageRank convention and preserving legacy results. Use
-`duplicate_edge_policy = "aggregate"` when duplicate rows carry additive
-weights that should be summed, or `"count_instances"` when each repeated link
-slot should increase the transition probability to that target.
+source page to the same destination become one edge, matching the common
+textbook PageRank convention. When those links differ, the strongest one counts:
+followed before nofollow, then the highest weight. Use `"count_instances"` when
+each repeated link should add to the probability of reaching the target. It
+counts the links, or adds up their weights when you supply some.
 
 ## Domain Filtering
 

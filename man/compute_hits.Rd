@@ -58,8 +58,8 @@ first for reproducible scores.}
 \item{hub_col, authority_col}{Names for the hub and authority score columns in
 the output. Defaults \code{"hub"} / \code{"authority"}.}
 
-\item{...}{Additional arguments passed to \code{igraph::hits_scores()} (e.g.
-\code{options}).}
+\item{...}{Only \code{options}, passed to \code{igraph::hits_scores()}. Any other name
+is an error.}
 }
 \value{
 A data frame with three columns: the node name (named by

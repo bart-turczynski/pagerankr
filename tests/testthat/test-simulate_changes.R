@@ -835,7 +835,7 @@ describe("simulate_changes edge inputs", {
     seen <- new.env()
     seen$w <- character(0)
     result <- withCallingHandlers(
-      sim_run(TRUE, foo = 1),
+      sim_run(TRUE, vids = "missing"),
       warning = function(w) {
         seen$w <- c(seen$w, conditionMessage(w))
         invokeRestart("muffleWarning")

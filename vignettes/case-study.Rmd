@@ -72,7 +72,7 @@ depth, link counts, `Link Position` and `Link Path` — is verbatim. Paths like
 `accepted_placements = "Content"` restricts it to links Screaming Frog placed in
 the body — the **editorial** graph, the subset a human actually chose per page.
 
-```{r views}
+```{r views, message=FALSE}
 score <- function(bundle, ...) pagerank_screaming_frog(bundle, ...)
 
 ed_before <- score(before, accepted_placements = "Content")
@@ -81,6 +81,9 @@ ed_after  <- score(after,  accepted_placements = "Content")
 full_before <- score(before)
 full_after  <- score(after)
 ```
+
+Each call also prints a message, hidden here: the canonicals of this site name
+another host that was not crawled, so its pages are listed under that host.
 
 External hosts get scored too. For site-level reporting we want internal pages
 only, but note that **rank positions below are taken over the full scored set**,

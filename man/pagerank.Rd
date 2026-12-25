@@ -25,7 +25,7 @@ pagerank(
   position_transform = c("zipf", "rank_linear"),
   position_alpha = 1,
   position_floor = 0.01,
-  duplicate_edge_policy = c("collapse", "aggregate", "count_instances"),
+  duplicate_edge_policy = c("collapse", "count_instances"),
   nofollow_col = NULL,
   nofollow_action = c("evaporate", "drop", "keep"),
   indexability_df = NULL,
@@ -78,8 +78,9 @@ must be filtered upstream or they collect authority as ordinary vertices.
 \code{\link[=sf_graph_eligible]{sf_graph_eligible()}} (\code{Hyperlink} only); a hand-built or non-SF edge list
 should apply the same hyperlink-only filter before scoring.}
 
-\item{redirects_df}{An optional data frame for redirect rules, typically
-with "from" and "to" columns. Defaults to NULL.}
+\item{redirects_df}{An optional data frame for redirect rules, with the
+columns \code{redirect_from_col} and \code{redirect_to_col} name ("from" and "to"
+by default). \code{NULL} (default) or no rows means no redirects.}
 
 \item{clean_edge_urls}{Logical, whether to clean URLs in the edge list.
 Defaults to TRUE.}
@@ -114,7 +115,9 @@ followed. If \code{NULL} (default), all edges have equal weight.}
 \item{placement_col}{Optional name of a column in \code{edge_list_df} holding the
 page region each link sits in, using the crawler-neutral vocabulary
 \code{"content"}, \code{"nav"}, \code{"header"}, \code{"footer"}, \code{"aside"}. Matching is
-case-insensitive and whitespace is trimmed. \code{NULL} (default) means no
+case-insensitive and whitespace is trimmed. Any other label gives a
+warning when \code{accepted_placements} or \code{placement_weights} is set; a
+missing or blank one does not. \code{NULL} (default) means no
 placement handling. Placement is \strong{not} a Screaming Frog concept: a
 per-crawler adapter maps vendor labels onto this vocabulary (see
 \code{\link[=sf_normalize_position]{sf_normalize_position()}}) and \code{pagerank()} only consumes the result, so
@@ -215,24 +218,24 @@ placement and boilerplate). Only consulted when \code{position_col} is supplied.
 after URL cleaning, redirect/canonical folding, and domain filtering. One
 of:
 \describe{
-\item{\code{"collapse"}}{(default) Destination-level surfer: repeated rows
-collapse to one unweighted destination edge, preserving legacy
-\code{get_unique_edges()} behavior and the common binary PageRank
-convention.}
-\item{\code{"aggregate"}}{Collapse each \code{from -> to} pair with
-\code{\link[=aggregate_edges]{aggregate_edges()}} semantics. Numeric columns, including
-\code{weight_col}, are summed; logical columns such as \code{nofollow} use the
-default \code{"any"} conflict policy.}
+\item{\code{"collapse"}}{(default) Destination-level surfer: one edge per
+pair, the common binary PageRank convention. The strongest link
+stands for the pair: a followed link before a nofollow one, then the
+link with the highest weight, whether the weight comes from
+\code{weight_col}, placement, boilerplate or position. A missing weight
+ranks last.}
 \item{\code{"count_instances"}}{Link-slot / edge-level surfer: repeated
-rows increase transition probability. With no \code{weight_col}, each
-surviving \code{from -> to} pair receives an internal weight equal to its
-duplicate-row count. With \code{weight_col}, weights are summed and an
-\code{instance_count} audit column is retained.}
-}}
+rows increase transition probability. Without weights, a pair counts
+as many times as it has links. With weights, the weights of its links
+are added up. Only the nofollow links of a pair lose their share; its
+followed links still count.}
+}
+The order of the rows never matters.}
 
 \item{nofollow_col}{Optional name of a logical or 0/1 column in
-\code{edge_list_df} indicating nofollow edges. If \code{NULL} (default),
-no nofollow handling is performed.}
+\code{edge_list_df} indicating nofollow edges. A missing value means followed;
+a text column is an error. If \code{NULL} (default), no nofollow handling is
+performed.}
 
 \item{nofollow_action}{How to handle nofollow edges when \code{nofollow_col} is
 provided. One of:
@@ -332,13 +335,14 @@ flagged), \code{"error"} (error on genuine disagreement), or \code{"canonical_wi
 \strong{target} (the representative a source folds onto) is not itself a crawled
 node. The crawled node set is the unique, non-\code{NA} edge endpoints captured
 immediately before folding (indexability URLs are not part of scope). Such
-an out-of-scope fold silently relabels a crawled page onto an uncrawled
+an out-of-scope fold relabels a crawled page onto an uncrawled
 URL, inventing a phantom vertex (e.g. a staging crawl whose canonicals all
 point at the uncrawled production domain). One of:
 \describe{
 \item{\code{"relabel"}}{(Default) Apply the full fold map unchanged,
 relabeling crawled sources onto their out-of-scope targets. Preserves
-historical behavior.}
+historical behavior. A message counts the pages that a canonical
+renames this way.}
 \item{\code{"keep"}}{Drop the out-of-scope entries from the fold map before
 applying it, so crawled source nodes retain their as-crawled identity.
 The same filtered map is applied to the TIPR prior fold, keeping edges
@@ -418,8 +422,14 @@ mass. One of \code{"none"} (default, faithful linear share), \code{"log"},
 transform.}
 
 \item{prior_alpha}{Mixture weight in \verb{[0, 1]} between uniform and
-authority-weighted teleport (\code{p = alpha * uniform + (1 - alpha) * authority_share}). \code{0} (default) is pure authority teleport; \code{1} reproduces
-uniform PageRank. See \code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}}.}
+authority-weighted teleport (\code{p = alpha * uniform + (1 - alpha) * authority_share}). \code{0} (default) is pure authority teleport: a page
+without weight in \code{prior_df}, such as one without backlinks, gets no
+starting share. It scores only what other pages pass to it: \code{0} when no
+path of links leads to it from a page with weight. Any value above \code{0}
+gives every page a share, except those \code{prior_exclude_waste} leaves out;
+\code{1} reproduces uniform PageRank. When no page has weight, all get the same
+share. A message counts the pages without a share. See
+\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}}.}
 
 \item{prior_inject_unmatched}{Logical. If \code{TRUE}, authoritative prior URLs
 that do not fold onto any existing vertex are added as edge-less isolate
@@ -439,7 +449,8 @@ unless \code{indexability_df} or \code{status_df} supplies the class; the synthe
 evaporation and leak sinks are excluded from teleport regardless.}
 
 \item{prior_verbose}{Logical, whether to emit prior-alignment coverage
-diagnostics. Default \code{TRUE}. Only relevant when \code{prior_df} is supplied.}
+diagnostics and the count of pages without a starting share. Default
+\code{TRUE}. Only relevant when \code{prior_df} is supplied.}
 
 \item{damping}{The PageRank damping factor \eqn{\alpha} (the random surfer's
 continue probability; the teleport probability is \eqn{1 - \alpha}). A
@@ -456,7 +467,8 @@ count (raise \code{niter} accordingly when using the ARPACK solver). See the
 \item{...}{Additional arguments passed to \code{\link[=compute_pagerank]{compute_pagerank()}} and
 subsequently to \code{igraph::page_rank()}. Besides \code{damping}, the recognized
 convergence controls \code{algo} (\code{"prpack"} / \code{"arpack"}), \code{eps}, and \code{niter}
-are forwarded here; see the "Convergence controls" section below.}
+are forwarded here; see the "Convergence controls" section below. A name
+none of these functions takes is an error.}
 
 \item{preset}{Optional named argument bundle describing a common view of
 the graph: a preset name (\code{"raw"}, \code{"declared"}, \code{"reversed"},
@@ -686,10 +698,14 @@ Weighted / multigraph PageRank is also valid when repeated link slots are
 the intended unit. Use \code{duplicate_edge_policy = "count_instances"} for a
 link-slot surfer: \verb{A -> B, A -> C, A -> C} sends twice as much outgoing mass
 to \code{C} as to \code{B}, equivalent to explicit weights \verb{B = 1, C = 2} and to
-igraph's treatment of parallel edges. Use \code{"aggregate"} when duplicate rows
-should be collapsed loss-aware, especially with an existing \code{weight_col};
-numeric duplicate weights are summed instead of silently keeping the first
-row.
+igraph's treatment of parallel edges. It is also the choice for weights that
+should add up, such as clicks counted per link.
+
+When the links of a pair differ, \code{"collapse"} keeps the strongest one: say a
+page links to another from its menu and from its text, and content links
+weigh more. Then the text link counts. A pair with a followed and a nofollow
+link counts as followed. With \code{nofollow_action = "keep"} every link is
+followed, so only the weight decides.
 }
 
 \subsection{Fold-then-filter ordering (domain / host scope)}{

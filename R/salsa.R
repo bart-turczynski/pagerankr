@@ -323,7 +323,11 @@ compute_salsa <- function(edge_list_df,
 #' @name salsa
 #'
 #' @inheritParams pagerank
-#' @param ... Additional arguments forwarded to [compute_salsa()].
+#' @param duplicate_edge_policy `"collapse"` (default) or `"count_instances"`,
+#'   as in [pagerank()]. SALSA scores are unweighted here, so repeated
+#'   `from -> to` rows count once and both give the same scores.
+#' @param ... Additional arguments forwarded to [compute_salsa()]. A name it
+#'   does not take is an error.
 #'
 #' @details
 #' ## Relationship to the PageRank pipeline
@@ -391,9 +395,7 @@ salsa <- function(edge_list_df,
                   rurl_params = list(),
                   self_loops = c("drop", "keep"),
                   drop_isolates_flag = TRUE,
-                  duplicate_edge_policy = c(
-                    "collapse", "aggregate", "count_instances"
-                  ),
+                  duplicate_edge_policy = c("collapse", "count_instances"),
                   edge_from_col = "from",
                   edge_to_col = "to",
                   redirect_from_col = "from",
@@ -438,9 +440,17 @@ salsa <- function(edge_list_df,
                   keep_hosts = NULL,
                   exclude_hosts = NULL,
                   ...) {
+  # `...` fills compute_salsa()'s other arguments.
+  .check_unknown_args(
+    ...names(), c("pr_node_col", "hub_col", "authority_col"),
+    suggest = names(formals(salsa))
+  )
+
   # --- Argument matching and validation ---
   self_loops <- match.arg(self_loops)
-  duplicate_edge_policy <- match.arg(duplicate_edge_policy)
+  duplicate_edge_policy <- .match_duplicate_edge_policy(
+    duplicate_edge_policy, weighted = FALSE
+  )
   duplicate_from_policy <- match.arg(duplicate_from_policy)
   loop_handling <- match.arg(loop_handling)
   canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
@@ -451,6 +461,7 @@ salsa <- function(edge_list_df,
     edge_list_df, redirects_df, canonicals_df, clean_canonical_urls,
     canonical_from_col, canonical_to_col
   )
+  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
   .validate_cleaning_flags(
     clean_edge_urls, clean_redirect_urls, rurl_params, drop_isolates_flag
   )

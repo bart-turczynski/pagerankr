@@ -11,25 +11,28 @@ test_that("URL variants join before redirects and duplicate weighting", {
   redirects <- data.frame(from = "//EXAMPLE.com/a", to = "example.com/b")
   target <- "http://example.com/b"
   control <- data.frame(from = source_url, to = c(target, other))
-  for (policy in c("collapse", "count_instances", "aggregate")) {
-    weighted <- policy == "aggregate"
+  cases <- list(
+    list(policy = "collapse", weights = c(1, 1)),
+    list(policy = "count_instances", weights = c(5, 1)),
+    list(policy = "collapse", weight_col = "w", weights = c(5, 6)),
+    list(policy = "count_instances", weight_col = "w", weights = c(15, 6))
+  )
+  for (case in cases) {
     actual <- pagerank(
-      edges, redirects_df = redirects, duplicate_edge_policy = policy,
-      weight_col = if (weighted) "w"
+      edges, redirects_df = redirects, duplicate_edge_policy = case$policy,
+      weight_col = case$weight_col
     )
-    control$weight <- switch(policy,
-      collapse = c(1, 1), count_instances = c(5, 1), aggregate = c(15, 6)
-    )
+    control$weight <- case$weights
     reference <- pagerank(
       control, clean_edge_urls = FALSE, weight_col = "weight"
     )
     expect_identical(actual$node_name, reference$node_name)
     expect_equal(actual$pagerank, reference$pagerank, tolerance = 1e-10)
-    if (policy == "count_instances") {
+    if (case$policy == "count_instances") {
       dup <- attr(actual, "transition_audit")$duplicates$duplicate_edges
       expect_identical(dup$to, target)
       expect_equal(dup$instance_count, 5)
-      expect_equal(dup$effective_weight, 5)
+      expect_equal(dup$effective_weight, case$weights[1])
     }
   }
 })

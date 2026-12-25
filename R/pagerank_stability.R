@@ -73,6 +73,10 @@ pagerank_stability <- function(edge_list_df,
                                top_k = 10,
                                ...) {
   .check_stability_args(edge_list_df, reference, top_k)
+  .check_pagerank_args(
+    c("edge_list_df", "damping", ...names()), pagerank_stability,
+    c(damping = "alphas")
+  )
   top_k <- as.integer(top_k)
 
   # The reference must be one of the solved alphas so it can serve as baseline.

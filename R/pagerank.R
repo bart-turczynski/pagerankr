@@ -13,8 +13,9 @@
 #'   `pagerank_screaming_frog()` does this at the crawl boundary via
 #'   [sf_graph_eligible()] (`Hyperlink` only); a hand-built or non-SF edge list
 #'   should apply the same hyperlink-only filter before scoring.
-#' @param redirects_df An optional data frame for redirect rules, typically
-#'   with "from" and "to" columns. Defaults to NULL.
+#' @param redirects_df An optional data frame for redirect rules, with the
+#'   columns `redirect_from_col` and `redirect_to_col` name ("from" and "to"
+#'   by default). `NULL` (default) or no rows means no redirects.
 #' @param clean_edge_urls Logical, whether to clean URLs in the edge list.
 #'   Defaults to TRUE.
 #' @param clean_redirect_urls Logical, whether to clean URLs in the redirect
@@ -52,7 +53,9 @@
 #' @param placement_col Optional name of a column in `edge_list_df` holding the
 #'   page region each link sits in, using the crawler-neutral vocabulary
 #'   `"content"`, `"nav"`, `"header"`, `"footer"`, `"aside"`. Matching is
-#'   case-insensitive and whitespace is trimmed. `NULL` (default) means no
+#'   case-insensitive and whitespace is trimmed. Any other label gives a
+#'   warning when `accepted_placements` or `placement_weights` is set; a
+#'   missing or blank one does not. `NULL` (default) means no
 #'   placement handling. Placement is **not** a Screaming Frog concept: a
 #'   per-crawler adapter maps vendor labels onto this vocabulary (see
 #'   [sf_normalize_position()]) and `pagerank()` only consumes the result, so
@@ -142,23 +145,23 @@
 #'   after URL cleaning, redirect/canonical folding, and domain filtering. One
 #'   of:
 #'   \describe{
-#'     \item{`"collapse"`}{(default) Destination-level surfer: repeated rows
-#'       collapse to one unweighted destination edge, preserving legacy
-#'       `get_unique_edges()` behavior and the common binary PageRank
-#'       convention.}
-#'     \item{`"aggregate"`}{Collapse each `from -> to` pair with
-#'       [aggregate_edges()] semantics. Numeric columns, including
-#'       `weight_col`, are summed; logical columns such as `nofollow` use the
-#'       default `"any"` conflict policy.}
+#'     \item{`"collapse"`}{(default) Destination-level surfer: one edge per
+#'       pair, the common binary PageRank convention. The strongest link
+#'       stands for the pair: a followed link before a nofollow one, then the
+#'       link with the highest weight, whether the weight comes from
+#'       `weight_col`, placement, boilerplate or position. A missing weight
+#'       ranks last.}
 #'     \item{`"count_instances"`}{Link-slot / edge-level surfer: repeated
-#'       rows increase transition probability. With no `weight_col`, each
-#'       surviving `from -> to` pair receives an internal weight equal to its
-#'       duplicate-row count. With `weight_col`, weights are summed and an
-#'       `instance_count` audit column is retained.}
+#'       rows increase transition probability. Without weights, a pair counts
+#'       as many times as it has links. With weights, the weights of its links
+#'       are added up. Only the nofollow links of a pair lose their share; its
+#'       followed links still count.}
 #'   }
+#'   The order of the rows never matters.
 #' @param nofollow_col Optional name of a logical or 0/1 column in
-#'   `edge_list_df` indicating nofollow edges. If `NULL` (default),
-#'   no nofollow handling is performed.
+#'   `edge_list_df` indicating nofollow edges. A missing value means followed;
+#'   a text column is an error. If `NULL` (default), no nofollow handling is
+#'   performed.
 #' @param nofollow_action How to handle nofollow edges when `nofollow_col` is
 #'   provided. One of:
 #'   \describe{
@@ -236,13 +239,14 @@
 #'   **target** (the representative a source folds onto) is not itself a crawled
 #'   node. The crawled node set is the unique, non-`NA` edge endpoints captured
 #'   immediately before folding (indexability URLs are not part of scope). Such
-#'   an out-of-scope fold silently relabels a crawled page onto an uncrawled
+#'   an out-of-scope fold relabels a crawled page onto an uncrawled
 #'   URL, inventing a phantom vertex (e.g. a staging crawl whose canonicals all
 #'   point at the uncrawled production domain). One of:
 #'   \describe{
 #'     \item{`"relabel"`}{(Default) Apply the full fold map unchanged,
 #'       relabeling crawled sources onto their out-of-scope targets. Preserves
-#'       historical behavior.}
+#'       historical behavior. A message counts the pages that a canonical
+#'       renames this way.}
 #'     \item{`"keep"`}{Drop the out-of-scope entries from the fold map before
 #'       applying it, so crawled source nodes retain their as-crawled identity.
 #'       The same filtered map is applied to the TIPR prior fold, keeping edges
@@ -315,8 +319,14 @@
 #'   transform.
 #' @param prior_alpha Mixture weight in `[0, 1]` between uniform and
 #'   authority-weighted teleport (`p = alpha * uniform + (1 - alpha) *
-#'   authority_share`). `0` (default) is pure authority teleport; `1` reproduces
-#'   uniform PageRank. See [align_prior_to_vertices()].
+#'   authority_share`). `0` (default) is pure authority teleport: a page
+#'   without weight in `prior_df`, such as one without backlinks, gets no
+#'   starting share. It scores only what other pages pass to it: `0` when no
+#'   path of links leads to it from a page with weight. Any value above `0`
+#'   gives every page a share, except those `prior_exclude_waste` leaves out;
+#'   `1` reproduces uniform PageRank. When no page has weight, all get the same
+#'   share. A message counts the pages without a share. See
+#'   [align_prior_to_vertices()].
 #' @param prior_inject_unmatched Logical. If `TRUE`, authoritative prior URLs
 #'   that do not fold onto any existing vertex are added as edge-less isolate
 #'   vertices so they appear in results carrying their teleport prior. Default
@@ -333,11 +343,13 @@
 #'   unless `indexability_df` or `status_df` supplies the class; the synthetic
 #'   evaporation and leak sinks are excluded from teleport regardless.
 #' @param prior_verbose Logical, whether to emit prior-alignment coverage
-#'   diagnostics. Default `TRUE`. Only relevant when `prior_df` is supplied.
+#'   diagnostics and the count of pages without a starting share. Default
+#'   `TRUE`. Only relevant when `prior_df` is supplied.
 #' @param ... Additional arguments passed to [compute_pagerank()] and
 #'   subsequently to `igraph::page_rank()`. Besides `damping`, the recognized
 #'   convergence controls `algo` (`"prpack"` / `"arpack"`), `eps`, and `niter`
-#'   are forwarded here; see the "Convergence controls" section below.
+#'   are forwarded here; see the "Convergence controls" section below. A name
+#'   none of these functions takes is an error.
 #' @param preset Optional named argument bundle describing a common view of
 #'   the graph: a preset name (`"raw"`, `"declared"`, `"reversed"`,
 #'   `"content"`), a [pr_preset()]
@@ -505,10 +517,14 @@
 #' the intended unit. Use `duplicate_edge_policy = "count_instances"` for a
 #' link-slot surfer: `A -> B, A -> C, A -> C` sends twice as much outgoing mass
 #' to `C` as to `B`, equivalent to explicit weights `B = 1, C = 2` and to
-#' igraph's treatment of parallel edges. Use `"aggregate"` when duplicate rows
-#' should be collapsed loss-aware, especially with an existing `weight_col`;
-#' numeric duplicate weights are summed instead of silently keeping the first
-#' row.
+#' igraph's treatment of parallel edges. It is also the choice for weights that
+#' should add up, such as clicks counted per link.
+#'
+#' When the links of a pair differ, `"collapse"` keeps the strongest one: say a
+#' page links to another from its menu and from its text, and content links
+#' weigh more. Then the text link counts. A pair with a followed and a nofollow
+#' link counts as followed. With `nofollow_action = "keep"` every link is
+#' followed, so only the weight decides.
 #'
 #' ## Fold-then-filter ordering (domain / host scope)
 #'
@@ -646,11 +662,7 @@ pagerank <- function(
   position_transform = c("zipf", "rank_linear"),
   position_alpha = 1,
   position_floor = 0.01,
-  duplicate_edge_policy = c(
-    "collapse",
-    "aggregate",
-    "count_instances"
-  ),
+  duplicate_edge_policy = c("collapse", "count_instances"),
   nofollow_col = NULL,
   nofollow_action = c("evaporate", "drop", "keep"),
   indexability_df = NULL,
@@ -723,6 +735,12 @@ pagerank <- function(
   ...,
   preset = NULL
 ) {
+  # A name no argument takes would fail in the solver, after all the work.
+  .check_unknown_args(
+    ...names(), c(.compute_pagerank_free_args, .igraph_pagerank_free_args),
+    suggest = names(formals(pagerank))
+  )
+
   # --- Preset expansion (before anything reads an argument) ---
   # Writes preset values into this frame for arguments the caller did not
   # name, so precedence stays explicit arg > preset > base default. See
@@ -736,7 +754,12 @@ pagerank <- function(
   self_loops <- match.arg(self_loops)
   nofollow_action <- match.arg(nofollow_action)
   robots_blocked_action <- match.arg(robots_blocked_action)
-  duplicate_edge_policy <- match.arg(duplicate_edge_policy)
+  duplicate_edge_policy <- .match_duplicate_edge_policy(
+    duplicate_edge_policy,
+    weighted = length(c(
+      weight_col, placement_weights, container_col, position_col
+    )) > 0
+  )
   duplicate_from_policy <- match.arg(duplicate_from_policy)
   loop_handling <- match.arg(loop_handling)
   canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
@@ -749,7 +772,12 @@ pagerank <- function(
   # Hoisted above the main validation block: `placement_weights` builds a
   # weight column of its own, so pairing it with `weight_col` is a contradiction
   # worth reporting before `weight_col` is checked against the edge list.
-  .pr_check_weight_col_exclusivity(weight_col, placement_weights)
+  .pr_check_weight_col_exclusivity(
+    weight_col, placement_weights,
+    .pr_placement_preset_source(
+      preset, .pr_preset_applied, "placement_weights"
+    )
+  )
   .pr_check_container_weight_exclusivity(weight_col, container_col)
   .pr_check_position_weight_exclusivity(weight_col, position_col)
 
@@ -759,6 +787,8 @@ pagerank <- function(
   .validate_pagerank_args(
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
+    redirect_from_col = redirect_from_col,
+    redirect_to_col = redirect_to_col,
     canonicals_df = canonicals_df,
     clean_canonical_urls = clean_canonical_urls,
     canonical_from_col = canonical_from_col,
@@ -999,7 +1029,7 @@ pagerank <- function(
 
 #' Apply pagerank() edge policies to the scoped edge list.
 #'
-#' Dedups per `duplicate_edge_policy` (fixing the scored-edge count before any
+#' Dedups per `duplicate_edge_policy` (counting the scored pairs before any
 #' synthetic rows are added), evaporates real nofollowed edges per
 #' `nofollow_action`, routes the whole "collects PageRank but cannot pass it"
 #' class (noindex, robots-blocked, 4xx/5xx) through the shared waste sink via a
@@ -1033,10 +1063,11 @@ pagerank <- function(
     self_loops = self_loops,
     weight_col = weight_col,
     from_col = edge_from_col,
-    to_col = edge_to_col
+    to_col = edge_to_col,
+    # Kept nofollow links are followed like any other.
+    nofollow_col = if (nofollow_action != "keep") nofollow_col
   )
   edge_list_df <- dup$edge_list_df
-  n_edges <- nrow(edge_list_df)
 
   # Classify indexability directives (detection only; flow handled below).
   idx <- .classify_indexability(
@@ -1098,7 +1129,7 @@ pagerank <- function(
     effective_weight_col = dup$effective_weight_col,
     duplicate_edges = dup$duplicate_edges,
     n_duplicate_instances = dup$n_duplicate_instances,
-    n_edges = n_edges,
+    n_edges = dup$n_edges,
     nofollow_col = nofollow_col,
     robots_blocked_urls = idx$robots_blocked_urls,
     noindex_urls = idx$noindex_urls,
@@ -1208,47 +1239,28 @@ pagerank <- function(
   folded_away
 }
 
-#' Apply pagerank() duplicate-edge policy.
+#' Merge the followed and nofollow edges of a pair for the duplicate audit.
+#' @return One row per `from -> to` pair, counts and weights added up.
 #' @keywords internal
 #' @noRd
-.apply_duplicate_edge_policy <- function(
-  edge_list_df,
-  policy,
-  self_loops,
-  from_col,
-  to_col
-) {
-  if (policy == "collapse") {
-    return(get_unique_edges(
-      edge_list_df = edge_list_df,
-      self_loops = self_loops,
-      from_col = from_col,
-      to_col = to_col
-    ))
+.merge_pair_counts <- function(edge_list_df, from_col, to_col, count_col,
+                               weight_col) {
+  if (nrow(edge_list_df) == 0) {
+    return(edge_list_df)
   }
-
-  if (
-    policy == "count_instances" &&
-      nrow(edge_list_df) > 0 &&
-      all(c(from_col, to_col) %in% names(edge_list_df))
-  ) {
-    from <- as.character(edge_list_df[[from_col]])
-    to <- as.character(edge_list_df[[to_col]])
-    valid <- !is.na(from) & !is.na(to)
-    if (self_loops == "drop") {
-      valid <- valid & from != to
-    }
-
-    instance_count <- integer(nrow(edge_list_df))
-    instance_count[valid] <- 1L
-    edge_list_df[["__pr_instance_count__"]] <- instance_count
+  pair <- .edge_pair_id(edge_list_df, from_col, to_col)
+  twice <- pair %in% pair[duplicated(pair)]
+  if (!any(twice)) {
+    return(edge_list_df)
   }
-
-  aggregate_edges(
-    edge_list_df = edge_list_df,
-    self_loops = self_loops,
-    from_col = from_col,
-    to_col = to_col
+  cols <- unique(c(from_col, to_col, count_col, weight_col))
+  edge_list_df <- edge_list_df[, cols, drop = FALSE]
+  rbind(
+    edge_list_df[!twice, , drop = FALSE],
+    aggregate_edges(
+      edge_list_df[twice, , drop = FALSE], self_loops = "keep",
+      from_col = from_col, to_col = to_col
+    )[, cols, drop = FALSE]
   )
 }
 
@@ -1310,6 +1322,8 @@ pagerank <- function(
 .validate_pagerank_args <- function(
   edge_list_df,
   redirects_df,
+  redirect_from_col,
+  redirect_to_col,
   canonicals_df,
   clean_canonical_urls,
   canonical_from_col,
@@ -1341,6 +1355,7 @@ pagerank <- function(
   }
   # Further column checks within functions called.
   .assert_df_or_null(redirects_df, "redirects_df")
+  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
   .assert_df_or_null(canonicals_df, "canonicals_df")
   .assert_flag(clean_canonical_urls, "clean_canonical_urls")
   .validate_canonical_cols(canonicals_df, canonical_from_col, canonical_to_col)
@@ -1363,6 +1378,7 @@ pagerank <- function(
 
   .assert_col_or_null(weight_col, "weight_col", edge_list_df)
   .assert_col_or_null(nofollow_col, "nofollow_col", edge_list_df)
+  .validate_nofollow_values(nofollow_col, edge_list_df)
   .validate_indexability_df(
     indexability_df,
     indexability_url_col,
@@ -1454,6 +1470,79 @@ pagerank <- function(
   invisible(NULL)
 }
 
+#' Whether a table has the columns, each given by name or by number.
+#' @keywords internal
+#' @noRd
+.has_columns <- function(df, ...) {
+  all(vapply(list(...), function(col) {
+    all(col %in% if (is.numeric(col)) seq_along(df) else names(df))
+  }, logical(1)))
+}
+
+#' Error unless `redirects_df` (when non-empty) has the declared from/to cols.
+#'
+#' Without them, every redirect would be ignored. The message names the columns
+#' found, as the cause is usually a table with other headers.
+#' @keywords internal
+#' @noRd
+.validate_redirect_cols <- function(
+  redirects_df,
+  redirect_from_col,
+  redirect_to_col
+) {
+  if (
+    !.df_has_rows(redirects_df) ||
+      .has_columns(redirects_df, redirect_from_col, redirect_to_col)
+  ) {
+    return(invisible(NULL))
+  }
+  found <- names(redirects_df)
+  shown <- if (length(found) == 0L) {
+    "no columns"
+  } else {
+    paste0("'", utils::head(found, 10L), "'")
+  }
+  stop(
+    "`redirects_df` must have '",
+    redirect_from_col,
+    "' and '",
+    redirect_to_col,
+    "' columns. It has ",
+    toString(c(shown, if (length(found) > 10L) "...")),
+    ". Name the right ones in `redirect_from_col` and `redirect_to_col`.",
+    call. = FALSE
+  )
+}
+
+#' Error unless the nofollow column is logical or numeric.
+#'
+#' Text such as "nofollow" or "TRUE" cannot be read as a flag.
+#' @keywords internal
+#' @noRd
+.validate_nofollow_values <- function(nofollow_col, edge_list_df) {
+  if (is.null(nofollow_col)) {
+    return(invisible(NULL))
+  }
+  flag <- edge_list_df[[nofollow_col]]
+  if (nrow(edge_list_df) == 0 || is.logical(flag) || is.numeric(flag)) {
+    return(invisible(NULL))
+  }
+  example <- as.character(flag)
+  example <- example[!is.na(example)]
+  stop(
+    "`nofollow_col` '",
+    nofollow_col,
+    "' must be TRUE/FALSE or 0/1. It is a ",
+    class(flag)[1L],
+    " column",
+    if (length(example) > 0) {
+      paste0(" with values such as \"", example[1L], "\"")
+    },
+    ".",
+    call. = FALSE
+  )
+}
+
 #' Error unless `canonicals_df` (when non-empty) has the declared from/to cols.
 #' @keywords internal
 #' @noRd
@@ -1462,11 +1551,10 @@ pagerank <- function(
   canonical_from_col,
   canonical_to_col
 ) {
-  canonical_cols <- c(canonical_from_col, canonical_to_col)
   if (
     !is.null(canonicals_df) &&
       nrow(canonicals_df) > 0 &&
-      !all(canonical_cols %in% names(canonicals_df))
+      !.has_columns(canonicals_df, canonical_from_col, canonical_to_col)
   ) {
     stop(
       "`canonicals_df` must have '",
@@ -2068,12 +2156,7 @@ pagerank <- function(
     return(list(edge_list_df = edge_list_df, used_waste_sink = FALSE))
   }
 
-  # Coerce nofollow column to logical
-  nf_vals <- edge_list_df[[nofollow_col]]
-  if (is.numeric(nf_vals)) {
-    nf_vals <- as.logical(nf_vals)
-  }
-  nf_mask <- !is.na(nf_vals) & nf_vals
+  nf_mask <- .nofollow_flag(edge_list_df, nofollow_col)
 
   if (any(nf_mask)) {
     if (nofollow_action == "drop") {
@@ -2409,6 +2492,9 @@ pagerank <- function(
   out$audit_oos_signals <- .oos$oos_signals
   out$leak_sources <- .oos$leak_sources
   out$used_leak_sink <- .oos$used_leak_sink
+  if (identical(out_of_scope_fold, "relabel")) {
+    .note_uncrawled_canonicals(.oos, prefold_nodes)
+  }
 
   if (length(fold_map) > 0) {
     out$audit_collisions_df <- .detect_fold_collisions(
@@ -3187,10 +3273,15 @@ pagerank <- function(
 #' `.apply_duplicate_edge_policy`); under `"count_instances"` also records the
 #' synthetic instance-count column, the effective weight column (the
 #' instance-count column when no `weight_col` was supplied), the per-edge
-#' duplicate audit rows, and the total duplicate-instance count.
+#' duplicate audit rows, and the total duplicate-instance count. The audit
+#' counts `from -> to` pairs, so a pair scored as one followed and one nofollow
+#' edge is one edge there, with the instances and weights of both.
 #'
-#' @return A list with `edge_list_df`, `instance_count_col`,
-#'   `effective_weight_col`, `duplicate_edges`, and `n_duplicate_instances`.
+#' @param nofollow_col The nofollow column, or `NULL` when nofollow links are
+#'   followed (`nofollow_action = "keep"`).
+#' @return A list with `edge_list_df`, `n_edges` (distinct pairs),
+#'   `instance_count_col`, `effective_weight_col`, `duplicate_edges`, and
+#'   `n_duplicate_instances`.
 #' @keywords internal
 #' @noRd
 .apply_duplicate_policy_audited <- function(
@@ -3199,15 +3290,19 @@ pagerank <- function(
   self_loops,
   weight_col,
   from_col,
-  to_col
+  to_col,
+  nofollow_col = NULL
 ) {
   edge_list_df <- .apply_duplicate_edge_policy(
     edge_list_df = edge_list_df,
     policy = duplicate_edge_policy,
     self_loops = self_loops,
     from_col = from_col,
-    to_col = to_col
+    to_col = to_col,
+    weight_col = weight_col,
+    nofollow_col = nofollow_col
   )
+  n_edges <- nrow(edge_list_df)
 
   instance_count_col <- NULL
   effective_weight_col <- weight_col
@@ -3219,8 +3314,12 @@ pagerank <- function(
     if (is.null(weight_col)) {
       effective_weight_col <- instance_count_col
     }
+    pairs_df <- .merge_pair_counts(
+      edge_list_df, from_col, to_col, instance_count_col, effective_weight_col
+    )
+    n_edges <- nrow(pairs_df)
     duplicate_edges <- .duplicate_edge_audit_rows(
-      edge_list_df = edge_list_df,
+      edge_list_df = pairs_df,
       from_col = from_col,
       to_col = to_col,
       instance_count_col = instance_count_col,
@@ -3233,6 +3332,7 @@ pagerank <- function(
 
   list(
     edge_list_df = edge_list_df,
+    n_edges = n_edges,
     instance_count_col = instance_count_col,
     effective_weight_col = effective_weight_col,
     duplicate_edges = duplicate_edges,

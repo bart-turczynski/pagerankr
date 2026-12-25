@@ -13,7 +13,7 @@ dropped along the way (rows lost to NA / deduplication / self-loop removal,
 and authority-prior URLs that never folded onto a vertex), and the relevant
 \code{\link[=pagerank]{pagerank()}} configuration. It also records the duplicate-edge policy used
 to build transitions, so callers can distinguish the default
-destination-level surfer from opt-in aggregate / link-slot models.
+destination-level surfer from the opt-in link-slot model.
 }
 \details{
 \subsection{Structure and contract}{

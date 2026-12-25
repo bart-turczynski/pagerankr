@@ -29,7 +29,9 @@ Default \code{NULL}.}
 
 \item{...}{Common parameters shared across all models (e.g.,
 \code{clean_edge_urls}, \code{rurl_params}, \code{damping}). These are passed to every
-\code{\link[=pagerank]{pagerank()}} call and can be overridden by entries in \code{params_grid}.}
+\code{\link[=pagerank]{pagerank()}} call and can be overridden by entries in \code{params_grid}.
+An argument \code{\link[=pagerank]{pagerank()}} does not know stops the grid before any model
+runs, here or in \code{params_grid}.}
 
 \item{edge_from_col, edge_to_col}{Names of from/to columns in
 \code{edge_list_df}. Default \code{"from"} / \code{"to"}.}

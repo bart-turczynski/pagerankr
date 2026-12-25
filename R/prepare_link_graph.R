@@ -23,9 +23,9 @@
 #'
 #' The advisory that `pagerank()` emits when edge cleaning is disabled but query
 #' parameters remain is intentionally suppressed here, matching the historical
-#' behavior of both wrappers. `weight_col` is honored by the deduplication (via
-#' [aggregate_edges()]); `salsa()` passes `NULL` and ignores the returned
-#' `weight_col` because SALSA v1 is unweighted.
+#' behavior of both wrappers. `weight_col` is honored by the deduplication (the
+#' highest or the summed weight); `salsa()` passes `NULL` and ignores the
+#' returned `weight_col` because SALSA v1 is unweighted.
 #'
 #' @return A list with `edge_list` (prepared edges), `vertices_df` (a
 #'   single-column vertex frame or `NULL`), `weight_col` (the effective weight
@@ -129,7 +129,8 @@
     policy = duplicate_edge_policy,
     self_loops = self_loops,
     from_col = edge_from_col,
-    to_col = edge_to_col
+    to_col = edge_to_col,
+    weight_col = weight_col
   )
   if (duplicate_edge_policy == "count_instances" && is.null(weight_col)) {
     effective_weight_col <- "__pr_instance_count__"

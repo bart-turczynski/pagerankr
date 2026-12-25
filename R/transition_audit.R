@@ -9,7 +9,7 @@
 #'   and authority-prior URLs that never folded onto a vertex), and the relevant
 #'   [pagerank()] configuration. It also records the duplicate-edge policy used
 #'   to build transitions, so callers can distinguish the default
-#'   destination-level surfer from opt-in aggregate / link-slot models.
+#'   destination-level surfer from the opt-in link-slot model.
 #'
 #' @details
 #' ## Structure and contract

@@ -3,6 +3,8 @@
 ## Breaking changes
 
 * pagerankr now requires R >= 4.1.0 (was R >= 4.0.0), as `pslr`, which it needs through `rurl`, does (`SEOR-wurguiqa`).
+* `duplicate_edge_policy = "aggregate"` now stops with an error in `pagerank()`, `hits()` and `salsa()`. Use `"count_instances"` with weights and `"collapse"` without (#50).
+* An argument that no function takes, such as `dampng`, now stops the call and suggests the closest name. It used to give an empty table or a missing grid model (#51).
 
 ## New features
 
@@ -13,9 +15,17 @@
 * `compute_browserank()` estimates the share of browsing time on each page from weighted transitions, exit probabilities and mean time per visit (#14).
 * `choice_sets()` keeps all displayed links, checks their count per impression and marks the selected link or exit, including impressions without clicks (#5).
 * New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
+* A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `out_of_scope_fold = "keep"` keeps the crawled URLs (#53).
+* With a prior and `prior_alpha = 0`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
 
 ## Bug fixes
 
+* A `redirects_df` without its two named columns now stops `pagerank()`, `hits()`, `salsa()`, `resolve_links()` and `build_fold_map()`, naming the columns found. The redirects were ignored without a word (#52).
+* `pagerank()` now warns, with row counts, about `placement_col` labels outside the five regions when `placement_weights` or `accepted_placements` reads them (#52).
+* A text `nofollow_col` now stops with an error that asks for TRUE/FALSE or 0/1 (#52).
+* `pagerank_screaming_frog()` and `simulate_changes_screaming_frog()` now apply every setting of a `preset`. `preset = "content"` returned the plain ranking there (#49).
+* When several links join two pages, row order no longer decides the score. `duplicate_edge_policy = "collapse"` counts the strongest link: followed before nofollow, then the highest weight (#50).
+* With `duplicate_edge_policy = "count_instances"`, a nofollow link no longer costs the followed links between the same two pages their share (#50).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.
 * With rurl versions after 3.1.0, explicit `path_encoding = "decode"` preserves `%25` and `%2F` in node keys. The default keeps these paths distinct on both versions.
 * `pagerank()` now matches HTTP statuses from `status_df` and Screaming Frog using the same URL cleaning settings as the graph edges (#21).

@@ -19,8 +19,11 @@
 #' @export
 cheirank <- function(edge_list_df, ...) {
   .reject_owned_args(
-    match.call(expand.dots = FALSE)$..., "reverse", "cheirank",
+    ...names(), "reverse", "cheirank",
     "CheiRank always uses reverse = TRUE."
+  )
+  .check_pagerank_args(
+    c("edge_list_df", "reverse", ...names()), cheirank, c(reverse = NA)
   )
   pagerank(edge_list_df, reverse = TRUE, ...)
 }

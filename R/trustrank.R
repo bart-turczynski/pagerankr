@@ -80,12 +80,15 @@ trustrank <- function(edge_list_df,
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
-  dots <- list(...)
   .reject_owned_args(
-    dots,
+    ...names(),
     c("prior_df", "prior_url_col", "prior_weight_col"),
     "trustrank",
     "the teleport prior is built from `seeds`."
+  )
+  .check_pagerank_args(
+    c("edge_list_df", "prior_df", ...names()), trustrank, .seed_args,
+    taken = "personalized"
   )
 
   prior <- seed_prior(
@@ -97,6 +100,6 @@ trustrank <- function(edge_list_df,
 
   do.call(
     pagerank,
-    c(list(edge_list_df = edge_list_df, prior_df = prior), dots)
+    c(list(edge_list_df = edge_list_df, prior_df = prior), list(...))
   )
 }

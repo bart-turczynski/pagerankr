@@ -75,8 +75,12 @@
 damping_sensitivity <- function(edge_list_df,
                                 alphas = c(0.75, 0.80, 0.85, 0.90, 0.95),
                                 ...) {
+  .ds_validate(edge_list_df, alphas, ...names())
+  .check_pagerank_args(
+    c("edge_list_df", "damping", ...names()), damping_sensitivity,
+    c(damping = "alphas")
+  )
   dots <- list(...)
-  .ds_validate(edge_list_df, alphas, dots)
 
   # Sweep in ascending order so both the result and the summary attribute are
   # ordered by alpha (documented contract); duplicates collapse to one solve.
@@ -88,15 +92,18 @@ damping_sensitivity <- function(edge_list_df,
 
   per_alpha <- vector("list", length(alphas))
   summary_rows <- vector("list", length(alphas))
-  sweep <- .ds_prepare_sweep(edge_list_df, alphas, dots)
+  once <- .show_notes_once()
+  sweep <- once(.ds_prepare_sweep(edge_list_df, alphas, dots))
 
   for (i in seq_along(alphas)) {
     alpha <- alphas[i]
     if (is.null(sweep)) {
-      res <- do.call(pagerank, c(list(edge_list_df, damping = alpha), dots))
+      res <- once(
+        do.call(pagerank, c(list(edge_list_df, damping = alpha), dots))
+      )
     } else {
       sweep$prepared$damping <- alpha
-      res <- do.call(.pagerank_score(sweep$prepared), sweep$solver)
+      res <- once(do.call(.pagerank_score(sweep$prepared), sweep$solver))
       if (!sweep$reuse) sweep <- NULL
     }
     meta <- .ds_conv_meta(attr(res, "convergence"), alpha)
@@ -158,6 +165,10 @@ damping_sensitivity <- function(edge_list_df,
   defaults <- lapply(defaults, eval, envir = baseenv())
   args <- defaults
   args[names(policy)] <- policy
+  # Matched here for its message on a removed choice, as pagerank() does.
+  args$duplicate_edge_policy <- .match_duplicate_edge_policy(
+    args$duplicate_edge_policy, weighted = !is.null(args$weight_col)
+  )
   for (key in names(defaults)[lengths(defaults) > 1L]) {
     args[[key]] <- match.arg(args[[key]], defaults[[key]])
   }
@@ -177,11 +188,11 @@ damping_sensitivity <- function(edge_list_df,
 #'
 #' @param edge_list_df Candidate edge-list data frame.
 #' @param alphas Candidate numeric vector of damping factors.
-#' @param dots The captured `...` as a list, checked for a stray `damping`.
+#' @param dot_names The names in `...`, checked for a stray `damping`.
 #' @return Invisibly `NULL`; called for its side effect of erroring on bad
 #'   input.
 #' @noRd
-.ds_validate <- function(edge_list_df, alphas, dots) {
+.ds_validate <- function(edge_list_df, alphas, dot_names) {
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
@@ -209,7 +220,7 @@ damping_sensitivity <- function(edge_list_df,
       call. = FALSE
     )
   }
-  if ("damping" %in% names(dots)) {
+  if ("damping" %in% dot_names) {
     stop(
       "Do not pass `damping` to `damping_sensitivity()`; `alphas` drives the ",
       "damping factor.",

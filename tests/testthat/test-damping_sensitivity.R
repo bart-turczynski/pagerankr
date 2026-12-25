@@ -232,8 +232,7 @@ test_that("preparation and solver warnings repeat in standalone order", {
   }
   for (args in list(
     list(edges, clean_edge_urls = FALSE, vids = "Z"),
-    list(query, clean_edge_urls = FALSE, vids = "Z"),
-    list(query, clean_edge_urls = FALSE, unknown_option = TRUE)
+    list(query, clean_edge_urls = FALSE, vids = "Z")
   )) {
     refs <- capture(lapply(alphas, function(a) {
       do.call(pagerank, c(args, list(damping = a)))
