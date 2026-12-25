@@ -119,11 +119,11 @@ describe("the evidence floor", {
 
 describe("composition with placement", {
   it("keeps region weights above 1 (#62)", {
-    # `side` links somewhere else on every page; `cta` always links to /demo.
+    # `side` links to one of four pages; `cta` always links to /demo.
     p <- pages(20)
     links <- data.frame(
       from = rep(p, 3),
-      to = c(p[c(20, 1:19)], p[c(19:20, 1:18)], rep("https://x.test/demo", 20)),
+      to = c(p[c(20, 1:19)], rep(p[1:4], 5), rep("https://x.test/demo", 20)),
       region = rep(c("content", "nav", "nav"), each = 20),
       container = rep(c("body", "side", "cta"), each = 20)
     )
@@ -139,7 +139,9 @@ describe("composition with placement", {
     plain <- links[1:40, ]
     want <- by_hand(plain, rep(c(1, 3), each = 20))
     expect_equal(boost(plain)$pagerank, want$pagerank)
-    # No template link, because every target differs or too few pages are left.
+    expect_gt(max(abs(want$pagerank - pagerank(plain)$pagerank)), 0.01)
+    # No template link, because no part repeats a target enough, or because
+    # the parts are on too few pages.
     expect_equal(boost(plain, container_col = "container"), boost(plain),
       ignore_attr = TRUE
     )
