@@ -440,12 +440,14 @@ compute_pagerank <- function(edge_list_df,
   slots <- sprintf(".pagerank_dot%d", seq_len(n))
   placeholders <- lapply(slots, as.name)
   names(placeholders) <- nms
-  fixed <- alist(graph = graph, algo = algo, damping = damping, options = o)
-  if (personalized_taken) fixed$personalized <- quote(personalized)
+  fixed <- c(
+    graph = "graph", algo = "algo", damping = "damping", options = "o",
+    if (personalized_taken) c(personalized = "personalized")
+  )
   matched <- tryCatch(
     match.call(
       igraph::page_rank,
-      as.call(c(quote(page_rank), fixed, placeholders))
+      as.call(c(quote(page_rank), lapply(fixed, as.name), placeholders))
     ),
     error = function(e) NULL
   )
