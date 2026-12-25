@@ -118,6 +118,45 @@ describe("the evidence floor", {
 })
 
 describe("composition with placement", {
+  it("keeps region weights above 1 (#62)", {
+    # `side` links somewhere else on every page; `cta` always links to /demo.
+    p <- pages(20)
+    links <- data.frame(
+      from = rep(p, 3),
+      to = c(p[c(20, 1:19)], p[c(19:20, 1:18)], rep("https://x.test/demo", 20)),
+      region = rep(c("content", "nav", "nav"), each = 20),
+      container = rep(c("body", "side", "cta"), each = 20)
+    )
+    boost <- function(links, ...) {
+      pagerank(links, link_weights = link_weights(
+        placement_col = "region", placement_weights = c(nav = 3), ...
+      ))
+    }
+    # The same weights as a column.
+    by_hand <- function(links, w) {
+      pagerank(cbind(links, w = w), weight_col = "w")
+    }
+    plain <- links[1:40, ]
+    want <- by_hand(plain, rep(c(1, 3), each = 20))
+    expect_equal(boost(plain)$pagerank, want$pagerank)
+    # No template link, because every target differs or too few pages are left.
+    expect_equal(boost(plain, container_col = "container"), boost(plain),
+      ignore_attr = TRUE
+    )
+    expect_equal(
+      boost(links, container_col = "container", min_container_pages = 100),
+      boost(links),
+      ignore_attr = TRUE
+    )
+    # A template link in the boosted region gets the smaller weight, and the
+    # other links of that region keep theirs.
+    mixed <- boost(links, container_col = "container")
+    expect_equal(
+      mixed$pagerank, by_hand(links, rep(c(1, 3, 0.5), each = 20))$pagerank
+    )
+    expect_identical(mixed$node_name, boost(links)$node_name)
+  })
+
   it("takes the strongest discount, never double-discounting chrome", {
     p <- pages(20)
     edges <- rbind(

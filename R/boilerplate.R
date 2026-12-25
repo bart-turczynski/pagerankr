@@ -123,14 +123,16 @@
   # the same link twice for the same fact (0.1 x 0.5 = 0.05) and produce a
   # number nobody can explain. The strongest applicable discount wins instead,
   # which reproduces the section 2 table exactly: chrome 0.1, repetitive
-  # in-content 0.5, unique in-content 1. Only *position* is genuinely
+  # in-content 0.5, unique in-content 1. A link that is no template link keeps
+  # the weight it has, which can be above 1. Only *position* is genuinely
   # orthogonal, and that is the axis that multiplies.
   if (is.null(weight_col)) {
     weight_col <- .pr_edge_weight_col()
     edge_list_df[[weight_col]] <- rep(1, nrow(edge_list_df))
   }
-  factor <- ifelse(is_boilerplate, boilerplate_weight, 1)
-  edge_list_df[[weight_col]] <- pmin(edge_list_df[[weight_col]], factor)
+  edge_list_df[[weight_col]][is_boilerplate] <- pmin(
+    edge_list_df[[weight_col]][is_boilerplate], boilerplate_weight
+  )
 
   list(
     edge_list_df = edge_list_df,

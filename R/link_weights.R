@@ -74,9 +74,10 @@
 #' ## How the parts combine
 #'
 #' Region and template describe the same thing, that a link belongs to the
-#' frame of the site and not to the text. So they don't multiply: the smaller of
-#' the two weights counts. A menu link that repeats on every page gets `0.1`
-#' from its region, not `0.1 * 0.5`. Position is a separate matter, and
+#' frame of the site and not to the text. So they don't multiply: a template
+#' link gets the smaller of the two weights. A menu link that repeats on every
+#' page gets `0.1` from its region, not `0.1 * 0.5`. Any other link keeps the
+#' weight of its region, also one above `1`. Position is a separate matter, and
 #' multiplies: with a template weight of `0.5`, the first link of a page gets
 #' `0.5 * 1` and the tenth `0.5 * 0.1`.
 #'
