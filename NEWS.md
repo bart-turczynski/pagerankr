@@ -54,6 +54,7 @@
 * `topic_sensitive_pagerank()` warns, naming the topic, when a topic's seeds match no vertex; such a topic scored as uniform PageRank without notice (`PAGE-sxggigma`).
 * `topic_sensitive_pagerank()` now rejects negative seed weights and names the affected topic (#20).
 * Scoring with a `weight_col` is much faster on graphs with many pages. `validate_edge_weights()`, which took most of the time, returns the same report (#32).
+* `pagerank()` with several domain or host filters is much faster: the check for values that redirects or canonicals moved away reads each page once (#38).
 
 # pagerankr 0.1.1
 

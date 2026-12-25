@@ -353,10 +353,6 @@ describe("pagerank argument validation", {
 })
 
 describe("pagerank internal defensive helpers", {
-  it(".sf_faf_present is FALSE for an empty node set", {
-    expect_false(.sf_faf_present(character(0), "example.com", "domain", list()))
-  })
-
   it(".duplicate_edge_audit_rows returns NULL without an instance-count col", {
     expect_null(
       .duplicate_edge_audit_rows(

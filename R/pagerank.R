@@ -1161,104 +1161,31 @@ pagerank <- function(
 
 #' Detect keep/exclude filter values folded out of scope.
 #'
-#' Returns the subset of the supplied domain / host filter values that
-#' classified one or more crawled (pre-fold) nodes but no surviving post-fold
-#' node -- i.e. an out-of-scope canonical/redirect fold rewrote the crawled
-#' domain/host away before the domain filter ran. Presence is tested by
-#' delegating to [filter_links_by_domain()] in `return_report` mode on a
-#' self-loop edge list of the node set: a self-loop row survives a single-value
-#' keep filter iff that node is classified on the named domain/host, so this
-#' reuses the filter's own extraction + resolution (same rurl profile, same
-#' PSL) rather than re-parsing hosts here.
+#' Returns the supplied domain / host filter values, as typed, that match one or
+#' more crawled (pre-fold) nodes but no surviving post-fold node -- i.e. an
+#' out-of-scope canonical/redirect fold rewrote the crawled domain/host away
+#' before the domain filter ran.
+#' @param values The `values` of `.resolve_url_filters()`.
+#' @param url_maps From `.build_url_maps()`, covering both node sets, so each
+#'   page is read once however many values there are.
 #' @keywords internal
 #' @noRd
 .sf_folded_away_filter_values <- function(
   prefold_nodes,
   postfold_nodes,
-  domain_values,
-  host_values,
-  rurl_params
-) {
-  domain_values <- .sf_faf_keep_present(domain_values)
-  host_values <- .sf_faf_keep_present(host_values)
-
-  folded_away <- c(
-    .sf_faf_collect(
-      domain_values,
-      prefold_nodes,
-      postfold_nodes,
-      "domain",
-      rurl_params
-    ),
-    .sf_faf_collect(
-      host_values,
-      prefold_nodes,
-      postfold_nodes,
-      "host",
-      rurl_params
-    )
-  )
-  unique(folded_away)
-}
-
-#' Drop NA/empty filter values and de-duplicate.
-#' @keywords internal
-#' @noRd
-.sf_faf_keep_present <- function(values) {
-  values <- values[!is.na(values) & nzchar(values)]
-  unique(values)
-}
-
-#' Test whether a domain/host filter value classifies any of `nodes`.
-#'
-#' Probes [filter_links_by_domain()] in `return_report` mode on a self-loop
-#' edge list of the node set: a self-loop row survives a single-value keep
-#' filter iff that node is classified on the named domain/host.
-#' @keywords internal
-#' @noRd
-.sf_faf_present <- function(nodes, value, type, rurl_params) {
-  if (length(nodes) == 0) {
-    return(FALSE)
-  }
-  probe_df <- data.frame(
-    from = nodes,
-    to = nodes
-  )
-  args <- list(
-    edge_list_df = probe_df,
-    return_report = TRUE,
-    rurl_params = rurl_params
-  )
-  if (identical(type, "domain")) {
-    args$keep_domains <- value
-  } else {
-    args$keep_hosts <- value
-  }
-  report <- do.call(filter_links_by_domain, args)$report
-  isTRUE(report$rows_after > 0)
-}
-
-#' Collect filter values present pre-fold but folded away post-fold.
-#' @keywords internal
-#' @noRd
-.sf_faf_collect <- function(
   values,
-  prefold_nodes,
-  postfold_nodes,
-  type,
-  rurl_params
+  url_maps
 ) {
-  folded_away <- character(0)
-  for (value in values) {
-    if (!.sf_faf_present(prefold_nodes, value, type, rurl_params)) {
-      next
-    }
-    if (.sf_faf_present(postfold_nodes, value, type, rurl_params)) {
-      next
-    }
-    folded_away <- c(folded_away, value)
+  matches_any <- function(nodes) {
+    ifelse(
+      values$kind == "domain",
+      values$key %in% url_maps$domain_map[nodes],
+      values$key %in% url_maps$host_map[nodes]
+    )
   }
-  folded_away
+  unique(values$value[
+    matches_any(prefold_nodes) & !matches_any(postfold_nodes)
+  ])
 }
 
 #' Merge the followed and nofollow edges of a pair for the duplicate audit.
@@ -2735,13 +2662,18 @@ pagerank <- function(
     as.character(edge_list_df[[edge_to_col]])
   )))
 
-  folded_away <- .sf_folded_away_filter_values(
-    prefold_nodes = prefold_nodes,
-    postfold_nodes = postfold_nodes,
-    domain_values = filters$values$value[filters$values$kind == "domain"],
-    host_values = filters$values$value[filters$values$kind == "host"],
-    rurl_params = effective_rurl_params
+  # Nothing was folded away when the pages are the same, and each page is read
+  # once, for the check and the filter alike.
+  is_folded <- !setequal(prefold_nodes, postfold_nodes)
+  url_maps <- .build_url_maps(
+    if (is_folded) c(postfold_nodes, prefold_nodes) else postfold_nodes,
+    "all", effective_rurl_params
   )
+  folded_away <- if (is_folded) {
+    .sf_folded_away_filter_values(
+      prefold_nodes, postfold_nodes, filters$values, url_maps
+    )
+  }
   if (length(folded_away) > 0) {
     warning(
       "Domain/host filter value(s) ",
@@ -2758,8 +2690,7 @@ pagerank <- function(
   }
 
   .apply_url_filters(
-    edge_list_df, edge_from_col, edge_to_col, filters,
-    .build_url_maps(postfold_nodes, "all", effective_rurl_params)
+    edge_list_df, edge_from_col, edge_to_col, filters, url_maps
   )
 }
 
