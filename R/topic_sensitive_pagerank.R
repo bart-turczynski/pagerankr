@@ -115,6 +115,7 @@ topic_sensitive_pagerank <- function(edge_list_df,
                                      ...) {
   topic_names <- .validate_topics(edge_list_df, topics)
   w <- .resolve_topic_weights(topic_weights, topic_names)
+  .check_topic_dots(...names())
   dots <- .prepare_topic_dots(list(...), edge_list_df)
   runs <- .run_topic_pageranks(
     edge_list_df, topics, topic_names,
@@ -157,8 +158,28 @@ topic_sensitive_pagerank <- function(edge_list_df,
   topic_names
 }
 
-#' Guard caller-supplied prior args, bind the rest as pagerank() binds them,
-#' and default `prior_verbose` to FALSE.
+#' Stop on a prior argument the function builds itself, or an unknown one.
+#' @keywords internal
+#' @noRd
+.check_topic_dots <- function(dot_names) {
+  .reject_owned_args(
+    dot_names,
+    c("prior_df", "prior_url_col", "prior_weight_col"),
+    "topic_sensitive_pagerank",
+    "the teleport prior is built from `topics`."
+  )
+  .check_pagerank_args(
+    c("edge_list_df", "prior_df", dot_names), topic_sensitive_pagerank,
+    c(
+      prior_df = "topics", prior_url_col = "topic_url_col",
+      prior_weight_col = "topic_weight_col"
+    ),
+    taken = "personalized"
+  )
+}
+
+#' Bind the caller's args as pagerank() binds them, and default
+#' `prior_verbose` to FALSE.
 #'
 #' Binding gives an abbreviated or positional argument its full pagerank()
 #' name (`prior_al = 0.1` becomes `prior_alpha`), so the wrapper reads and
@@ -167,12 +188,6 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #' @keywords internal
 #' @noRd
 .prepare_topic_dots <- function(dots, edge_list_df) {
-  .reject_owned_args(
-    dots,
-    c("prior_df", "prior_url_col", "prior_weight_col"),
-    "topic_sensitive_pagerank",
-    "the teleport prior is built from `topics`."
-  )
   bound <- .simulate_bind_pagerank_args(
     c(list(edge_list_df = edge_list_df, prior_df = NULL), dots)
   )

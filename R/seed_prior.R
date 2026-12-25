@@ -138,14 +138,14 @@ seed_prior <- function(seeds,
 #' silently-overridden inputs. Shared by [trustrank()],
 #' [topic_feeder_pagerank()], and [topic_sensitive_pagerank()].
 #'
-#' @param dots The captured `list(...)` forwarded to [pagerank()].
+#' @param dot_names The names in the `...` forwarded to [pagerank()].
 #' @param owned_names Character vector of argument names the wrapper owns.
 #' @param caller The wrapper's function name, used in the error message.
 #' @param detail A trailing clause explaining what to supply instead.
 #' @keywords internal
 #' @noRd
-.reject_owned_args <- function(dots, owned_names, caller, detail) {
-  owned <- intersect(owned_names, names(dots))
+.reject_owned_args <- function(dot_names, owned_names, caller, detail) {
+  owned <- intersect(owned_names, dot_names)
   if (length(owned) > 0) {
     stop("Do not pass ", paste0("`", owned, "`", collapse = ", "),
       " to ", caller, "(); ", detail,
@@ -154,3 +154,9 @@ seed_prior <- function(seeds,
   }
   invisible(NULL)
 }
+
+# What the seed-based wrappers take in place of the prior arguments they own.
+.seed_args <- c(
+  prior_df = "seeds", prior_url_col = "seed_url_col",
+  prior_weight_col = "seed_weight_col"
+)

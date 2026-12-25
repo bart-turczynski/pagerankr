@@ -161,7 +161,7 @@ the raw eigenvectors, of unit norm for a unique leading direction. See
 \code{\link[=compute_hits]{compute_hits()}}.}
 
 \item{...}{Additional arguments forwarded to \code{\link[=compute_hits]{compute_hits()}} and then to
-\code{igraph::hits_scores()}.}
+\code{igraph::hits_scores()}. A name neither takes is an error.}
 }
 \value{
 A data frame with one row per node and columns \code{node_name}, \code{hub},

@@ -90,6 +90,7 @@ pagerank_screaming_frog <- function(bundle,
     !missing(accepted_placements), !missing(placement_weights),
     !missing(weight_col)
   )]
+  .sf_check_unknown_args(...names(), pagerank_screaming_frog)
   prep <- .sf_prepare_pr_args(
     bundle, controls, link_origins, apply_canonicals, apply_redirects,
     preset, list(...), missing(apply_canonicals), missing(apply_redirects)
@@ -207,17 +208,31 @@ pagerank_screaming_frog <- function(bundle,
   )
 }
 
-.sf_check_reserved_dots <- function(dots) {
-  reserved <- intersect(
-    names(dots),
-    c(
-      "edge_list_df", "redirects_df", "canonicals_df", "indexability_df",
-      "status_df", "edge_from_col", "edge_to_col", "redirect_from_col",
-      "redirect_to_col", "canonical_from_col", "canonical_to_col",
-      "indexability_url_col", "indexability_status_col",
-      "status_url_col", "status_col", "nofollow_col"
-    )
+# The pagerank() arguments the wrappers fill from the bundle.
+.sf_reserved_args <- c(
+  "edge_list_df", "redirects_df", "canonicals_df", "indexability_df",
+  "status_df", "edge_from_col", "edge_to_col", "redirect_from_col",
+  "redirect_to_col", "canonical_from_col", "canonical_to_col",
+  "indexability_url_col", "indexability_status_col",
+  "status_url_col", "status_col", "nofollow_col"
+)
+
+#' Stop on a `...` name [pagerank()] would not accept, reserved ones aside.
+#'
+#' `own` is the public wrapper. A name close to a reserved argument gets no
+#' suggestion, as the wrapper would refuse that argument too. `instead` adds
+#' replacements for arguments the wrapper does not have.
+#' @noRd
+.sf_check_unknown_args <- function(nms, own, instead = character(0)) {
+  fed <- c(.sf_reserved_args, "placement_col")
+  .check_pagerank_args(
+    c(fed, "preset", setdiff(nms, .sf_reserved_args)), own,
+    instead = c(stats::setNames(rep(NA_character_, length(fed)), fed), instead)
   )
+}
+
+.sf_check_reserved_dots <- function(dots) {
+  reserved <- intersect(names(dots), .sf_reserved_args)
   if (length(reserved) > 0L) {
     stop(
       "`pagerank_screaming_frog()` maps bundle component columns itself; ",

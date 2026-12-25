@@ -128,7 +128,7 @@ vertices it does not name (empty vector => plain uniform teleport).}
 \code{vids}, the full graph is scored and the selected scores are returned
 in \code{vids} order, without rescaling; the \code{"convergence"} residual
 covers the full vector and the walk set by \code{directed}, \code{weights} and
-\code{personalized}, abbreviated or not.}
+\code{personalized}, abbreviated or not. Any other name is an error.}
 }
 \value{
 A data frame with two columns: one for node names (named by

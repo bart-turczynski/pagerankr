@@ -262,7 +262,9 @@ test_that("NA and empty-string topic names are rejected", {
 
 test_that("an internal pagerank() result missing expected columns errors", {
   local_mocked_bindings(
-    pagerank = function(...) data.frame(node_name = "a"),
+    pagerank = function(edge_list_df, prior_df, clean_edge_urls, ...) {
+      data.frame(node_name = "a")
+    },
     .package = "pagerankr"
   )
   expect_error(

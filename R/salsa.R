@@ -326,7 +326,8 @@ compute_salsa <- function(edge_list_df,
 #' @param duplicate_edge_policy `"collapse"` (default) or `"count_instances"`,
 #'   as in [pagerank()]. SALSA scores are unweighted here, so repeated
 #'   `from -> to` rows count once and both give the same scores.
-#' @param ... Additional arguments forwarded to [compute_salsa()].
+#' @param ... Additional arguments forwarded to [compute_salsa()]. A name it
+#'   does not take is an error.
 #'
 #' @details
 #' ## Relationship to the PageRank pipeline
@@ -439,6 +440,12 @@ salsa <- function(edge_list_df,
                   keep_hosts = NULL,
                   exclude_hosts = NULL,
                   ...) {
+  # `...` fills compute_salsa()'s other arguments.
+  .check_unknown_args(
+    ...names(), c("pr_node_col", "hub_col", "authority_col"),
+    suggest = names(formals(salsa))
+  )
+
   # --- Argument matching and validation ---
   self_loops <- match.arg(self_loops)
   duplicate_edge_policy <- .match_duplicate_edge_policy(

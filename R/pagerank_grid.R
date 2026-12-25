@@ -16,6 +16,8 @@
 #' @param ... Common parameters shared across all models (e.g.,
 #'   `clean_edge_urls`, `rurl_params`, `damping`). These are passed to every
 #'   [pagerank()] call and can be overridden by entries in `params_grid`.
+#'   An argument [pagerank()] does not know stops the grid before any model
+#'   runs, here or in `params_grid`.
 #' @param edge_from_col,edge_to_col Names of from/to columns in
 #'   `edge_list_df`. Default `"from"` / `"to"`.
 #'
@@ -48,12 +50,14 @@ pagerank_grid <- function(edge_list_df,
                           edge_from_col = "from",
                           edge_to_col = "to") {
   .validate_pagerank_grid(edge_list_df, params_grid)
+  .check_grid_args(params_grid, ...names(), ...length())
+  common_args <- list(...)
 
   results_list <- .run_pagerank_grid(
     edge_list_df = edge_list_df,
     params_grid = params_grid,
     redirects_df = redirects_df,
-    common_args = list(...),
+    common_args = common_args,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col
   )
@@ -98,6 +102,31 @@ pagerank_grid <- function(edge_list_df,
         call. = FALSE
       )
     }
+  }
+  invisible(NULL)
+}
+
+#' Stop on an unknown argument before any model runs, naming the model.
+#'
+#' The common arguments come first, so a typo there is reported once and not
+#' blamed on the first model. One that every model removes with `NULL` is never
+#' passed on, so it does no harm. `dot_names` and `n_dots` describe the common
+#' arguments, whose values are not needed and may be costly.
+#' @noRd
+.check_grid_args <- function(params_grid, dot_names, n_dots) {
+  common <- rep(list(TRUE), n_dots)
+  names(common) <- dot_names
+  call_args <- lapply(params_grid, function(model_params) {
+    names(.build_grid_call_args(model_params, TRUE, TRUE, TRUE, TRUE, common))
+  })
+  fixed <- c("edge_list_df", "redirects_df", "edge_from_col", "edge_to_col")
+  shared <- Reduce(intersect, call_args, c(fixed, dot_names))
+  .check_pagerank_args(shared, pagerank_grid)
+  for (i in seq_along(call_args)) {
+    .check_pagerank_args(
+      call_args[[i]],
+      where = paste0(" in model '", names(params_grid)[i], "'")
+    )
   }
   invisible(NULL)
 }

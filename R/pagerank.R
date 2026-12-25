@@ -336,7 +336,8 @@
 #' @param ... Additional arguments passed to [compute_pagerank()] and
 #'   subsequently to `igraph::page_rank()`. Besides `damping`, the recognized
 #'   convergence controls `algo` (`"prpack"` / `"arpack"`), `eps`, and `niter`
-#'   are forwarded here; see the "Convergence controls" section below.
+#'   are forwarded here; see the "Convergence controls" section below. A name
+#'   none of these functions takes is an error.
 #' @param preset Optional named argument bundle describing a common view of
 #'   the graph: a preset name (`"raw"`, `"declared"`, `"reversed"`,
 #'   `"content"`), a [pr_preset()]
@@ -722,6 +723,12 @@ pagerank <- function(
   ...,
   preset = NULL
 ) {
+  # A name no argument takes would fail in the solver, after all the work.
+  .check_unknown_args(
+    ...names(), c(.compute_pagerank_free_args, .igraph_pagerank_free_args),
+    suggest = names(formals(pagerank))
+  )
+
   # --- Preset expansion (before anything reads an argument) ---
   # Writes preset values into this frame for arguments the caller did not
   # name, so precedence stays explicit arg > preset > base default. See

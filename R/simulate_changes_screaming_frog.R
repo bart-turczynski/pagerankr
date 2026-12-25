@@ -97,6 +97,10 @@ simulate_changes_screaming_frog <- function(bundle,
     !missing(accepted_placements), !missing(placement_weights),
     !missing(weight_col)
   )]
+  .sf_check_unknown_args(
+    ...names(), simulate_changes_screaming_frog,
+    c(add_redirects_df = "redirect_urls_df")
+  )
   prep <- .sf_prepare_pr_args(
     bundle, controls, link_origins, apply_canonicals, apply_redirects,
     preset, list(...), missing(apply_canonicals), missing(apply_redirects)

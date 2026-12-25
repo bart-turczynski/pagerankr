@@ -139,11 +139,10 @@ describe("compute_pagerank convergence-control validation", {
   })
 
   it("returns the empty result when the solver errors", {
-    # A duplicate `options` argument forwarded through `...` makes
-    # igraph::page_rank() error; .run_page_rank warns and returns NULL, and
-    # compute_pagerank falls back to the empty result.
+    # Negative weights make igraph::page_rank() error; .run_page_rank warns
+    # and returns NULL, and compute_pagerank falls back to the empty result.
     expect_warning(
-      res <- compute_pagerank(edges, options = igraph::arpack_defaults()),
+      res <- compute_pagerank(edges, weights = rep(-1, nrow(edges))),
       "page_rank computation failed",
       fixed = TRUE
     )
@@ -236,10 +235,10 @@ describe("HITS validation and defensive branches", {
   })
 
   it("returns the empty result when hits_scores errors", {
-    # A duplicate `weights` argument forwarded through `...` makes
-    # igraph::hits_scores() error; .run_hits_scores warns and returns NULL.
+    # Options igraph::hits_scores() cannot read make it error;
+    # .run_hits_scores warns and returns NULL.
     expect_warning(
-      res <- compute_hits(edges, weights = 1),
+      res <- compute_hits(edges, options = "bad"),
       "hits_scores computation failed",
       fixed = TRUE
     )

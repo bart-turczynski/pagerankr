@@ -455,7 +455,8 @@ count (raise \code{niter} accordingly when using the ARPACK solver). See the
 \item{...}{Additional arguments passed to \code{\link[=compute_pagerank]{compute_pagerank()}} and
 subsequently to \code{igraph::page_rank()}. Besides \code{damping}, the recognized
 convergence controls \code{algo} (\code{"prpack"} / \code{"arpack"}), \code{eps}, and \code{niter}
-are forwarded here; see the "Convergence controls" section below.}
+are forwarded here; see the "Convergence controls" section below. A name
+none of these functions takes is an error.}
 
 \item{preset}{Optional named argument bundle describing a common view of
 the graph: a preset name (\code{"raw"}, \code{"declared"}, \code{"reversed"},

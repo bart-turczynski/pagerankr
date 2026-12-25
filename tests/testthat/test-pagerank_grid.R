@@ -97,7 +97,7 @@ describe("pagerank_grid graph preparation", {
     expect_identical(seen$count, 1L)
     expect_length(warnings$text, 2L)
     expect_match(warnings$text, "query parameters")
-    failed <- capture(unknown_option = TRUE)
+    failed <- capture(vids = "missing")
     expect_identical(seen$count, 3L)
     expect_identical(nrow(failed), 0L)
     expect_length(warnings$text, 4L)

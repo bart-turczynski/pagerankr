@@ -459,28 +459,22 @@ test_that("an empty `...` argument takes igraph's default", {
     expect_lt(conv$residual, oracle_residual_tol)
     expect_true(conv$tol_met)
   }
-  # An empty argument igraph rejects is rejected as igraph rejects it.
-  expect_error(igraph::page_rank(g, foo = ), "unused argument")
-  expect_warning(
-    res <- compute_pagerank(edges, foo = ),
-    "computation failed: unused argument"
-  )
-  expect_identical(nrow(res), 0L)
+  expect_error(compute_pagerank(edges, foo = ), "Unknown argument `foo`")
 })
 # nolint end
 
-test_that("`...` naming an internal argument gives the warning", {
+test_that("`...` naming an internal or already set argument is an error", {
   edges <- oracle_example_edges()
   for (nm in c(
-    "graph", "empty_pr_result", "personalized_vec", "personalized_taken"
+    "graph", "g", "options", "empty_pr_result", "em", "personalized_vec",
+    "personalized_taken"
   )) {
     opts <- stats::setNames(list(1), nm)
-    expect_warning(
-      res <- do.call(compute_pagerank, c(list(edges), opts)),
-      paste0("computation failed: .*internal argument `", nm, "`")
+    expect_error(
+      do.call(compute_pagerank, c(list(edges), opts)),
+      paste0("Unknown argument `", nm, "`"),
+      fixed = TRUE
     )
-    expect_identical(nrow(res), 0L)
-    expect_null(attr(res, "convergence"))
   }
 })
 
@@ -596,16 +590,13 @@ test_that("abbreviated `...` names are read as igraph matches them", {
 
 test_that("`...` igraph rejects keeps the solver-failure warning", {
   edges <- oracle_example_edges()
-  for (opts in list(
-    list(foo = 1), list(vids = "A", vid = "B"), list(g = 1), list(em = 1),
-    list(prior_exclude_nodes = "A", pe = c(1, 1, 1))
-  )) {
-    expect_warning(
-      res <- do.call(compute_pagerank, c(list(edges), opts)),
-      "igraph::page_rank computation failed: unused argument"
-    )
-    expect_identical(nrow(res), 0L)
-  }
+  expect_warning(
+    res <- compute_pagerank(
+      edges, prior_exclude_nodes = "A", pe = c(1, 1, 1)
+    ),
+    "igraph::page_rank computation failed: unused argument"
+  )
+  expect_identical(nrow(res), 0L)
 })
 
 test_that("`directed` is read the way igraph reads it", {

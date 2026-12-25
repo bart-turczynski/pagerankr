@@ -15,4 +15,6 @@ Use these checks when comparing the original and refactored paths.
 For a numerical change, use both [independent checks](calculations.md)
 and igraph comparisons. Keep a passing control for each regression.
 A warning followed by an empty result is observable behavior. Exercise
-it explicitly before changing any error path.
+it explicitly before changing any error path. A name in `...` that no
+function takes is not such a case: it stops the call before any work
+(`R/unknown_args.R`). Values igraph rejects still warn.

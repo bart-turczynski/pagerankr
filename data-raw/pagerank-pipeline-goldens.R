@@ -11,7 +11,8 @@
 # behavior is the reference: they were written from main at 46faf98, and
 # rewritten where a ticket changed a case on purpose: #50 (pr_weighted, the
 # duplicate_edge_policy default, pr_dup_count_weighted for the removed
-# "aggregate" case).
+# "aggregate" case) and #51 (a `...` name nothing takes is an error:
+# pr_dots_bad, cp_reserved_dot and the *_dot_stage_formal* cases).
 #
 # Usage:
 #   Rscript --vanilla data-raw/pagerank-pipeline-goldens.R <root> [--write]

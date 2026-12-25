@@ -129,15 +129,19 @@ topic_feeder_pagerank <- function(edge_list_df,
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
-  dots <- list(...)
   .reject_owned_args(
-    dots,
+    ...names(),
     c("prior_df", "prior_url_col", "prior_weight_col", "reverse"),
     "topic_feeder_pagerank",
     paste(
       "the teleport prior is built from `seeds` and the graph is always",
       "reversed (reverse = TRUE)."
     )
+  )
+  .check_pagerank_args(
+    c("edge_list_df", "prior_df", "reverse", ...names()),
+    topic_feeder_pagerank, c(.seed_args, reverse = NA),
+    taken = "personalized"
   )
 
   prior <- seed_prior(
@@ -151,7 +155,7 @@ topic_feeder_pagerank <- function(edge_list_df,
     pagerank,
     c(
       list(edge_list_df = edge_list_df, prior_df = prior, reverse = TRUE),
-      dots
+      list(...)
     )
   )
   audit <- attr(res, "transition_audit")

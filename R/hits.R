@@ -36,8 +36,8 @@
 #'   `"node_name"` (kept consistent with [compute_pagerank()]).
 #' @param hub_col,authority_col Names for the hub and authority score columns in
 #'   the output. Defaults `"hub"` / `"authority"`.
-#' @param ... Additional arguments passed to `igraph::hits_scores()` (e.g.
-#'   `options`).
+#' @param ... Only `options`, passed to `igraph::hits_scores()`. Any other name
+#'   is an error.
 #'
 #' @details
 #' ## Matrix formulation
@@ -90,6 +90,10 @@ compute_hits <- function(edge_list_df,
                          hub_col = "hub",
                          authority_col = "authority",
                          ...) {
+  .check_unknown_args(
+    ...names(), character(0),
+    suggest = names(formals(compute_hits)), exact = "options"
+  )
   weight_validation <- match.arg(weight_validation)
 
   # --- Input validation (mirrors compute_pagerank) ---
@@ -325,7 +329,7 @@ compute_hits <- function(edge_list_df,
 #'   the raw eigenvectors, of unit norm for a unique leading direction. See
 #'   [compute_hits()].
 #' @param ... Additional arguments forwarded to [compute_hits()] and then to
-#'   `igraph::hits_scores()`.
+#'   `igraph::hits_scores()`. A name neither takes is an error.
 #'
 #' @details
 #' ## Relationship to the PageRank pipeline
@@ -433,6 +437,13 @@ hits <- function(edge_list_df,
                  exclude_hosts = NULL,
                  scale = TRUE,
                  ...) {
+  # `...` fills compute_hits()'s other arguments, then igraph's `options`.
+  .check_unknown_args(
+    ...names(),
+    c("weight_validation", "pr_node_col", "hub_col", "authority_col"),
+    suggest = names(formals(hits)), exact = "options"
+  )
+
   # --- Argument matching and validation ---
   self_loops <- match.arg(self_loops)
   duplicate_edge_policy <- .match_duplicate_edge_policy(

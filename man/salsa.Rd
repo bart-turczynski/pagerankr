@@ -146,7 +146,8 @@ folding (\code{host_encoding} in \code{rurl_params}) applies consistently. Defau
 Edges where either endpoint matches one of these hosts are removed. Ignore
 rules override keep rules. Default \code{NULL}.}
 
-\item{...}{Additional arguments forwarded to \code{\link[=compute_salsa]{compute_salsa()}}.}
+\item{...}{Additional arguments forwarded to \code{\link[=compute_salsa]{compute_salsa()}}. A name it
+does not take is an error.}
 }
 \value{
 A data frame with one row per node and columns \code{node_name}, \code{hub},

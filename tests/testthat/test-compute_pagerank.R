@@ -310,19 +310,19 @@ describe("compute_pagerank error handling and edge cases", {
       from = c("A", "B"),
       to = c("B", "A")
     )
-    # `pagerankr_sentinel` is not an argument compute_pagerank() handles
-    # itself, so its only route to page_rank() is the `...` passthrough.
-    # Observing it inside the mock proves the forwarding works.
+    # `directed` is not an argument compute_pagerank() handles itself, so its
+    # only route to page_rank() is the `...` passthrough. Observing it inside
+    # the mock proves the forwarding works.
     sentinel_seen <- FALSE
     local_mocked_bindings(
       page_rank = function(graph, ...) {
         dots <- list(...)
         # `<<-` captures the mock observation into the enclosing test scope.
         # nolint start: undesirable_operator_linter.
-        sentinel_seen <<- "pagerankr_sentinel" %in% names(dots)
+        sentinel_seen <<- "directed" %in% names(dots)
         # nolint end
         expect_true(sentinel_seen)
-        expect_identical(dots[["pagerankr_sentinel"]], "flows-through")
+        expect_identical(dots[["directed"]], "flows-through")
         n <- igraph::gorder(graph)
         list(
           vector = stats::setNames(
@@ -333,7 +333,7 @@ describe("compute_pagerank error handling and edge cases", {
       },
       .package = "igraph"
     )
-    result <- compute_pagerank(edges, pagerankr_sentinel = "flows-through")
+    result <- compute_pagerank(edges, directed = "flows-through")
     expect_true(sentinel_seen)
     expect_s3_class(result, "data.frame")
     expect_setequal(result$node_name, c("A", "B"))

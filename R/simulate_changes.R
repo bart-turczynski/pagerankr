@@ -172,14 +172,20 @@ simulate_changes <- function(edge_list_df,
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
-  dots <- list(...)
-  if ("add_redirects_df" %in% names(dots)) {
+  if ("add_redirects_df" %in% ...names()) {
     stop("`add_redirects_df` has been removed. Use `redirect_urls_df` ",
       "(create-or-override, retire semantics) instead.",
       call. = FALSE
     )
   }
 
+  .check_pagerank_args(
+    c(
+      "edge_list_df", "redirects_df", "edge_from_col", "edge_to_col",
+      "redirect_from_col", "redirect_to_col", ...names()
+    ),
+    simulate_changes, c(add_redirects_df = "redirect_urls_df")
+  )
   baseline_args <- c(
     list(
       edge_list_df = edge_list_df,
@@ -189,7 +195,7 @@ simulate_changes <- function(edge_list_df,
       redirect_from_col = redirect_from_col,
       redirect_to_col = redirect_to_col
     ),
-    dots
+    list(...)
   )
 
   .simulate_changes_engine(
