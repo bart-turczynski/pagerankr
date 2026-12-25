@@ -1,7 +1,8 @@
-# The one place that turns a URL into its page. Links, redirects, canonicals,
-# status codes, noindex rows, priors, the pages that filters read and the
-# changes for simulate_changes() all go through .name_pages(), so a row counts
-# whichever way it spells its URL.
+# The one place where pagerank(), hits(), salsa(), simulate_changes() and
+# resolve_links() turn a URL into its page. Links, redirects, canonicals, status
+# codes, noindex rows, priors, the pages that filters read and the changes to
+# simulate all go through .name_pages(), so a row counts whichever way it spells
+# its URL. The other resolvers and the audits compare URLs as written.
 
 #' How one call names the pages of its URLs
 #'
@@ -102,7 +103,7 @@
     return(list())
   }
   taken <- .hops_taken(fold, pages)
-  tables <- c(redirect = "redirects", canonical = "canonicals")
+  tables <- c(canonical = "canonicals", redirect = "redirects")
   lapply(names(tables), function(signal) {
     hops <- taken[taken$signal == signal, , drop = FALSE]
     given <- urls[[tables[[signal]]]]

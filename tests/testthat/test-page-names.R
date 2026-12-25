@@ -10,17 +10,21 @@ spellings <- c(
   host = "HTTPS://Example.COM/%s", port = "https://example.com:443/%s",
   fragment = "https://example.com/%s#top", dots = "https://example.com/x/../%s",
   tracking = "https://example.com/%s?utm_source=mail",
-  user = "https://me@example.com/%s"
+  user = "https://me@example.com/%s", www = "https://www.example.com/%s"
 )
+# Only with these settings does the last one name the same page.
+profile <- list(www_handling = "strip")
 
 # What each table says about /b, /old or a new page, with those URLs written by
 # `s()`. `scores` are the functions that read the table.
 walks <- list(pagerank = pagerank, hits = hits, salsa = salsa)
-change <- function(...) {
-  list(simulate = function() simulate_changes(links, ...))
+change <- function(..., edges = links) {
+  list(
+    simulate = function() simulate_changes(edges, ..., rurl_params = profile)
+  )
 }
 score <- function(edges = links, ..., walk = walks) {
-  lapply(walk, function(f) function() f(edges, ...))
+  lapply(walk, function(f) function() f(edges, ..., rurl_params = profile))
 }
 tables <- list(
   "links, source" = function(s) {
@@ -55,6 +59,20 @@ tables <- list(
       walk = walks["pagerank"]
     )
   },
+  # The report on folds onto linked pages leaves out those listed as crawled.
+  "crawled pages" = function(s) {
+    list(collisions = function() {
+      result <- pagerank(
+        rbind(links, list(url("c"), url("z"), 1)),
+        data.frame(from = url("d"), to = url("z")),
+        indexability_df = data.frame(
+          url = s("z"), indexability_status = "indexable"
+        ),
+        rurl_params = profile
+      )
+      attr(result, "transition_audit")$fold$collisions
+    })
+  },
   "prior" = function(s) {
     score(
       prior_df = data.frame(url = s("b"), weight = 1),
@@ -71,10 +89,14 @@ tables <- list(
   },
   "seeds" = function(s) {
     list(
-      trustrank = function() trustrank(links, s("b")),
-      feeder = function() topic_feeder_pagerank(links, s("b")),
+      trustrank = function() trustrank(links, s("b"), rurl_params = profile),
+      feeder = function() {
+        topic_feeder_pagerank(links, s("b"), rurl_params = profile)
+      },
       topics = function() {
-        topic_sensitive_pagerank(links, list(t = s("b")))
+        topic_sensitive_pagerank(
+          links, list(t = s("b")), rurl_params = profile
+        )
       }
     )
   },
@@ -82,12 +104,26 @@ tables <- list(
     away <- rbind(links, list(url("a"), "https://other.org/x", 1))
     c(
       score(away, keep_hosts = s("b")), score(away, exclude_hosts = s("b")),
-      filter = function() filter_links_by_domain(away, keep_hosts = s("b"))
+      filter = function() {
+        filter_links_by_domain(
+          away, keep_hosts = s("b"), rurl_params = profile
+        )
+      }
     )
   },
   "remove_urls" = function(s) change(remove_urls = s("b")),
   "redirect_urls_df, source" = function(s) {
-    change(redirect_urls_df = data.frame(from = s("b"), to = url("a")))
+    # b loses both its links, one of which no other page has.
+    change(
+      redirect_urls_df = data.frame(from = s("b"), to = url("a")),
+      edges = rbind(links, list(url("b"), url("d"), 1))
+    )
+  },
+  "redirect_urls_df, over a redirect of the crawl" = function(s) {
+    change(
+      redirects_df = data.frame(from = url("old"), to = url("b")),
+      redirect_urls_df = data.frame(from = s("old"), to = url("c"))
+    )
   },
   "redirect_urls_df, target" = function(s) {
     change(redirect_urls_df = data.frame(from = url("b"), to = s("a")))
@@ -108,7 +144,7 @@ tables <- list(
     list(resolve = function() {
       resolve_links(
         replace(links, "from", replace(links$from, 3L, s("b"))),
-        data.frame(from = s("old"), to = s("b"))
+        data.frame(from = s("old"), to = s("b")), rurl_params = profile
       )
     })
   }
@@ -150,6 +186,30 @@ describe("a URL in any table names its page however it is spelled (#44)", {
       }
     })
   }
+
+  it("so a prior on a page that redirects counts where that leads", {
+    start_at <- function(page) {
+      plain(pagerank(
+        links, data.frame(from = url("old"), to = url("b")),
+        prior_df = data.frame(url = page, weight = 1),
+        prior_rules = prior_rules(verbose = FALSE)
+      ))
+    }
+    expect_identical(start_at(url("old")), start_at(url("b")))
+  })
+
+  it("and simulate_changes() finds a removed page behind a redirect", {
+    for (way in names(spellings)) {
+      new <- sprintf(spellings[[way]], "new")
+      run <- change(
+        redirects_df = data.frame(
+          from = sprintf(spellings[[way]], "old"), to = new
+        ),
+        remove_urls = new, vids = url("a")
+      )
+      expect_no_warning(run$simulate())
+    }
+  })
 
   it("and without cleaning only by its exact name", {
     s <- function(x) sprintf(spellings[["host"]], x)

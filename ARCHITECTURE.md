@@ -16,10 +16,12 @@ the exported functions by the same layers.
 2. **URL folding.** `R/clean_url_columns.R`, `R/canonicalization.R` and
    `R/fold_map.R` key every node through rurl. The canonicalization profile is
    pinned in `canonical_profile()`; changing it re-keys the graph. Every table
-   gets its page names from `.name_pages()` in `R/page_names.R`, so that a row
-   counts whichever way it spells its URL. A fold records each hop it kept,
-   dropped or settled: read the way of a page with `.hops_taken()`, don't work
-   it out again.
+   of `pagerank()`, `hits()`, `salsa()`, `simulate_changes()` and
+   `resolve_links()` gets its page names from `.name_pages()` in
+   `R/page_names.R`, so that a row counts whichever way it spells its URL. The
+   other resolvers and the audits compare URLs as written. A fold records each
+   hop it kept, dropped or settled: read the way of a page with
+   `.hops_taken()`, don't work it out again.
 3. **Graph preparation.** Redirect and canonical resolution
    (`R/resolve_*.R`, `R/audit_*.R`), edge deduplication and weighting
    (`R/get_unique_edges.R`, `R/aggregate_edges.R`, `R/transform_*.R`,
