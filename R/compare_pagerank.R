@@ -22,8 +22,10 @@
 #'     \item{delta}{`pagerank_b - pagerank_a`}
 #'     \item{pct_change}{Percentage change from a to b (`NA` when a is `NA` or
 #'       0)}
-#'     \item{rank_a, rank_b}{Ordinal rank (1 = highest PageRank) within each
-#'       model (`NA` when the node is absent or its score is `NA`)}
+#'     \item{rank_a, rank_b}{Rank within each model, 1 for the highest score.
+#'       Pages with equal scores share the best rank among them, and the next
+#'       page's rank counts all of them, as in 1, 2, 2, 4. `NA` when the node
+#'       is absent or its score is `NA`}
 #'     \item{rank_delta}{`rank_a - rank_b` (positive = improved in b)}
 #'   }
 #'

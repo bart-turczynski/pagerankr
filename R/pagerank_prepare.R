@@ -83,7 +83,8 @@
 #'
 #' Runs the policies in their fixed order: placement, URL cleaning,
 #' boilerplate, position, the composed redirect and canonical fold, scope,
-#' response-dead classification, the edge policies (dedup, nofollow, the waste and leak sinks) and the vertex set.
+#' response-dead classification, the edge policies (dedup, nofollow, the waste
+#' and leak sinks) and the vertex set.
 #'
 #' The result depends on these arguments and nothing else, which is what lets
 #' `.prepare_graph_once()` share it: a new setting that changes the graph
@@ -199,8 +200,8 @@
   # Build and apply the single composed fold map (redirects + canonicals),
   # handling out-of-scope-fold policy and fold-target collision detection. See
   # .resolve_fold_and_apply. `.fold$fold_map` remains the source of truth for
-  # TIPR prior folding (.fold_prior_urls). The leak sink is a synthetic node, distinct
-  # from the nofollow sink, that later absorbs equity flowing into
+  # TIPR prior folding (.fold_prior_urls). The leak sink is a synthetic node,
+  # distinct from the nofollow sink, that later absorbs equity flowing into
   # out-of-scope-folded sources under `out_of_scope = "leak"`.
   leak_sink_name <- .leak_sink
   .fold <- .resolve_fold_and_apply(
@@ -214,8 +215,8 @@
   used_leak_sink <- .fold$used_leak_sink
 
   # --- 2.5-2.7. Scope the post-fold namespace ---
-  # See .pagerank_scope: applies domain/host filtering (AFTER the
-  # fold), snapshots the full vertex universe BEFORE NA rows are stripped (so
+  # See .pagerank_scope: applies domain/host filtering (AFTER the fold),
+  # snapshots the full vertex universe BEFORE NA rows are stripped (so
   # drop_isolates_flag = FALSE can keep partial-row nodes as isolates), and
   # routes out-of-scope-folded sources to the leak sink. The leak-sink self-loop
   # is added later (after dedup) so self_loops = "drop" cannot strip it.
@@ -247,12 +248,12 @@
   )
 
   # --- 3. Edge policies: dedup, waste-sink routing, leak-sink self-loop ---
-  # See .pagerank_apply_edge_policies: dedups per duplicate_edge_policy (fixing
-  # n_edges before any synthetic rows are added), evaporates real nofollow edges
-  # per nofollow_action, routes the whole "collects PR but cannot pass it" class
-  # (noindex, robots-blocked, 4xx/5xx) through the shared waste sink -- exactly
-  # one member -> sink edge each -- and adds the leak-sink self-loop. All after
-  # dedup so self_loops = "drop" cannot strip the synthetic rows.
+  # See .pagerank_apply_edge_policies: dedups per duplicate_edge_policy,
+  # evaporates real nofollow edges per nofollow_action, routes the whole
+  # "collects PR but cannot pass it" class (noindex, robots-blocked, 4xx/5xx)
+  # through the shared waste sink -- exactly one member -> sink edge each -- and
+  # adds the leak-sink self-loop. All after dedup so self_loops = "drop" cannot
+  # strip the synthetic rows.
   waste_sink_name <- "__pr_waste_sink__"
   .edges <- .pagerank_apply_edge_policies(
     edge_list_df = current_edge_list,

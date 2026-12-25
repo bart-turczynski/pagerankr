@@ -27,14 +27,18 @@ fields are \strong{stable}; callers may rely on them being present.
 
 \describe{
 \item{counts}{A list of integer counts: \code{n_input_rows} (rows in the raw
-\code{edge_list_df}), \code{n_edges} (directed edges remaining after URL folding,
-deduplication and self-loop handling — i.e. the edges actually scored),
-and \code{n_vertices} (vertices in the returned result).}
+\code{edge_list_df}), \code{n_edges} (the links between pages that were scored,
+each \code{from} and \code{to} once: without the outgoing links of noindex,
+blocked and dead pages, without nofollow links unless
+\code{nofollow_action = "keep"}, and without links to pages that a fold with
+\code{out_of_scope = "leak"} takes out of the graph), and
+\code{n_vertices} (vertices in the returned result).}
 \item{coverage}{A list describing behavioral-weight coverage: \code{weighted}
 (logical, whether a \code{weight_col} was in effect), \code{weight_col} (its name
-or \code{NULL}), \code{n_edges_weighted} (edges carrying a finite, positive
-weight), and \code{coverage} (the fraction \code{n_edges_weighted / n_edges}, or
-\code{NA_real_} when there are no edges / no weighting).}
+or \code{NULL}), \code{n_edges_weighted} (how many of the \code{n_edges} links have a
+finite, positive weight), and \code{coverage} (the fraction
+\code{n_edges_weighted / n_edges}, or \code{NA_real_} when there are no edges / no
+weighting).}
 \item{normalization}{A list of normalization totals: \code{pagerank_total} (sum
 of the returned PageRank scores; \verb{< 1} when mass evaporated via nofollow,
 vanished robots-blocked pages, etc.).}
@@ -42,8 +46,9 @@ vanished robots-blocked pages, etc.).}
 \code{n_rows_na} (input rows dropped because \code{from}/\code{to} was \code{NA}),
 \code{n_rows_duplicate} (rows collapsed by edge deduplication),
 \code{n_self_loops} (self-loop edges dropped when \code{self_loops = "drop"}),
-\code{n_rows_collapsed} (total input rows that did not survive as distinct
-scored edges = \code{n_input_rows - n_edges}), \code{n_prior_unmatched} (authority
+\code{n_rows_collapsed} (every input row that is no scored link of its own:
+\code{n_input_rows - n_edges}, so the links that \code{n_edges} leaves out are in
+it too), \code{n_prior_unmatched} (authority
 prior URLs that did not fold onto any vertex; \code{NA_integer_} when no
 \code{prior_df} was supplied), \code{n_robots_blocked} (URLs treated as
 robots.txt-blocked), and \code{n_status_dead} (in-graph URLs whose HTTP

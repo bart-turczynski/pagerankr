@@ -365,3 +365,55 @@ describe("transition_audit print helpers for degenerate structures", {
     expect_output(print(audit), "skipped (kept)", fixed = TRUE)
   })
 })
+
+describe("coverage of the link weights", {
+  links <- data.frame(
+    from = c("a", "a", "b", "b", "b", "b", "b", "c"),
+    to = c("b", "c", "a", "c", "d", "e", "f", "a"),
+    w = 1, nofollow = rep(c(FALSE, TRUE), c(7, 1))
+  )
+  counted <- function(edges = links, ...) {
+    audit <- attr(
+      pagerank(edges, weight_col = "w", ..., clean_urls = FALSE),
+      "transition_audit"
+    )
+    c(audit$counts$n_edges, audit$coverage$n_edges_weighted)
+  }
+  noindex <- data.frame(url = "b", indexability_status = "noindex")
+
+  it("is full when every link has a weight, whatever pages pass nothing on", {
+    expect_identical(counted(), c(8L, 8L))
+    expect_identical(counted(indexability_df = noindex), c(3L, 3L))
+    blocked <- transform(noindex, indexability_status = "Blocked by robots.txt")
+    expect_identical(counted(indexability_df = blocked), c(3L, 3L))
+    dead <- data.frame(url = "b", status_code = 404L)
+    expect_identical(counted(status_df = dead), c(3L, 3L))
+  })
+
+  it("leaves out nofollow links that pass nothing to a page", {
+    expect_identical(counted(nofollow_col = "nofollow"), c(7L, 7L))
+    dropped <- counted(nofollow_col = "nofollow", nofollow_action = "drop")
+    expect_identical(dropped, c(7L, 7L))
+    kept <- counted(nofollow_col = "nofollow", nofollow_action = "keep")
+    expect_identical(kept, c(8L, 8L))
+  })
+
+  it("leaves out links into a fold that leaves the graph", {
+    leaving <- counted(
+      canonicals_df = data.frame(from = "c", to = "gone"),
+      fold_rules = fold_rules(out_of_scope = "leak")
+    )
+    expect_identical(leaving, c(5L, 5L))
+  })
+
+  it("still shows a missing weight", {
+    links$w[c(2, 3)] <- 0
+    full <- counted(links, weight_validation = "none")
+    expect_identical(full, c(8L, 6L))
+    # The link of the noindex page is not scored, with or without a weight.
+    some <- counted(
+      links, weight_validation = "none", indexability_df = noindex
+    )
+    expect_identical(some, c(3L, 2L))
+  })
+})

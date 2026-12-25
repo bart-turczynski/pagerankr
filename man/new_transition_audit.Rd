@@ -37,8 +37,7 @@ new_transition_audit(
 \arguments{
 \item{n_input_rows}{Integer, rows in the raw \code{edge_list_df}.}
 
-\item{n_edges}{Integer, directed edges that survived folding, dedup and
-self-loop handling (the edges actually scored).}
+\item{n_edges}{Integer, the scored links between pages.}
 
 \item{n_vertices}{Integer, vertices in the returned result.}
 
@@ -46,7 +45,8 @@ self-loop handling (the edges actually scored).}
 
 \item{weight_col}{Character or \code{NULL}, the weight column name.}
 
-\item{n_edges_weighted}{Integer, edges carrying a finite positive weight.}
+\item{n_edges_weighted}{Integer, those of them with a finite, positive
+weight.}
 
 \item{duplicate_edge_policy}{Character, the duplicate-edge policy used by
 \code{\link[=pagerank]{pagerank()}}.}

@@ -631,8 +631,7 @@ pagerank <- function(
 
 #' Apply pagerank() edge policies to the scoped edge list.
 #'
-#' Dedups per `duplicate_edge_policy` (counting the scored pairs before any
-#' synthetic rows are added), evaporates real nofollowed edges per
+#' Dedups per `duplicate_edge_policy`, evaporates real nofollowed edges per
 #' `nofollow_action`, routes the whole "collects PageRank but cannot pass it"
 #' class (noindex, robots-blocked, 4xx/5xx) through the shared waste sink via a
 #' single member -> sink edge each, adds one absorbing sink self-loop when the
@@ -717,8 +716,8 @@ pagerank <- function(
     edge_list_df = edge_list_df,
     effective_weight_col = dup$effective_weight_col,
     counts = dup[c(
-      "n_edges", "instance_count_col", "n_duplicate_instances",
-      "duplicate_edges", "n_rows_na", "n_rows_duplicate", "n_self_loops"
+      "instance_count_col", "n_duplicate_instances", "duplicate_edges",
+      "n_rows_na", "n_rows_duplicate", "n_self_loops"
     )],
     robots_blocked_urls = idx$robots_blocked_urls,
     noindex_urls = idx$noindex_urls,
@@ -2184,12 +2183,12 @@ pagerank <- function(
       pagerank_total = total,
       mass_reported = total
     ),
-    .link_weight_coverage(prepared$graph),
+    .count_scored_links(prepared),
     mass[c("mass_evaporated", "mass_leaked", "mass_hidden")]
   )
+  config <- .transition_audit_config(prepared)
   do.call(
-    new_transition_audit,
-    c(prepared$audit, solved, list(config = .transition_audit_config(prepared))),
+    new_transition_audit, c(prepared$audit, solved, list(config = config)),
     quote = TRUE
   )
 }
@@ -2218,20 +2217,31 @@ pagerank <- function(
   )
 }
 
-#' How many scored links have a usable weight.
-#' @param graph The `graph` of `.pagerank_prepare()`.
-#' @return Three arguments of [new_transition_audit()].
+#' Count the scored links, and those with a usable weight.
+#'
+#' Both on the same links: those between pages. The rows to and from the sinks
+#' are the package's own.
+#' @inheritParams .build_transition_audit
+#' @return Four arguments of [new_transition_audit()].
 #' @keywords internal
 #' @noRd
-.link_weight_coverage <- function(graph) {
+.count_scored_links <- function(prepared) {
+  graph <- prepared$graph
   links <- graph$edge_list_df
+  # A page can have the name of a sink that this graph does not use.
+  sinks <- c(
+    if (prepared$sinks$used_waste) prepared$sinks$waste,
+    if (prepared$sinks$used_leak) prepared$sinks$leak
+  )
+  scored <- !(links[["from"]] %in% sinks | links[["to"]] %in% sinks)
   weighted <- !is.null(graph$weight_col) && graph$weight_col %in% names(links)
   n_edges_weighted <- 0L
   if (weighted) {
-    w <- suppressWarnings(as.numeric(links[[graph$weight_col]]))
+    w <- suppressWarnings(as.numeric(links[[graph$weight_col]][scored]))
     n_edges_weighted <- sum(is.finite(w) & w > 0)
   }
   list(
+    n_edges = sum(scored),
     weighted = weighted, weight_col = if (weighted) graph$weight_col,
     n_edges_weighted = n_edges_weighted
   )
@@ -2293,10 +2303,9 @@ pagerank <- function(
 #'
 #' @param nofollow_col The nofollow column, or `NULL` when nofollow links are
 #'   followed (`nofollow_action = "keep"`).
-#' @return A list with `edge_list_df`, `n_edges` (distinct pairs),
-#'   `instance_count_col`, `effective_weight_col`, `duplicate_edges`,
-#'   `n_duplicate_instances`, `n_rows_na`, `n_self_loops` and
-#'   `n_rows_duplicate`.
+#' @return A list with `edge_list_df`, `instance_count_col`,
+#'   `effective_weight_col`, `duplicate_edges`, `n_duplicate_instances`,
+#'   `n_rows_na`, `n_self_loops` and `n_rows_duplicate`.
 #' @keywords internal
 #' @noRd
 .apply_duplicate_policy_audited <- function(
@@ -2351,7 +2360,6 @@ pagerank <- function(
 
   list(
     edge_list_df = edge_list_df,
-    n_edges = n_edges,
     instance_count_col = instance_count_col,
     effective_weight_col = effective_weight_col,
     duplicate_edges = duplicate_edges,

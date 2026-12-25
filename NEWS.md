@@ -69,6 +69,7 @@
 * When every link is retired, `simulate_changes()` no longer stops on an added link with `position_col` in `link_weights()`, and its audit counts no link that does not exist (#64).
 * Pages with equal scores now share a rank, and topic, sweep and CLI tables sort them by name. Rounding noise made ranks and `compare_pagerank()`'s `spearman_rho` depend on the processor (#65).
 * `topic_sensitive_pagerank()`, and `damping_sensitivity()` with redirects or canonicals, are several times faster: runs with the same graph prepare it once (#45).
+* The transition audit's `n_edges` and `coverage` count only scored links between pages. Noindex, blocked or dead pages no longer lower `coverage`, but `n_edges` can fall and `n_rows_collapsed` rise (#63).
 * `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).
 * `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as on some very small graphs. Scores around 1e15 came back without a word (#56).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.
