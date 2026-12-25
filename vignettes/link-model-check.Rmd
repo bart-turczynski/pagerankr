@@ -1,0 +1,188 @@
+---
+title: "Check a click model before you use its weights"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Check a click model before you use its weights}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+library(pagerankr)
+```
+
+`reasonable_surfer()` learns from clicks which links visitors prefer, and
+`model_link_weights()` turns that into weights for PageRank. Two questions
+come before you trust the result:
+
+1. Does the model predict clicks it has not seen? `validate_link_model()`
+   answers that.
+2. Would other reasonable settings rank the pages differently?
+   `pagerank_grid()` with `analyze_pagerank_grid()` answers that.
+
+All clicks here are made up, so we know what the right answer is. How well
+such a model does on a real site is for your own data to say.
+
+## Made-up clicks
+
+The site has 40 pages, guides and products, with five links each. Visitors
+prefer links in the body (coefficient 1.2) and links near the top (-0.3 for
+each place further down). Each page is seen 60 times over four weeks.
+
+```{r clicks}
+set.seed(7)
+pages <- sprintf("/page-%02d", 1:40)
+links <- data.frame(
+  from = rep(pages, each = 5), position = 1:5,
+  in_body = runif(200) < 0.5
+)
+# Links favor the first pages of the list, and no page links to itself.
+links$to <- unlist(lapply(1:40, function(i) {
+  sample(pages[-i], 5, prob = 1 / (1:40)[-i])
+}))
+
+seen <- links[rep(1:200, times = 60), ]
+seen$impression_id <- paste0(seen$from, "#", rep(1:60, each = 200))
+seen$link_id <- paste0("link-", seen$position)
+
+# Each visitor takes the best option by taste plus chance, or leaves.
+chance <- function(n) -log(-log(runif(n)))
+appeal <- -1.5 + 1.2 * seen$in_body - 0.3 * seen$position + chance(nrow(seen))
+best <- tapply(seq_along(appeal), seen$impression_id, function(i) {
+  if (max(appeal[i]) > chance(1)) seen$link_id[i][which.max(appeal[i])] else NA
+})
+impressions <- data.frame(
+  impression_id = names(best), source = sub("#.*", "", names(best)),
+  n_shown = 5, clicked_link_id = as.vector(best)
+)
+view <- as.integer(sub(".*#", "", impressions$impression_id))
+impressions$week <- (view - 1) %/% 15 + 1
+impressions$product <- impressions$source %in% pages[c(FALSE, TRUE)]
+
+choices <- choice_sets(
+  impressions, seen[c("impression_id", "link_id", "in_body", "position")]
+)
+```
+
+## Does it hold next week?
+
+Fit on three weeks, predict the fourth. Don't hold out impressions at random:
+the same week and the same visitors would be on both sides, and the model would
+look better than it is.
+
+```{r by-time}
+features <- c("in_body", "position")
+week_4 <- impressions$impression_id[impressions$week == 4]
+set.seed(1)
+by_time <- validate_link_model(choices, features, holdout = week_4)
+by_time
+```
+
+Read it like this:
+
+* `choice_gain` and `link_gain` are above 0, interval included. So the features
+  help to predict what visitors do, and which link they choose once they click.
+  `click_gain` is the part about whether they click at all.
+* The interval of `calibration_slope` contains 1 and the one of
+  `click_rate_gap` contains 0. So these clicks give no sign that the model makes
+  too much or too little of the differences between links, or expects too many
+  or too few clicks.
+* No interval in the two other tables leaves out 0.
+
+## Does it hold for another kind of page?
+
+Hold out all product pages. No page is then in both parts.
+
+```{r by-template}
+products <- impressions$impression_id[impressions$product]
+set.seed(1)
+by_template <- validate_link_model(choices, features, holdout = products)
+by_template$n_shared_sources
+wanted <- c("choice_gain", "link_gain", "click_rate_gap", "calibration_slope")
+subset(by_template$measures, measure %in% wanted)
+```
+
+## What a wrong model looks like
+
+Say someone leaves out the position. The model still beats the baseline, so the
+gains alone don't show it. Name the feature in `check_cols`:
+
+```{r wrong}
+set.seed(1)
+wrong <- validate_link_model(
+  choices, "in_body", holdout = week_4, check_cols = "position"
+)
+subset(wrong$measures, measure %in% c("choice_gain", "link_gain"))
+wrong$features
+```
+
+Clicked links are nearer to the top than the model expects, and the interval
+leaves out 0. So the position belongs in the model.
+
+Errors that cancel each other out don't show this way. If a feature counts for
+more on products and for less on guides than the model says, the numbers over
+all pages can look fine. Hold out one template at a time, as above, or add the
+product of the two columns to `check_cols`.
+
+## Do the settings change the ranking?
+
+A model can predict well while the ranking of pages hangs on a setting that
+nobody thought about. Put each choice into one grid: how strongly the fit is
+held back (`lambda`), which weeks it sees, the damping factor, where visits
+start, and how far observed clicks are smoothed toward the model.
+
+```{r weights}
+weights_from <- function(rows, lambda = 1) {
+  coefs <- reasonable_surfer(choices[rows, ], features, lambda)
+  model_link_weights(links, coefs, from_col = "from")
+}
+links$model <- weights_from(TRUE)
+links$lambda_100 <- weights_from(TRUE, lambda = 100)
+links$last_week <- weights_from(choices$impression_id %in% week_4)
+
+# Observed clicks on each link, smoothed toward the model's weights.
+clicked <- choices[choices$selected & !choices$is_exit, ]
+key <- function(from, position) paste(from, position)
+links$clicks <- as.vector(table(factor(
+  key(clicked$source, clicked$position), key(links$from, links$position)
+)))
+for (k in c(5, 50)) {
+  smooth <- smooth_transitions(
+    links, links, k = k, count_col = "clicks", structural_weight_col = "model"
+  )
+  at <- match(key(links$from, links$to), key(smooth$from, smooth$to))
+  links[[paste0("smooth_", k)]] <- smooth$transition_probability[at]
+}
+starts <- data.frame(url = pages[1:5], weight = 1)
+```
+
+```{r sweep, message = FALSE}
+grid <- pagerank_grid(
+  links,
+  list(
+    model = list(weight_col = "model"),
+    no_model = list(),
+    lambda_100 = list(weight_col = "lambda_100"),
+    last_week = list(weight_col = "last_week"),
+    smooth_5 = list(weight_col = "smooth_5"),
+    smooth_50 = list(weight_col = "smooth_50"),
+    damping_0.75 = list(weight_col = "model", damping = 0.75),
+    damping_0.95 = list(weight_col = "model", damping = 0.95),
+    start_5_pages = list(weight_col = "model", prior_df = starts)
+  ),
+  clean_urls = FALSE
+)
+sweep <- analyze_pagerank_grid(grid, reference = "model", top_k = 5)
+sweep[c("model_id", "spearman_rho", "top_k_overlap")]
+```
+
+`spearman_rho` compares the order of all pages with that of the first model,
+and `top_k_overlap` says which share of its top five stays there. Here no
+setting changes the top five, and leaving the model out (`no_model`) moves the
+rest the most.
+
+On your site, look closer at every setting with low values. There the ranking
+rests on your choice as much as on the clicks. Say so when you report it, or
+choose the setting by clicks held out for that, apart from the ones for the
+final check.

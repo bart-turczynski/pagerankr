@@ -62,7 +62,9 @@ articles:
       - topic_feeder_pagerank
 
   - title: "Browsing behavior"
+    desc: "Weight links by what visitors click, check that model, and score pages by time spent."
     contents:
+      - link-model-check
       - browserank
 
 reference:
@@ -150,6 +152,7 @@ reference:
     contents:
       - choice_sets
       - reasonable_surfer
+      - validate_link_model
       - ga4_page_transitions
       - smooth_transitions
       - ga4_entrance_teleport

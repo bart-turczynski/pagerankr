@@ -37,6 +37,8 @@
 * `cheirank()` measures global outflow centrality and returns the same scores as `pagerank(reverse = TRUE)` in the `pagerank` column (#17).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` accept `remove_redirects` to drop baseline redirects by source while keeping the pages and their links (#27).
 * `reasonable_surfer()` fits link choices including exits with configurable ridge regularization. `model_link_weights()` turns the coefficients into outgoing weights for each source (#6).
+* `validate_link_model()` checks such a click model on impressions you hold out, by time or by template: log loss, calibration and features, with bootstrap intervals. See `vignette("link-model-check")` (#12).
+* `analyze_pagerank_grid()` takes a `reference` model and then adds rank correlation, mean score difference and top-page overlap with it for every model (#12).
 * `compute_exit_pagerank()` models the probability of leaving each page and uses entrance counts to distribute new visits (#13).
 * `compute_browserank()` estimates the share of browsing time on each page from weighted transitions, exit probabilities and mean time per visit (#14).
 * `choice_sets()` keeps all displayed links, checks their count per impression and marks the selected link or exit, including impressions without clicks (#5).

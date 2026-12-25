@@ -46,6 +46,7 @@
 #'   with `(Intercept)` followed by the coefficients in `feature_cols` order.
 #'   `model_link_weights()` returns a numeric vector in input row order,
 #'   summing to one per source.
+#' @seealso [validate_link_model()] to check a fit on clicks it has not seen.
 #' @importFrom survival coxph Surv strata ridge
 #' @export
 #' @examples
@@ -65,10 +66,7 @@
 #' compute_pagerank(edges, from_col = "source", to_col = "target",
 #'                  weight_col = "weight", weight_expected_total = 1)
 reasonable_surfer <- function(choices, feature_cols, lambda = 1) {
-  if (is.object(lambda) || !.is_finite_vector(lambda) ||
-      length(lambda) != 1L || lambda < 0) {
-    stop("lambda must be one finite nonnegative number.", call. = FALSE)
-  }
+  .check_lambda(lambda)
   group <- .choice_strata(choices)
   link <- !choices$is_exit
   x <- .link_features(choices, feature_cols, link)
@@ -95,6 +93,13 @@ reasonable_surfer <- function(choices, feature_cols, lambda = 1) {
   }
   names(coefs) <- c("(Intercept)", feature_cols)
   coefs
+}
+
+.check_lambda <- function(lambda) {
+  if (is.object(lambda) || !.is_finite_vector(lambda) ||
+      length(lambda) != 1L || lambda < 0) {
+    stop("lambda must be one finite nonnegative number.", call. = FALSE)
+  }
 }
 
 .choice_strata <- function(choices) {

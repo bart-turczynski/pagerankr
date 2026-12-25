@@ -4,6 +4,7 @@ S3method(format,pagerank_settings)
 S3method(print,canonical_audit)
 S3method(print,content_link_audit)
 S3method(print,fold_audit)
+S3method(print,link_model_validation)
 S3method(print,pagerank_convergence)
 S3method(print,pagerank_settings)
 S3method(print,redirect_audit)
@@ -83,6 +84,7 @@ export(transform_edge_weights)
 export(transform_weights)
 export(trustrank)
 export(validate_edge_weights)
+export(validate_link_model)
 importFrom(igraph,
   E,
   V,
