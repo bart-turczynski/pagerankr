@@ -403,7 +403,9 @@ audit_redirects <- function(redirects_df,
     from = clean_sources[orphan_mask],
     to = clean_targets[orphan_mask]
   )
-  orphan_key <- paste0(orphan_df$from, "\t", orphan_df$to)
+  # paste0() with the tab as a value would give one key for a table without
+  # rows, and so a row of NA.
+  orphan_key <- paste(orphan_df$from, orphan_df$to, sep = "\t")
   orphan_df[!duplicated(orphan_key), , drop = FALSE]
 }
 

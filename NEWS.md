@@ -61,6 +61,7 @@
 * `export_graph()` now warns when linked URLs have no score instead of writing 0 without a word. Pass the links through `resolve_links()` first, as its help shows (#37).
 * The Redirect Audit tab of the PageRank Explorer now works when the link columns have other names than `from` and `to` (#59).
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` stop when `edge_list_df` lacks its two link columns. They listed redirects as orphaned that links did use (#59).
+* `audit_redirects()`, `audit_canonicals()` and `audit_fold()` no longer report one orphaned rule, a row of `NA`, when links use every rule (#61).
 * `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).
 * `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as on some very small graphs. Scores around 1e15 came back without a word (#56).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.

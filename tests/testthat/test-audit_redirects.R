@@ -64,6 +64,29 @@ describe("audit_redirects basic functionality", {
     expect_true("B" %in% audit$orphaned_redirects$from)
   })
 
+  it("finds no orphan when a link uses every rule (#61)", {
+    links <- data.frame(from = c("a", "b"), to = c("old", "a"))
+    rules <- data.frame(from = "old", to = "a")
+    none <- data.frame(from = character(0), to = character(0))
+    fold <- audit_fold(rules, rules, links)
+    for (audit in list(
+      audit_redirects(rules, links), audit_canonicals(rules, links),
+      fold$redirects, fold$canonicals,
+      # A rule from a page to itself is no orphan either.
+      audit_redirects(data.frame(from = "x", to = "x"), links)
+    )) {
+      expect_identical(audit$orphaned_redirects, none)
+      expect_false(any(grepl("Orphaned", capture.output(print(audit)))))
+    }
+
+    # A repeated orphan still counts once.
+    rules <- data.frame(from = c("old", "gone", "gone"), to = c("a", "a", "a"))
+    expect_identical(
+      audit_redirects(rules, links)$orphaned_redirects,
+      data.frame(from = "gone", to = "a")
+    )
+  })
+
   it("marks loop members in chains", {
     redirects <- data.frame(
       from = c("A", "B", "C"),
