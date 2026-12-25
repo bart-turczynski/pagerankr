@@ -574,8 +574,8 @@ describe("cli input errors", {
   edges_csv <- cli_csv(cli_small_edges())
   no_placement_csv <- cli_csv(cli_small_edges()[c("from", "to")])
 
-  expect_input_error <- function(args, pattern) {
-    err <- expect_error(cli(args), pattern)
+  expect_input_error <- function(args, pattern, ...) {
+    err <- expect_error(cli(args), pattern, ...)
     expect_false(inherits(err, "pagerankr_cli_usage"))
   }
 
@@ -631,7 +631,8 @@ describe("cli input errors", {
       paste0(
         "scores file '", blank_score,
         "' has a blank pagerank cell in data row 2"
-      )
+      ),
+      fixed = TRUE # a path on Windows has backslashes
     )
     blank_node <- cli_csv(
       data.frame(node_name = c(NA, "y"), pagerank = c(0.6, 0.4)),
@@ -645,7 +646,8 @@ describe("cli input errors", {
     )
     expect_input_error(
       c("compare", good, repeated),
-      paste0("scores file '", repeated, "' lists node_name 'x' more than once")
+      paste0("scores file '", repeated, "' lists node_name 'x' more than once"),
+      fixed = TRUE
     )
     # Only the compared metric's column has to be complete.
     blank_other <- cli_csv(
