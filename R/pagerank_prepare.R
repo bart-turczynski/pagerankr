@@ -142,15 +142,9 @@
     canonicals_df = .prep$canonicals_df,
     fold_rules = fold_rules,
     indexability_df = indexability_df,
-    clean_urls = clean_urls,
-    effective_rurl_params = .prep$effective_rurl_params
+    naming = .prep$naming
   )
   used_leak_sink <- .fold$used_leak_sink
-  if (!is.null(attr(.prep$effective_rurl_params, "filter_candidates"))) {
-    .prep$effective_rurl_params <- .filter_url_inputs(
-      .prep$effective_rurl_params, .fold$fold
-    )
-  }
 
   # --- 2.5-2.8. Scope the post-fold namespace + prepare the prior ---
   # See .pagerank_scope_and_prior: applies domain/host filtering (AFTER the
@@ -164,14 +158,16 @@
     edge_list_df = .fold$edge_list_df,
     sf_prefold_nodes = .prep$sf_prefold_nodes,
     filters = .prep$filters,
+    readable_urls = if (.has_url_filters(.prep$filters)) {
+      .readable_urls(.prep$urls, .fold$fold, .prep$naming$profile)
+    },
     reverse = reverse,
-    effective_rurl_params = .prep$effective_rurl_params,
+    naming = .prep$naming,
     used_leak_sink = used_leak_sink,
     leak_sources = .fold$leak_sources,
     leak_sink_name = leak_sink_name,
     prior_df = prior_df,
     prior_weight_col = prior_rules$weight_col,
-    clean_urls = clean_urls,
     fold_map = .fold$fold_map
   )
   current_edge_list <- .scoped$edge_list_df
@@ -185,8 +181,7 @@
   status_dead_urls <- .classify_status_dead(
     status_df = status_df,
     vertex_universe = all_vertex_universe,
-    clean_urls = clean_urls,
-    effective_rurl_params = .prep$effective_rurl_params
+    naming = .prep$naming
   )
 
   # --- Transition audit: account for rows dropped (dedup / NA / self-loops) ---
@@ -212,8 +207,7 @@
     self_loops = self_loops,
     weight_col = weight_col,
     indexability_df = indexability_df,
-    clean_urls = clean_urls,
-    effective_rurl_params = .prep$effective_rurl_params,
+    naming = .prep$naming,
     status_dead_urls = status_dead_urls,
     nofollow_col = nofollow_col,
     all_vertex_universe = all_vertex_universe,

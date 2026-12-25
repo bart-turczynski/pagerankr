@@ -112,7 +112,7 @@ describe("a page with rows under several spellings", {
 
   # Scores a page known by `url` under the given table rows.
   rows_state <- function(url, urls, values, params = list()) {
-    name <- .simulate_key(url, TRUE, .resolve_rurl_params(params))
+    name <- .name_pages(url, .page_naming(TRUE, params))$page
     edges <- data.frame(from = c(home, url), to = c(url, home))
     state_of(suppressMessages(
       score_states(urls, values, edges, rurl_params = params)
@@ -156,7 +156,7 @@ describe("a page with rows under several spellings", {
     params <- if (length(case) > 1L) case[[2]] else list()
     label <- paste(c(encodeString(url), names(params)), collapse = " with ")
     it(paste("knows the own row of", label), {
-      name <- .simulate_key(url, TRUE, .resolve_rurl_params(params))
+      name <- .name_pages(url, .page_naming(TRUE, params))$page
       expect_false(name == url)
       for (state in names(state_values)) {
         values <- c(good[[state]], state_values[[state]])
@@ -248,14 +248,14 @@ describe("a page with rows under several spellings", {
 
   it("cleans the unflagged rows only for a page without its exact row", {
     cleaned <- new.env()
-    local_mocked_bindings(clean_url_columns = function(data_frame, ...) {
-      cleaned$urls <- c(cleaned$urls, data_frame$u)
-      data_frame$u <- sub("[?]utm_source=a$", "", data_frame$u)
-      data_frame
+    local_mocked_bindings(.clean_one_url_column = function(column, ...) {
+      cleaned$urls <- c(cleaned$urls, column)
+      sub("[?]utm_source=a$", "", column)
     })
     clean <- "https://example.com/other"
     worst <- function(urls) {
-      .worst_row_per_page(urls, c(1L, rep(0L, length(urls) - 1L)), TRUE, list())
+      severity <- c(1L, rep(0L, length(urls) - 1L))
+      .worst_row_per_page(urls, severity, .page_naming(TRUE))
     }
     expect_length(worst(c(variant, page, clean))$page, 0L)
     expect_false(clean %in% cleaned$urls)

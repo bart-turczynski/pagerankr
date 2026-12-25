@@ -416,15 +416,16 @@ simulate_changes <- function(edge_list_df,
     }
     val
   }
-  profile <- .resolve_rurl_params(setting("rurl_params"))
   clean <- setting("clean_urls")
-  clean <- is.null(clean) || isTRUE(clean)
+  naming <- .page_naming(
+    is.null(clean) || isTRUE(clean), setting("rurl_params")
+  )
   settings <- function(arg) {
     .settings_with_preset(
       arg, args[[arg]], if (is.list(preset)) preset[[arg]]
     )
   }
-  page <- function(x) .simulate_key(x, clean, profile)
+  page <- function(x) .name_pages(x, naming)$page
   list(
     page = page,
     pairs = function(df) {
@@ -461,25 +462,6 @@ simulate_changes <- function(edge_list_df,
     as.list(match.call(pagerank, call))[-1],
     error = function(e) args
   )
-}
-
-
-#' Map raw URLs to node keys through the resolved rurl profile
-#'
-#' Cleans with the exported `clean_url_columns()` exactly as `pagerank()` does
-#' (unparseable tokens keep their raw value, NA stays NA). Returns the input as
-#' character when `clean` is `FALSE`.
-#' @noRd
-.simulate_key <- function(x, clean, rurl_params) {
-  x <- as.character(x)
-  if (!clean) {
-    return(x)
-  }
-  cleaned <- do.call(
-    clean_url_columns,
-    c(list(data_frame = data.frame(u = x), columns = "u"), rurl_params)
-  )
-  as.character(cleaned$u)
 }
 
 

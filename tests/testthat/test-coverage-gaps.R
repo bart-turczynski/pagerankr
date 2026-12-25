@@ -229,12 +229,9 @@ describe("HITS validation and defensive branches", {
     expect_true(all(c("A", "B") %in% res$node_name))
   })
 
-  it(".clean_cols_if is a no-op when no from/to columns are present", {
+  it(".name_table leaves a table without from/to columns alone", {
     df <- data.frame(a = 1, b = 2)
-    expect_identical(
-      .clean_cols_if(df, intersect(c("from", "to"), names(df)), TRUE, list()),
-      df
-    )
+    expect_identical(.name_table(df, .page_naming(TRUE))$table, df)
   })
 })
 
@@ -353,8 +350,7 @@ describe("pagerank internal defensive helpers", {
           "noindex", "Blocked by robots.txt", "Blocked by robots.txt,noindex"
         )
       ),
-      clean_urls = FALSE,
-      effective_rurl_params = list()
+      naming = .page_naming(FALSE)
     )
     expect_equal(res$noindex_urls, "A")
     # C is both, but robots.txt takes priority, so it is never noindex.
@@ -367,8 +363,7 @@ describe("pagerank internal defensive helpers", {
       edge_list_df = data.frame(from = "P", to = "Q"),
       prefold_nodes = c("P", "Q"),
       indexability_df = data.frame(url = "Z"),
-      clean_urls = FALSE,
-      effective_rurl_params = list()
+      naming = .page_naming(FALSE)
     )
     expect_null(res)
   })
@@ -377,8 +372,7 @@ describe("pagerank internal defensive helpers", {
     out <- .prepare_prior(
       prior_df = data.frame(url = "A", weight = 1),
       prior_weight_col = "weight",
-      clean_urls = FALSE,
-      effective_rurl_params = list(),
+      naming = .page_naming(FALSE),
       fold_map = character(0),
       used_leak_sink = TRUE,
       leak_sources = "A",
