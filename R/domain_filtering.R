@@ -339,6 +339,42 @@ filter_links_by_domain <- function(edge_list_df,
       parsed$domain_ascii[use] <- cleaned$domain_ascii
     }
   }
+  .add_underscore_domains(parsed, psl_section)
+}
+
+#' Give the hosts with an underscore their registrable domain
+#'
+#' rurl gives none, as no hostname may hold an underscore, but browsers and
+#' crawlers fetch such hosts. The domain is read from the same host with a
+#' plain label in place of each one with an underscore.
+#' @param parsed What `rurl::safe_parse_urls()` returned.
+#' @return `parsed` with `domain_ascii` and `parse_status` of these hosts.
+#' @noRd
+.add_underscore_domains <- function(parsed, psl_section) {
+  rows <- which(is.na(parsed$domain_ascii) &
+                  grepl("_.*[.]|[.].*_", parsed$host))
+  if (length(rows) == 0L) {
+    return(parsed)
+  }
+  # No public suffix has this label, so it matches no rule of its own.
+  plain <- "pagerankr-underscore-label"
+  host <- .pr_ascii_lower(parsed$host[rows])
+  read <- rurl::safe_parse_urls(
+    paste0("http://", gsub("[^.]*_[^.]*", plain, host), "/"),
+    tld_source = psl_section
+  )
+  # Only the first label of a registrable domain can hold an underscore. It
+  # gets its own spelling back.
+  domain <- read$domain_ascii
+  own <- which(startsWith(domain, paste0(plain, ".")))
+  n_labels <- lengths(strsplit(domain[own], ".", fixed = TRUE))
+  labels <- strsplit(sub("[.]$", "", host[own]), ".", fixed = TRUE)
+  first <- mapply(function(x, n) x[length(x) - n + 1L], labels, n_labels)
+  domain[own] <- paste0(
+    as.character(first), substring(domain[own], nchar(plain) + 1L)
+  )
+  parsed$domain_ascii[rows] <- domain
+  parsed$parse_status[rows] <- read$parse_status
   parsed
 }
 

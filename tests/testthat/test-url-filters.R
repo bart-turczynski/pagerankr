@@ -329,3 +329,61 @@ describe("what a filter covers", {
     expect_equal(report$exclude_domains, character(0))
   })
 })
+
+describe("a host with an underscore", {
+  edges <- data.frame(
+    from = c(
+      "https://my_site.example.com/a", "https://my_site.example.com/b",
+      "https://www.a_b.co.uk/", "https://example.net/"
+    ),
+    to = c(
+      "https://my_site.example.com/b", "https://example.com/",
+      "https://a_b.co.uk/", "https://my_site.example.net/"
+    )
+  )
+  site <- c("example.com/", "my_site.example.com/a", "my_site.example.com/b")
+  other <- c("a_b.co.uk/", "www.a_b.co.uk/")
+
+  it("belongs to its domain in every function", {
+    for (name in names(filtering)) {
+      left <- function(...) pages_left(name, ..., edges = edges)
+      expect_equal(left(keep_domains = "example.com"), site, info = name)
+      expect_equal(left(keep_domains = "a_b.co.uk"), other, info = name)
+      expect_equal(
+        left(exclude_domains = c("example.com", "example.net")), other,
+        info = name
+      )
+      expect_equal(left(keep_hosts = "my_site.example.com"), site[2:3])
+    }
+  })
+
+  it("is refused as a domain for the right reason", {
+    expect_filter_error(
+      list(keep_domains = "my_site.example.com"),
+      "is one host. Use `keep_hosts = \"my_site.example.com\"`",
+      "`keep_domains = \"example.com\"` for the domain and every subdomain"
+    )
+    expect_filter_error(
+      list(exclude_domains = "my_site.ck"), "is a public suffix"
+    )
+    expect_filter_error(
+      list(keep_domains = "my_site.example.notatld"),
+      "is under no known public suffix"
+    )
+    expect_filter_error(
+      list(keep_domains = "example.com", keep_hosts = "my_site.example.com"),
+      "`keep_domains = \"example.com\"` covers it already"
+    )
+  })
+
+  it("follows the suffix list section and the spelling of the crawl", {
+    urls <- c("https://my_site.github.io/", "https://MY_shop.b\u00fccher.de/")
+    links <- data.frame(from = urls, to = urls)
+    kept <- function(...) filter_links_by_domain(links, ...)$from
+    expect_equal(kept(keep_domains = "my_site.github.io"), urls[1])
+    expect_equal(
+      kept(keep_domains = "github.io", psl_section = "icann"), urls[1]
+    )
+    expect_equal(kept(keep_domains = "b\u00fccher.de"), urls[2])
+  })
+})
