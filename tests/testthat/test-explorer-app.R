@@ -181,6 +181,18 @@ describe("the explorer's graph", {
   })
 })
 
+describe("the explorer's redirect audit", {
+  it("reads the redirects as from and to, and the links as mapped", {
+    links <- stats::setNames(crawled_links, c("Source", "Destination"))
+    redirects <- rbind(old_page, list("https://e.com/gone", "https://e.com/"))
+    in_explorer(links, redirects, from = "Source", to = "Destination", {
+      report <- output$audit_report
+      expect_match(report, "Total rules (after NA removal): 2", fixed = TRUE)
+      expect_match(report, "(not in edge list): 1", fixed = TRUE)
+    })
+  })
+})
+
 describe("the explorer's downloads", {
   read_downloads <- function(output) {
     graph <- igraph::read_graph(output$dl_graphml, format = "graphml")

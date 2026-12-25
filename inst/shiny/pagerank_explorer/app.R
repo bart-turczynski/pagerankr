@@ -439,8 +439,8 @@ server <- function(input, output, session) {
     audit <- pagerankr::audit_redirects(
       redir,
       edge_list_df = edges,
-      redirect_from_col = input$from_col,
-      redirect_to_col = input$to_col
+      edge_from_col = input$from_col,
+      edge_to_col = input$to_col
     )
     print(audit)
   })
