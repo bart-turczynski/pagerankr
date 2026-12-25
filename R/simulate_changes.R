@@ -702,7 +702,8 @@ simulate_changes <- function(edge_list_df,
 #' Row-bind `add_df` onto `base_df`, keeping `base_df`'s columns
 #'
 #' Columns present in `base_df` but not in `add_df` are padded with `NA` on the
-#' added rows; columns present only in `add_df` are dropped. This keeps a
+#' added rows, of the column's own type even when `base_df` has no rows left;
+#' columns present only in `add_df` are dropped. This keeps a
 #' weighted / Screaming Frog edge schema (nofollow, placement, weight, ...)
 #' intact when a bare two-column set of links is added.
 #' @noRd
@@ -711,7 +712,11 @@ simulate_changes <- function(edge_list_df,
   cols <- names(base_df)
   filled <- stats::setNames(vector("list", length(cols)), cols)
   for (cn in cols) {
-    filled[[cn]] <- if (cn %in% names(add_df)) add_df[[cn]] else rep(NA, n)
+    filled[[cn]] <- if (cn %in% names(add_df)) {
+      add_df[[cn]]
+    } else {
+      base_df[[cn]][rep(NA_integer_, n)]
+    }
   }
   new_rows <- data.frame(filled, check.names = FALSE)
   rbind(base_df, new_rows)

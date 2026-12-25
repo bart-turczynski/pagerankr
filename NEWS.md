@@ -66,7 +66,7 @@
 * `audit_fold()` follows the `fold_rules` it is given and names every problem that would stop scoring. It showed the first target of a page and no disagreements then (#43).
 * With `scheme_policy = "require"` and `protocol_handling = "strip"`, host and domain filters no longer drop pages that fold through one with both a redirect and a canonical (#43).
 * `simulate_changes()` no longer warns of a missing node for a page that is in the graph but hidden by `vids` (#43).
-* When `simulate_changes()` retires every link and also removes one, the proposed graph's audit no longer counts a link that does not exist (#64).
+* When every link is retired, `simulate_changes()` no longer stops on an added link with `position_col` in `link_weights()`, and its audit counts no link that does not exist (#64).
 * `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).
 * `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as on some very small graphs. Scores around 1e15 came back without a word (#56).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.

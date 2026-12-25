@@ -508,6 +508,24 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     }
   })
 
+  it("keeps the type of a column when no crawled link is left (#64)", {
+    for (retired in list(NULL, data.frame(from = "a", to = "b"))) {
+      result <- simulate_changes(
+        data.frame(from = "a", to = c("b", "c"), pos = 1:2),
+        redirect_urls_df = data.frame(from = "a", to = "b"),
+        add_links_df = data.frame(from = "b", to = "c"),
+        remove_links_df = retired,
+        clean_urls = FALSE, link_weights = link_weights(position_col = "pos")
+      )
+      proposed <- attr(result, "proposed")
+      expect_equal(
+        proposed$pagerank, pagerank(
+          data.frame(from = "b", to = "c"), clean_urls = FALSE
+        )$pagerank
+      )
+    }
+  })
+
   it("binds an abbreviated status argument for removals", {
     status <- data.frame(url = c("B", "C"), status_code = c(200L, 503L))
     exact <- simulate_changes(
