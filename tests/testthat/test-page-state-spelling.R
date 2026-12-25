@@ -25,6 +25,11 @@ score_states <- function(urls, values, edges = state_edges, ...) {
   }
 }
 
+# The name of a page as the installed rurl spells it, which differs by version.
+name_of <- function(url, params = list()) {
+  .name_pages(url, .page_naming(TRUE, params))$page
+}
+
 state_of <- function(result, node = page) {
   result$page_state[result$node_name == node]
 }
@@ -112,7 +117,7 @@ describe("a page with rows under several spellings", {
 
   # Scores a page known by `url` under the given table rows.
   rows_state <- function(url, urls, values, params = list()) {
-    name <- .name_pages(url, .page_naming(TRUE, params))$page
+    name <- name_of(url, params)
     edges <- data.frame(from = c(home, url), to = c(url, home))
     state_of(suppressMessages(
       score_states(urls, values, edges, rurl_params = params)
@@ -122,7 +127,7 @@ describe("a page with rows under several spellings", {
     paste0(url, if (grepl("?", url, fixed = TRUE)) "&" else "?", "utm_source=a")
   }
 
-  # Each row's address is normal, yet not the name cleaning gives its page.
+  # Each row's address is normal, yet cleaning can give its page another name.
   rewritten <- list(
     list("https://example.com/s?q=red+shoes"),
     list("https://example.com/s?f[color]=red"),
@@ -156,8 +161,7 @@ describe("a page with rows under several spellings", {
     params <- if (length(case) > 1L) case[[2]] else list()
     label <- paste(c(encodeString(url), names(params)), collapse = " with ")
     it(paste("knows the own row of", label), {
-      name <- .name_pages(url, .page_naming(TRUE, params))$page
-      expect_false(name == url)
+      name <- name_of(url, params)
       for (state in names(state_values)) {
         values <- c(good[[state]], state_values[[state]])
         # The tracked copy loses to the normal address, in any order.
@@ -167,7 +171,7 @@ describe("a page with rows under several spellings", {
         expect_equal(rows_state(url, rev(rows), values, params), state)
         # The exact name beats the normal address, whichever is worse. For
         # `www.www.` a row with that name is about another page.
-        if (!startsWith(url, "https://www.www.")) {
+        if (name != url && !startsWith(url, "https://www.www.")) {
           rows <- c(name, url)
           expect_equal(rows_state(url, rows, values, params), "live")
           expect_equal(rows_state(url, rev(rows), values, params), state)
@@ -179,13 +183,24 @@ describe("a page with rows under several spellings", {
     })
   }
 
+  it("tries addresses that cleaning rewrites", {
+    skip_on_cran() # a later rurl can leave more of them as they are
+    unchanged <- Filter(function(case) {
+      params <- if (length(case) > 1L) case[[2]] else list()
+      name_of(case[[1]], params) == case[[1]]
+    }, rewritten)
+    # rurl#82 is to leave a plus sign in a query alone.
+    others <- grep("+", vapply(unchanged, `[[`, "", 1L),
+      fixed = TRUE, invert = TRUE, value = TRUE
+    )
+    expect_identical(others, character(0))
+  })
+
   it("applies the worst of several own rows", {
-    query <- "https://example.com/s?q=a+b"
+    # Two addresses of a page whose name is a third one: \u00e9 gets encoded.
+    query <- paste0("https://example.com/s?", c("", "&"), "q=caf\u00e9")
     for (values in list(c("", "noindex"), c("noindex", ""))) {
-      expect_equal(
-        rows_state(query, c(query, "https://example.com/s?&q=a+b"), values),
-        "noindex"
-      )
+      expect_equal(rows_state(query[1], query, values), "noindex")
     }
   })
 
@@ -234,7 +249,7 @@ describe("a page with rows under several spellings", {
       "https://example.com/s?q=a+b", "https://example.com/s?q=a+b&utm_source=a"
     )
     edges <- data.frame(from = c(home, urls[6]), to = c(urls[6], home))
-    node <- "https://example.com/s?q=a%2Bb"
+    node <- name_of(urls[6])
     for (bad in list(1:5, 7L, c(1:5, 7L))) {
       values <- replace(rep("", 7L), bad, "noindex")
       empty <- replace(urls, 2L, "")
