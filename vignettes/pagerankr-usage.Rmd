@@ -100,10 +100,14 @@ scoring policy:
 pagerank_screaming_frog(
   bundle,
   accepted_placements = c("nav", "content"),
-  link_origins = c("html", "html_rendered"),
+  link_origins = c("html_only", "both"),
   placement_weights = c(nav = 2, content = 1)
 )
 ```
+
+`link_origins` sorts links by where Screaming Frog saw them: `"html_only"` for
+the raw HTML only, `"rendered_only"` for the rendered page only, and `"both"`.
+The call above keeps the navigation and content links in the raw HTML.
 
 Placement is not a Screaming Frog concept: `accepted_placements` and
 `placement_weights` are `pagerank()` arguments, and the wrapper only supplies

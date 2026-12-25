@@ -9,6 +9,7 @@
 * `keep_domains` and `exclude_domains` now refuse a single host such as `"blog.example.com"`, which used to cover its whole domain. Use `keep_hosts` or `exclude_hosts` for one host (#40).
 * A kept host now stops with an error when its domain is kept or excluded too, because the host then does nothing (#40).
 * `filter_links_by_domain()` renames `ignore_domains` and `ignore_hosts` to `exclude_domains` and `exclude_hosts`, in its report as well. The old names no longer work (#40).
+* `link_origins` in the Screaming Frog functions renames `"html"`, `"rendered"` and `"html_rendered"` to `"html_only"`, `"rendered_only"` and `"both"`. The old names stop with an error (#39).
 
 ## New features
 
