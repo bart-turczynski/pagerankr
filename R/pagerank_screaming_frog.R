@@ -12,6 +12,8 @@
 #'   this wrapper only supplies the bundle's normalized `placement` column as
 #'   [pagerank()]'s `placement_col`. See [pagerank()] for the vocabulary
 #'   (`"content"`, `"nav"`, `"header"`, `"footer"`, `"aside"`) and semantics.
+#'   Leave them out to use a `preset`'s values. An explicit `NULL` overrides
+#'   the preset.
 #' @param link_origins Optional character vector of normalized link origins to
 #'   retain. Values must be among `"html"`, `"rendered"`, and
 #'   `"html_rendered"`. `NULL` keeps all origins present in `bundle$edges`.
@@ -77,19 +79,29 @@ pagerank_screaming_frog <- function(bundle,
                                     apply_redirects = TRUE,
                                     preset = NULL,
                                     ...) {
-  # Capture before the prep call reassigns these, since a reassigned formal is
-  # no longer `missing()`. Needed for the raw-preset flip inside the prep.
+  # `missing()` is read here, in the frame that owns these formals: the prep
+  # needs to know what the caller set, for the raw-preset flip and to leave
+  # everything else to the preset.
+  controls <- list(
+    accepted_placements = accepted_placements,
+    placement_weights = placement_weights,
+    weight_col = weight_col
+  )[c(
+    !missing(accepted_placements), !missing(placement_weights),
+    !missing(weight_col)
+  )]
   prep <- .sf_prepare_pr_args(
-    bundle, accepted_placements, link_origins, placement_weights, weight_col,
-    apply_canonicals, apply_redirects, preset, list(...),
-    missing(apply_canonicals), missing(apply_redirects)
+    bundle, controls, link_origins, apply_canonicals, apply_redirects,
+    preset, list(...), missing(apply_canonicals), missing(apply_redirects)
   )
   result <- do.call(pagerank, prep$pr_args)
 
   attr(result, "screaming_frog_import") <- .sf_build_import_attr(
-    bundle, prep$input_edges, prep$edges, accepted_placements,
-    prep$link_origins, placement_weights, weight_col, prep$apply_canonicals,
-    prep$apply_redirects, prep$apply_indexability, prep$apply_status
+    bundle, prep$input_edges, prep$edges,
+    prep$scoring[["accepted_placements"]], prep$link_origins,
+    prep$scoring[["placement_weights"]], prep$scoring[["weight_col"]],
+    prep$apply_canonicals, prep$apply_redirects, prep$apply_indexability,
+    prep$apply_status
   )
 
   result
@@ -105,19 +117,24 @@ pagerank_screaming_frog <- function(bundle,
 #' build its import-audit attribute, so no bundle logic is duplicated between
 #' the two entry points.
 #'
+#' @param controls The placement and weight arguments the caller set, by name
+#'   (an explicit `NULL` included). One the caller left out is left out of the
+#'   `pagerank()` call too: [pagerank()] lets a preset fill only arguments
+#'   missing from its call, so a forwarded default would beat the preset.
 #' @param missing_canonicals,missing_redirects Whether the caller left
 #'   `apply_canonicals` / `apply_redirects` at their defaults, captured via
 #'   `missing()` in the public function's frame (the `"raw"` flip only overrides
 #'   a defaulted flag).
 #' @noRd
-.sf_prepare_pr_args <- function(bundle, accepted_placements, link_origins,
-                                placement_weights, weight_col,
+.sf_prepare_pr_args <- function(bundle, controls, link_origins,
                                 apply_canonicals, apply_redirects, preset, dots,
                                 missing_canonicals, missing_redirects) {
   if (!inherits(bundle, "screaming_frog_bundle")) {
     stop("`bundle` must be a `screaming_frog_bundle` object.", call. = FALSE)
   }
   .sf_validate_bundle_for_pagerank(bundle)
+  # do.call() would evaluate a quoted preset in the wrapper's frame.
+  if (is.language(preset)) preset <- eval(preset, parent.frame())
   apply_canonicals <- .sf_validate_fold_flag(
     apply_canonicals, "apply_canonicals"
   )
@@ -151,10 +168,18 @@ pagerank_screaming_frog <- function(bundle,
   apply_status <- !raw_view
 
   .sf_check_reserved_dots(dots)
-  .sf_validate_weight_col(weight_col)
+  # What pagerank() will use: the caller's controls, then the preset's. The
+  # import audit records these, so it names the weights that shaped the scores.
+  scoring <- .pr_resolve_preset(preset)
+  from_preset <- setdiff(names(scoring), names(controls))
+  scoring[names(controls)] <- controls
+  .sf_validate_weight_col(scoring[["weight_col"]])
   # Checked here, not left to pagerank(), so the wrapper's own weight_col
   # presence check below cannot pre-empt the clearer combination error.
-  .pr_check_weight_col_exclusivity(weight_col, placement_weights)
+  .pr_check_weight_col_exclusivity(
+    scoring[["weight_col"]], scoring[["placement_weights"]],
+    .pr_placement_preset_source(preset, from_preset, "placement_weights")
+  )
 
   edges <- bundle$edges
   input_edges <- nrow(edges)
@@ -162,16 +187,16 @@ pagerank_screaming_frog <- function(bundle,
   link_origins <- .sf_validate_link_origins(link_origins)
   edges <- .sf_filter_by_origins(edges, link_origins)
 
-  .sf_check_weight_col_present(weight_col, edges)
+  .sf_check_weight_col_present(scoring[["weight_col"]], edges)
   .sf_check_nonempty_edges(edges)
 
   pr_args <- .sf_build_pr_args(
     edges, bundle, apply_redirects, apply_canonicals, apply_indexability,
-    apply_status, weight_col, accepted_placements, placement_weights, preset,
-    dots
+    apply_status, controls, preset, dots
   )
   list(
     pr_args = pr_args,
+    scoring = scoring,
     input_edges = input_edges,
     edges = edges,
     apply_canonicals = apply_canonicals,
@@ -260,9 +285,7 @@ pagerank_screaming_frog <- function(bundle,
 
 .sf_build_pr_args <- function(edges, bundle, apply_redirects,
                               apply_canonicals, apply_indexability,
-                              apply_status, weight_col,
-                              accepted_placements, placement_weights,
-                              preset, dots) {
+                              apply_status, controls, preset, dots) {
   redirects_df <- if (apply_redirects) {
     .sf_nullable_df(bundle$redirects)
   } else {
@@ -283,7 +306,12 @@ pagerank_screaming_frog <- function(bundle,
   } else {
     NULL
   }
-  c(
+  # Every control is named while `...` is matched, set or not, so a positional
+  # value in `...` fills the same argument whichever controls the caller sets.
+  held <- list(
+    weight_col = NULL, accepted_placements = NULL, placement_weights = NULL
+  )
+  args <- .simulate_bind_pagerank_args(c(
     list(
       edge_list_df = edges,
       redirects_df = redirects_df,
@@ -301,14 +329,13 @@ pagerank_screaming_frog <- function(bundle,
       status_url_col = "url",
       status_col = "status_code",
       nofollow_col = "nofollow",
-      weight_col = weight_col,
       placement_col = "placement",
-      accepted_placements = accepted_placements,
-      placement_weights = placement_weights,
       preset = preset
     ),
+    held,
     dots
-  )
+  ))
+  c(args[!(names(args) %in% names(held))], controls)
 }
 
 #' Build a `status_df` (url + status_code) from a bundle's node table.

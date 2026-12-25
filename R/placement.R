@@ -131,12 +131,14 @@
 #' A preset sets *policy*; `placement_col` is *data* the caller must supply. So
 #' `preset = "content"` on an edge list with no placement column errors on an
 #' argument the caller never typed -- this reports the preset it came from.
-#' Returns `NULL` unless the preset is what set a placement argument.
+#' Returns `NULL` unless the preset is what set one of `placement_args`.
 #'
 #' @keywords internal
 #' @noRd
-.pr_placement_preset_source <- function(preset, applied) {
-  placement_args <- c("accepted_placements", "placement_weights")
+.pr_placement_preset_source <- function(
+  preset, applied,
+  placement_args = c("accepted_placements", "placement_weights")
+) {
   if (!any(placement_args %in% applied)) {
     return(NULL)
   }
@@ -160,14 +162,20 @@
 #'
 #' Checked on its own so callers that validate `weight_col` against their own
 #' edge table first (e.g. [pagerank_screaming_frog()]) can still report the
-#' clearer of the two errors.
+#' clearer of the two errors. `preset_source` names the preset that
+#' `placement_weights` came from, if any (see `.pr_placement_preset_source()`).
 #'
 #' @keywords internal
 #' @noRd
-.pr_check_weight_col_exclusivity <- function(weight_col, placement_weights) {
+.pr_check_weight_col_exclusivity <- function(weight_col, placement_weights,
+                                             preset_source = NULL) {
   if (!is.null(weight_col) && !is.null(placement_weights)) {
     stop(
-      "`weight_col` cannot be combined with `placement_weights`.",
+      "`weight_col` cannot be combined with `placement_weights`",
+      if (!is.null(preset_source)) {
+        paste0(", which `preset = \"", preset_source, "\"` sets")
+      },
+      ".",
       call. = FALSE
     )
   }

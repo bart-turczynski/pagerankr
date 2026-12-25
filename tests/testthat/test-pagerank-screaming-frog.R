@@ -774,3 +774,151 @@ describe("pagerank_screaming_frog() HTTP status pass-through", {
     )
   })
 })
+
+# --- Presets and the controls the wrappers forward (#49) ---------------------
+
+sf_preset_bundle <- function() {
+  internal <- data.frame(
+    Address = paste0("https://example.com/", c("", "a", "b", "c")),
+    `Status Code` = "200", check.names = FALSE
+  )
+  links <- data.frame(
+    Type = "Hyperlink",
+    Source = paste0("https://example.com/", c("", "", "", "a", "b", "c")),
+    Destination = paste0("https://example.com/", c("a", "b", "c", "", "", "a")),
+    Follow = "TRUE",
+    `Link Position` = c(
+      "Navigation", "Content", "Footer", "Content", "Header", "Content"
+    ),
+    check.names = FALSE
+  )
+  bundle <- screaming_frog_bundle(internal, links, "all_outlinks")
+  bundle$edges$slot <- c(5, 1, 1, 1, 1, 1)
+  bundle
+}
+
+# One comparable result per wrapper, or the error message.
+sf_wrapper_scores <- function(...) {
+  bundle <- sf_preset_bundle()
+  run <- function(expr) tryCatch(expr, error = conditionMessage)
+  list(
+    pagerank = run(
+      pagerank_screaming_frog(bundle, ...)[c("node_name", "pagerank")]
+    ),
+    simulate = run({
+      sim <- simulate_changes_screaming_frog(
+        bundle, remove_urls = "https://example.com/b", ...
+      )
+      sim[c("node_name", "pagerank_baseline", "pagerank_proposed")]
+    })
+  )
+}
+
+describe("presets through the Screaming Frog wrappers", {
+  it("scores every preset as the same arguments passed by hand", {
+    for (name in names(.pr_preset_registry())) {
+      by_hand <- unclass(pr_preset(name))
+      attr(by_hand, "pr_preset_name") <- NULL
+      # "raw" also switches off the declared tables. The canonical and
+      # redirect flags are all this bundle, whose pages are live, needs.
+      if (name == "raw") {
+        by_hand <- c(by_hand, apply_canonicals = FALSE, apply_redirects = FALSE)
+      }
+      if (name == "reversed") {
+        # The wrappers' nofollow and status tables rule out a reverse walk.
+        expect_match(
+          sf_wrapper_scores(preset = name)$pagerank, "reverse = TRUE",
+          fixed = TRUE
+        )
+      }
+      expect_equal(
+        sf_wrapper_scores(preset = name), do.call(sf_wrapper_scores, by_hand),
+        info = name
+      )
+    }
+  })
+
+  it("weights the content preset, unlike the plain ranking", {
+    plain <- sf_wrapper_scores()
+    content <- sf_wrapper_scores(preset = "content")
+    expect_false(isTRUE(all.equal(content$pagerank, plain$pagerank)))
+    expect_false(isTRUE(all.equal(content$simulate, plain$simulate)))
+  })
+
+  it("applies the controls a custom preset sets", {
+    for (custom in list(
+      list(weight_col = "slot"), list(accepted_placements = "content"),
+      list(placement_weights = c(nav = 0.2), damping = 0.5)
+    )) {
+      by_preset <- sf_wrapper_scores(preset = custom)
+      expect_equal(by_preset, do.call(sf_wrapper_scores, custom))
+      expect_false(isTRUE(all.equal(by_preset, sf_wrapper_scores())))
+    }
+  })
+
+  it("lets an argument the user sets win, an explicit NULL included", {
+    weights <- c(footer = 0.01)
+    expect_equal(
+      sf_wrapper_scores(preset = "content", placement_weights = weights),
+      sf_wrapper_scores(placement_weights = weights)
+    )
+    expect_equal(
+      sf_wrapper_scores(preset = "content", placement_weights = NULL),
+      sf_wrapper_scores()
+    )
+    expect_equal(
+      sf_wrapper_scores(
+        preset = list(weight_col = "slot"), weight_col = NULL
+      ),
+      sf_wrapper_scores()
+    )
+  })
+
+  it("records the preset's weights in the import audit", {
+    result <- pagerank_screaming_frog(sf_preset_bundle(), preset = "content")
+    scoring <- attr(result, "screaming_frog_import")$scoring
+    expect_identical(
+      scoring$placement_weights, pr_preset("content")$placement_weights
+    )
+    expect_null(scoring$weight_col)
+  })
+
+  it("names the preset when its weights clash with weight_col", {
+    both <- sf_wrapper_scores(preset = "content", weight_col = "slot")
+    expect_match(both$pagerank, "which `preset = \"content\"` sets.",
+      fixed = TRUE
+    )
+    expect_identical(both$simulate, both$pagerank)
+  })
+})
+
+describe("the Screaming Frog wrappers' other arguments", {
+  it("give a positional value the same argument, whatever is set", {
+    bundle <- sf_preset_bundle()
+    # The seventh value past the wrapper's own arguments is `container_col`.
+    by_name <- pagerank_screaming_frog(
+      bundle, container_col = "slot", min_container_pages = 1
+    )
+    left_out <- rep(list(quote(expr = )), 7L)
+    by_position <- do.call(pagerank_screaming_frog, c(
+      list(bundle), left_out,
+      list(TRUE, TRUE, list(), "drop", TRUE, FALSE, "slot"),
+      min_container_pages = 1
+    ))
+    expect_equal(by_position$pagerank, by_name$pagerank)
+  })
+
+  it("take a quoted preset", {
+    quoted <- sf_wrapper_scores(preset = quote(pr_preset("content")))
+    expect_equal(quoted, sf_wrapper_scores(preset = "content"))
+  })
+
+  it("blame a preset only for the weights it sets", {
+    clash <- sf_wrapper_scores(
+      weight_col = "slot", placement_weights = c(nav = 0.1),
+      preset = list(accepted_placements = "nav")
+    )
+    expect_no_match(clash$pagerank, "preset")
+    expect_match(clash$pagerank, "`weight_col` cannot be combined")
+  })
+})

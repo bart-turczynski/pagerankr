@@ -749,7 +749,12 @@ pagerank <- function(
   # Hoisted above the main validation block: `placement_weights` builds a
   # weight column of its own, so pairing it with `weight_col` is a contradiction
   # worth reporting before `weight_col` is checked against the edge list.
-  .pr_check_weight_col_exclusivity(weight_col, placement_weights)
+  .pr_check_weight_col_exclusivity(
+    weight_col, placement_weights,
+    .pr_placement_preset_source(
+      preset, .pr_preset_applied, "placement_weights"
+    )
+  )
   .pr_check_container_weight_exclusivity(weight_col, container_col)
   .pr_check_position_weight_exclusivity(weight_col, position_col)
 

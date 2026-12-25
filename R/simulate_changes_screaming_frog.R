@@ -89,10 +89,17 @@ simulate_changes_screaming_frog <- function(bundle,
                                             remove_redirects = NULL) {
   on_unknown_target <- match.arg(on_unknown_target)
 
+  controls <- list(
+    accepted_placements = accepted_placements,
+    placement_weights = placement_weights,
+    weight_col = weight_col
+  )[c(
+    !missing(accepted_placements), !missing(placement_weights),
+    !missing(weight_col)
+  )]
   prep <- .sf_prepare_pr_args(
-    bundle, accepted_placements, link_origins, placement_weights, weight_col,
-    apply_canonicals, apply_redirects, preset, list(...),
-    missing(apply_canonicals), missing(apply_redirects)
+    bundle, controls, link_origins, apply_canonicals, apply_redirects,
+    preset, list(...), missing(apply_canonicals), missing(apply_redirects)
   )
 
   .simulate_changes_engine(

@@ -23,7 +23,9 @@ pagerank_screaming_frog(
 \code{\link[=pagerank]{pagerank()}}, which owns them: placement is a crawler-neutral concept, and
 this wrapper only supplies the bundle's normalized \code{placement} column as
 \code{\link[=pagerank]{pagerank()}}'s \code{placement_col}. See \code{\link[=pagerank]{pagerank()}} for the vocabulary
-(\code{"content"}, \code{"nav"}, \code{"header"}, \code{"footer"}, \code{"aside"}) and semantics.}
+(\code{"content"}, \code{"nav"}, \code{"header"}, \code{"footer"}, \code{"aside"}) and semantics.
+Leave them out to use a \code{preset}'s values. An explicit \code{NULL} overrides
+the preset.}
 
 \item{link_origins}{Optional character vector of normalized link origins to
 retain. Values must be among \code{"html"}, \code{"rendered"}, and
