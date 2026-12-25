@@ -131,7 +131,7 @@ prior_rules <- function(
       call. = FALSE
     )
   }
-  value
+  .reread_settings("prior_rules", value)
 }
 
 #' Every rule for one call, with its value.
@@ -147,8 +147,7 @@ prior_rules <- function(
   if (is.null(prior_df) && length(idle) > 0L) {
     stop("`", idle[1L], "` in `prior_rules` needs `prior_df`.", call. = FALSE)
   }
-  # Checked again, for an object somebody edited.
-  .fill_settings("prior_rules", .check_prior_rules(unclass(given)))
+  .fill_settings("prior_rules", unclass(given))
 }
 
 #' The prior rules of a function that builds the prior itself.

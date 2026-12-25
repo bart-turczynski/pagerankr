@@ -311,7 +311,7 @@ pagerank_screaming_frog <- function(bundle,
   if (nrow(edges) > 0L && !(weight_col %in% names(edges))) {
     stop(
       "`weight_col` '", weight_col,
-      "' is not present in `bundle$edges`.",
+      "' is not present in `bundle$edges`. It has ", .shown_columns(edges), ".",
       call. = FALSE
     )
   }

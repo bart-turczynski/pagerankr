@@ -348,3 +348,52 @@ describe("pagerank_grid basic functionality", {
     expect_s3_class(grid, "data.frame")
   })
 })
+
+describe("pagerank_grid() with a preset", {
+  edges <- data.frame(from = c("A", "B", "C", "A"), to = c("B", "C", "A", "C"))
+  grid <- function(params, ...) {
+    out <- pagerank_grid(edges, params, ..., clean_urls = FALSE)
+    split(out$pagerank, out$model_id)
+  }
+  plain <- pagerank(edges, clean_urls = FALSE)$pagerank
+
+  it("lets NULL in a model turn off what the preset sets", {
+    prior <- data.frame(url = "B", weight = 1)
+    rules <- prior_rules(verbose = FALSE)
+    set <- list(
+      prior_df = prior, redirects_df = data.frame(from = "C", to = "B"),
+      keep_hosts = "none.com"
+    )
+    for (arg in names(set)) {
+      models <- auto_grid(x = list(off = NULL, on = set[[arg]]))
+      models <- lapply(models, stats::setNames, arg)
+      scores <- grid(models, preset = set[arg], prior_rules = rules)
+      expect_identical(scores[["x=off"]], plain, label = arg)
+    }
+  })
+
+  it("uses the preset's redirects unless the grid or a model names some", {
+    redirects <- data.frame(from = "C", to = "B")
+    preset <- list(redirects_df = redirects)
+    models <- list(theirs = list(), none = list(redirects_df = NULL))
+    folded <- pagerank(edges, redirects, clean_urls = FALSE)$pagerank
+    scores <- grid(models, preset = preset)
+    expect_identical(scores, list(none = plain, theirs = folded))
+    scores <- grid(models["theirs"], redirects_df = NULL, preset = preset)
+    expect_identical(scores, list(theirs = plain))
+  })
+
+  it("stops on a model with a value named twice, or not at all", {
+    twice <- stats::setNames(list(0.5, 0.6), c("damping", "damping"))
+    expect_error(
+      grid(list(a = twice)),
+      "Model 'a' sets `damping` more than once.",
+      fixed = TRUE
+    )
+    expect_error(
+      grid(list(a = list(0.5))),
+      "Every value in model 'a' needs the name of its argument.",
+      fixed = TRUE
+    )
+  })
+})

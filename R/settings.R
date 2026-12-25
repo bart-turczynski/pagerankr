@@ -137,6 +137,18 @@
   )
 }
 
+#' Read a settings object as its function would read the same settings.
+#'
+#' An object is a list, so its user can edit it. A misspelled or old name, or a
+#' value that does not fit, then stops as in the function itself.
+#' @keywords internal
+#' @noRd
+.reread_settings <- function(kind, value) {
+  again <- do.call(kind, unclass(value), quote = TRUE)
+  attr(again, "general") <- attr(value, "general")
+  again
+}
+
 # The arguments of `pagerank()` that take a settings object.
 .settings_args <- c("fold_rules", "link_weights", "prior_rules")
 

@@ -159,7 +159,7 @@ fold_rules <- function(
 #' @noRd
 .as_fold_rules <- function(value) {
   if (inherits(value, "fold_rules")) {
-    return(value)
+    return(.reread_settings("fold_rules", value))
   }
   word <- is.character(value) && length(value) == 1L
   if (!word || !value %in% c("strict", "lenient")) {

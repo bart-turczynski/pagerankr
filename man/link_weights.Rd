@@ -67,7 +67,8 @@ keeps its weight, and later ones drop fast.}
 }
 The rank is the place of a link among those of its page that are kept and
 have a position, so positions 5, 10 and 20 count as 1, 2 and 3. Pages are
-taken as crawled: \verb{/x} and \verb{/x?utm_source=a} each have a first link. Needs
+taken as crawled: \verb{/x} and \verb{/x?utm_source=a} each have a first link. If you
+clean the links yourself before the call, the two count as one page. Needs
 \code{position_col}.}
 
 \item{position_exponent}{How steeply \code{"zipf"} falls, a positive number.

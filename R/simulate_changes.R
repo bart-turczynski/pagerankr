@@ -177,7 +177,9 @@ simulate_changes <- function(edge_list_df,
     simulate_changes, c(add_redirects_df = "redirect_urls_df")
   )
   baseline_args <- c(
-    list(edge_list_df = edge_list_df, redirects_df = redirects_df),
+    list(edge_list_df = edge_list_df),
+    # Left out when not given, so that a preset's table counts.
+    if (!missing(redirects_df)) list(redirects_df = redirects_df),
     list(...)
   )
 
@@ -201,8 +203,9 @@ simulate_changes <- function(edge_list_df,
 #' edge-list path or the Screaming Frog bundle adapter), applies the URL- and
 #' edge-level verbs to produce the proposed graph, recomputes both models, and
 #' assembles the comparison output. `baseline_args` must contain at least
-#' `edge_list_df` and `redirects_df`; everything else rides along unchanged into
-#' both `pagerank()` calls so the two models differ only by the changeset.
+#' `edge_list_df`; everything else rides along unchanged into both `pagerank()`
+#' calls so the two models differ only by the changeset. Both get their
+#' redirects by name, even `NULL`, so a `preset` can't fill in its own.
 #' @noRd
 .simulate_changes_engine <- function(baseline_args,
                                      add_links_df, remove_links_df,
@@ -211,14 +214,17 @@ simulate_changes <- function(edge_list_df,
                                      label_baseline, label_proposed,
                                      remove_redirects = NULL) {
   edge_list_df <- baseline_args$edge_list_df
-  baseline_redirects <- baseline_args$redirects_df
   .require_columns(edge_list_df, "edge_list_df", c("from", "to"))
+  # The settings of the baseline, and the keys pagerank() scores.
+  keys <- .simulate_identity(baseline_args)
+  baseline_redirects <- keys$setting("redirects_df")
   .require_columns(baseline_redirects, "redirects_df", c("from", "to"))
   if (is.null(baseline_redirects) && !is.null(redirect_urls_df)) {
     # The changeset brings the first redirects. The baseline takes the same
     # `fold_rules`, which need a table.
-    baseline_args$redirects_df <- baseline_redirects <- .no_folds
+    baseline_redirects <- .no_folds
   }
+  baseline_args["redirects_df"] <- list(baseline_redirects)
 
   # --- Validate the changeset ---
   .require_columns(add_links_df, "add_links_df", c("from", "to"))
@@ -229,7 +235,6 @@ simulate_changes <- function(edge_list_df,
   # pagerank() cleans edge and redirect URLs (by default) before building the
   # graph, so every changeset URL is compared through the same profile;
   # otherwise a spelling that cleaning folds would silently match nothing.
-  keys <- .simulate_identity(baseline_args)
   remove_keys <- keys$page(remove_urls)
 
   redirect_urls_df <- .validate_redirect_urls_df(redirect_urls_df, keys$page)
@@ -276,7 +281,7 @@ simulate_changes <- function(edge_list_df,
   }
   proposed_args <- baseline_args
   proposed_args$edge_list_df <- proposed_edges
-  proposed_args$redirects_df <- proposed_redirects
+  proposed_args["redirects_df"] <- list(proposed_redirects)
   proposed_args <- .apply_removed_status(
     proposed_args, remove_urls, remove_keys, keys$page
   )

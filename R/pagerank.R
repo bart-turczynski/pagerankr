@@ -1032,7 +1032,11 @@ pagerank <- function(
     )
   }
   if (nrow(edge_list_df) > 0 && !(x %in% names(edge_list_df))) {
-    stop("`", name, "` '", x, "' not found in `edge_list_df`.", call. = FALSE)
+    stop(
+      "`", name, "` '", x, "' not found in `edge_list_df`. It has ",
+      .shown_columns(edge_list_df), ".",
+      call. = FALSE
+    )
   }
   invisible(NULL)
 }

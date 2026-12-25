@@ -26,7 +26,9 @@ can summarize the scores. Shared columns must have compatible types.}
 An entry replaces the whole argument, so a model that sets
 \code{fold_rules = fold_rules(...)} names every rule it needs, and one without
 the common redirects sets the rules for them back as well:
-\code{list(redirects_df = NULL, fold_rules = NULL)}.
+\code{list(redirects_df = NULL, fold_rules = NULL)}. \code{NULL} takes back the
+common value. For an argument whose default is \code{NULL}, such as
+\code{prior_df}, it also turns off what a \code{preset} sets.
 An argument \code{\link[=pagerank]{pagerank()}} does not know stops the grid before any model
 runs, here or in \code{params_grid}.}
 }

@@ -187,3 +187,31 @@ describe("removing baseline redirects", {
     )
   })
 })
+
+describe("redirects that a preset sets", {
+  edges <- data.frame(from = c("A", "B", "C", "A"), to = c("B", "C", "A", "C"))
+  redirects <- data.frame(from = "C", to = "B")
+  change <- function(...) {
+    simulate_changes(edges,
+      preset = list(redirects_df = redirects), clean_urls = FALSE, ...
+    )
+  }
+  folded <- pagerank(edges, redirects, clean_urls = FALSE)$pagerank
+  plain <- pagerank(edges, clean_urls = FALSE)$pagerank
+
+  it("count in both models, so that no change shows none", {
+    result <- change()
+    expect_identical(result$pagerank_baseline, folded)
+    expect_identical(result$delta, c(0, 0))
+  })
+
+  it("can be removed, or turned off for both models", {
+    result <- change(remove_redirects = "C")
+    result <- result[order(result$node_name), ]
+    expect_identical(result$pagerank_baseline, c(folded, NA))
+    expect_identical(result$pagerank_proposed, plain)
+    result <- change(redirects_df = NULL)
+    expect_setequal(result$pagerank_baseline, plain)
+    expect_identical(result$delta, c(0, 0, 0))
+  })
+})

@@ -108,6 +108,14 @@ describe("the rules a call ends up with", {
     rules <- fold_rules(loops = "prune_loop")
     rules$loops <- "prune-loop"
     expect_error(pagerank(fr_edges, fr_two, fold_rules = rules), "one of")
+
+    rules <- fold_rules()
+    rules$dupes <- "first_wins"
+    expect_error(
+      pagerank(fr_edges, fr_two, fold_rules = rules),
+      "Unknown argument `dupes` in `fold_rules()`.",
+      fixed = TRUE
+    )
   })
 })
 

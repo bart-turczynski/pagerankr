@@ -53,6 +53,9 @@
 * With `duplicate_edge_policy = "count_instances"`, a nofollow link no longer costs the followed links between the same two pages their share (#50).
 * `pagerank()` and the Screaming Frog functions now match noindex and robots.txt rows spelled differently from their page, such as `/x#top`. A page's own row outranks other spellings (#36).
 * With `position_col` in `link_weights()`, `pagerank()` now ranks the links of `/x` and `/x?utm_source=a` separately, as crawled. It pooled them into one list, which gave wrong weights (#41).
+* `simulate_changes()` and `pagerank_grid()` now use the `redirects_df` of a `preset` in every model. The baseline and the grid ignored it, so an empty change could show differences (#54).
+* `NULL` in a model of `pagerank_grid()` now turns off what a `preset` sets, such as its `prior_df`. The model was scored with it (#54).
+* `auto_grid()` and `pagerank_grid()` stop on an argument given twice, and a grid model on a value without a name. They were ignored without a word (#54).
 * The PageRank Explorer draws its graph, hidden so far with visNetwork installed, with each page's score instead of 0. Its downloads hold the scored pages, and the edge list download works (#37).
 * `export_graph()` now warns when linked URLs have no score instead of writing 0 without a word. Pass the links through `resolve_links()` first, as its help shows (#37).
 * The Redirect Audit tab of the PageRank Explorer now works when the link columns have other names than `from` and `to` (#59).

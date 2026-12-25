@@ -123,4 +123,13 @@ describe("auto_grid", {
     expect_error(auto_grid(), "At least one")
     expect_error(auto_grid(c(0.5, 0.85)), "must be named")
   })
+
+  it("errors on an argument given twice, as only the first would count", {
+    twice <- stats::setNames(list(0.5, 0.85), c("damping", "damping"))
+    expect_error(
+      do.call(auto_grid, twice),
+      "`auto_grid()` sets `damping` more than once.",
+      fixed = TRUE
+    )
+  })
 })

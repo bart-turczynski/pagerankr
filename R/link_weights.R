@@ -60,7 +60,8 @@
 #'   }
 #'   The rank is the place of a link among those of its page that are kept and
 #'   have a position, so positions 5, 10 and 20 count as 1, 2 and 3. Pages are
-#'   taken as crawled: `/x` and `/x?utm_source=a` each have a first link. Needs
+#'   taken as crawled: `/x` and `/x?utm_source=a` each have a first link. If you
+#'   clean the links yourself before the call, the two count as one page. Needs
 #'   `position_col`.
 #' @param position_exponent How steeply `"zipf"` falls, a positive number.
 #'   Default `1`; more is steeper. Needs `position_col`.
@@ -162,7 +163,7 @@ link_weights <- function(
       call. = FALSE
     )
   }
-  value
+  .reread_settings("link_weights", value)
 }
 
 #' Every setting for the weights of one call, with its value.

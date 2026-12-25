@@ -54,6 +54,7 @@ auto_grid <- function(...) {
       call. = FALSE
     )
   }
+  .stop_named_twice(names(params), "`auto_grid()`")
 
   options <- Map(.auto_grid_options, names(params), params)
   # Combine positions, so a value can be anything a list or vector holds.

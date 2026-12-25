@@ -107,6 +107,7 @@ clean_url_columns <- function(data_frame,
     if (length(missing_cols) > 0) {
       stop("Column(s) not found in `data_frame`: ",
         toString(missing_cols),
+        ". It has ", .shown_columns(data_frame), ".",
         call. = FALSE
       )
     }

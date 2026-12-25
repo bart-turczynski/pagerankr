@@ -134,6 +134,7 @@ transform_edge_weights <- function(edge_list_df,
     stop(
       "Column(s) not found in `edge_list_df`: ",
       toString(missing_cols),
+      ". It has ", .shown_columns(edge_list_df), ".",
       call. = FALSE
     )
   }

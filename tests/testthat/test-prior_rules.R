@@ -75,6 +75,11 @@ describe("the prior_rules argument", {
     rules <- prior_rules(uniform_share = 0.1)
     rules$uniform_share <- 7
     expect_error(rr_score(prior_rules = rules), "between 0 and 1")
+
+    rules <- prior_rules()
+    rules$inject_unmatchd <- TRUE
+    expect_error(rr_score(prior_rules = rules), "Did you mean `inject_unm")
+    expect_error(rr_score(preset = list(prior_rules = rules)), "Did you mean")
   })
 
   it("hands every rule to the calculation", {

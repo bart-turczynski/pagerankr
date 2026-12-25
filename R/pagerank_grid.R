@@ -19,7 +19,9 @@
 #'   An entry replaces the whole argument, so a model that sets
 #'   `fold_rules = fold_rules(...)` names every rule it needs, and one without
 #'   the common redirects sets the rules for them back as well:
-#'   `list(redirects_df = NULL, fold_rules = NULL)`.
+#'   `list(redirects_df = NULL, fold_rules = NULL)`. `NULL` takes back the
+#'   common value. For an argument whose default is `NULL`, such as
+#'   `prior_df`, it also turns off what a `preset` sets.
 #'   An argument [pagerank()] does not know stops the grid before any model
 #'   runs, here or in `params_grid`.
 #'
@@ -50,8 +52,14 @@ pagerank_grid <- function(edge_list_df,
                           redirects_df = NULL,
                           ...) {
   .validate_pagerank_grid(edge_list_df, params_grid)
-  .check_grid_args(params_grid, ...names(), ...length())
-  common_args <- list(...)
+  dot_names <- ...names()
+  if (is.null(dot_names)) dot_names <- character(...length())
+  .check_grid_args(params_grid, c("redirects_df", dot_names))
+  # Left out when not given, so that a preset's table counts.
+  common_args <- c(
+    if (!missing(redirects_df)) list(redirects_df = redirects_df),
+    list(...)
+  )
 
   once <- .show_notes_once()
   results_list <- once(.run_pagerank_grid(
@@ -101,6 +109,34 @@ pagerank_grid <- function(edge_list_df,
         call. = FALSE
       )
     }
+    .check_model_names(names(params_grid[[nm]]), length(params_grid[[nm]]), nm)
+  }
+  invisible(NULL)
+}
+
+#' Stop when a model names an argument twice or gives a value without a name:
+#' only the first would count, or none.
+#' @param nms,n The names and the number of its values.
+#' @noRd
+.check_model_names <- function(nms, n, model) {
+  if (n > 0L && (is.null(nms) || !all(nzchar(nms)))) {
+    stop("Every value in model '", model, "' needs the name of its argument.",
+      call. = FALSE
+    )
+  }
+  .stop_named_twice(nms, paste0("Model '", model, "'"))
+}
+
+#' Stop when a list of arguments holds one name twice.
+#' @param what What holds them, to start the message.
+#' @noRd
+.stop_named_twice <- function(nms, what) {
+  twice <- unique(nms[duplicated(nms)])
+  if (length(twice) > 0L) {
+    stop(what, " sets ", paste0("`", twice, "`", collapse = ", "),
+      " more than once.",
+      call. = FALSE
+    )
   }
   invisible(NULL)
 }
@@ -109,17 +145,15 @@ pagerank_grid <- function(edge_list_df,
 #'
 #' The common arguments come first, so a typo there is reported once and not
 #' blamed on the first model. One that every model removes with `NULL` is never
-#' passed on, so it does no harm. `dot_names` and `n_dots` describe the common
-#' arguments, whose values are not needed and may be costly.
+#' passed on, so it does no harm. The common arguments come as names only, as
+#' their values are not needed and may be costly.
 #' @noRd
-.check_grid_args <- function(params_grid, dot_names, n_dots) {
-  common <- rep(list(TRUE), n_dots)
-  names(common) <- dot_names
+.check_grid_args <- function(params_grid, common_names) {
+  common <- stats::setNames(rep(list(TRUE), length(common_names)), common_names)
   call_args <- lapply(params_grid, function(model_params) {
-    names(.build_grid_call_args(model_params, TRUE, TRUE, common))
+    names(.build_grid_call_args(model_params, TRUE, common))
   })
-  fixed <- c("edge_list_df", "redirects_df")
-  shared <- Reduce(intersect, call_args, c(fixed, dot_names))
+  shared <- Reduce(intersect, call_args, c("edge_list_df", common_names))
   .check_pagerank_args(shared, pagerank_grid)
   for (i in seq_along(call_args)) {
     .check_pagerank_args(
@@ -131,18 +165,21 @@ pagerank_grid <- function(edge_list_df,
 }
 
 #' Build the argument list for a single [pagerank()] call in the grid
+#'
+#' `NULL` in a model takes back the common value. An argument that is `NULL` by
+#' default is passed on as `NULL`, which also turns off what a preset sets.
 #' @noRd
-.build_grid_call_args <- function(model_params,
-                                  edge_list_df,
-                                  redirects_df,
-                                  common_args) {
-  call_args <- c(
-    list(edge_list_df = edge_list_df, redirects_df = redirects_df),
-    common_args
-  )
+.build_grid_call_args <- function(model_params, edge_list_df, common_args) {
+  call_args <- c(list(edge_list_df = edge_list_df), common_args)
+  off <- names(Filter(is.null, formals(pagerank)))
   # Override with model-specific params
   for (pname in names(model_params)) {
-    call_args[[pname]] <- model_params[[pname]]
+    value <- model_params[[pname]]
+    if (is.null(value) && pname %in% off) {
+      call_args[pname] <- list(NULL)
+    } else {
+      call_args[[pname]] <- value
+    }
   }
   call_args
 }
@@ -174,10 +211,8 @@ pagerank_grid <- function(edge_list_df,
 
 # One preparation can serve the whole grid only if no argument has to be
 # evaluated anew for each model.
-.grid_can_share_preparation <- function(params_grid, redirects_df,
-                                        common_args) {
+.grid_can_share_preparation <- function(params_grid, common_args) {
   length(params_grid) > 1L &&
-    !is.language(redirects_df) &&
     .grid_static_args(common_args) &&
     all(vapply(params_grid, .grid_static_args, logical(1)))
 }
@@ -233,7 +268,7 @@ pagerank_grid <- function(edge_list_df,
   model_names <- names(params_grid)
   # Quoted values in do.call() look up names in this frame. Keep the
   # original bindings intact for grids that need independent calls.
-  if (.grid_can_share_preparation(params_grid, redirects_df, common_args)) {
+  if (.grid_can_share_preparation(params_grid, common_args)) {
     pagerank <- .grid_pagerank()
   }
 
@@ -241,7 +276,6 @@ pagerank_grid <- function(edge_list_df,
     call_args <- .build_grid_call_args(
       model_params = params_grid[[i]],
       edge_list_df = edge_list_df,
-      redirects_df = redirects_df,
       common_args = common_args
     )
 

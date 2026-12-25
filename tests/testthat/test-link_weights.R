@@ -128,6 +128,33 @@ describe("the link_weights argument", {
     )
   })
 
+  it("is checked again, so an edited object can't slip through", {
+    edited <- link_weights(position_col = "place")
+    edited$position_alpha <- 3
+    expect_error(
+      lw_score(link_weights = edited),
+      "`position_alpha` in `link_weights()` is now `position_exponent`.",
+      fixed = TRUE
+    )
+    expect_error(lw_score(preset = list(link_weights = edited)), "is now")
+  })
+
+  it("names the columns when one is missing", {
+    for (column in c("placement_col", "container_col", "position_col")) {
+      settings <- if (column == "placement_col") lw_values["placement_weights"]
+      settings[[column]] <- "none"
+      expect_error(
+        lw_score(link_weights = do.call(link_weights, settings)),
+        paste0(
+          "`", column, "` 'none' not found in `edge_list_df`. ",
+          "It has `from`, `to`, `region`, `box`, `place`, `votes`."
+        ),
+        fixed = TRUE
+      )
+    }
+    expect_error(lw_score(weight_col = "none"), "It has `from`, `to`, `region`")
+  })
+
   it("stops when the links have a column of weights too", {
     makes_weights <- list(
       placement_weights = c("placement_col", "placement_weights"),

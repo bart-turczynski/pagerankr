@@ -35,19 +35,9 @@
 #' @keywords internal
 #' @noRd
 .validate_weight_col <- function(weight_col, edge_list_df) {
+  .assert_col_or_null(weight_col, "weight_col", edge_list_df)
   if (is.null(weight_col)) {
     return(invisible(NULL))
-  }
-  if (!is.character(weight_col) || length(weight_col) != 1) {
-    stop(
-      "`weight_col` must be a single character string or NULL.",
-      call. = FALSE
-    )
-  }
-  if (nrow(edge_list_df) > 0 && !(weight_col %in% names(edge_list_df))) {
-    stop("`weight_col` '", weight_col, "' not found in `edge_list_df`.",
-      call. = FALSE
-    )
   }
   if (nrow(edge_list_df) > 0 && !is.numeric(edge_list_df[[weight_col]])) {
     stop("`weight_col` '", weight_col, "' must be a numeric column.",
