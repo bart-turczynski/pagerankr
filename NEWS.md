@@ -55,6 +55,7 @@
 * `topic_sensitive_pagerank()` now rejects negative seed weights and names the affected topic (#20).
 * Scoring with a `weight_col` is much faster on graphs with many pages. `validate_edge_weights()`, which took most of the time, returns the same report (#32).
 * `pagerank()` with several domain or host filters is much faster: the check for values that redirects or canonicals moved away reads each page once (#38).
+* `pagerank()` with `indexability_df` is much faster when many canonicals or redirects point to URLs that were not crawled (#33).
 
 # pagerankr 0.1.1
 

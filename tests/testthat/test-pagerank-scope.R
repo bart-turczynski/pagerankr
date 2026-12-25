@@ -460,3 +460,38 @@ describe("fold-target collision detection (PAGE-rjrduvmy)", {
     expect_null(audit$fold$collisions)
   })
 })
+
+describe("fold collisions with many targets", {
+  it("lists targets in fold order with their links and sources", {
+    # t2 has two crawled sources and one that was not crawled. Links from a
+    # source do not count for its own target, but do for another one.
+    fold_map <- c(
+      s1 = "t2", ghost = "t1", s2 = "t1", s3 = "t2", ghost2 = "t2",
+      s4 = "t3", s5 = "crawled", s6 = "links_out", ghost3 = "t4"
+    )
+    from <- c("p", "p", "s1", "s1", "q", "s4", "links_out", "p", "p", NA)
+    to <- c("t1", "t2", "t2", "t1", "t2", "t3", "p", "t4", "crawled", "t2")
+    expect_identical(
+      .collect_fold_collisions(
+        fold_map, from, to,
+        prefold_nodes = c("p", "q", paste0("s", 1:6), "t1", "t2", "t3"),
+        crawl_urls = c("p", "crawled")
+      ),
+      list(
+        targets = c("t2", "t1"), nrefs = c(3L, 2L), sources = c("s1, s3", "s2")
+      )
+    )
+  })
+
+  it("finds nothing when no target is linked from elsewhere", {
+    none <- list(
+      targets = character(0), nrefs = integer(0), sources = character(0)
+    )
+    expect_identical(
+      .collect_fold_collisions(c(s = "t"), "s", "t", c("s", "t"), "s"), none
+    )
+    expect_identical(
+      .collect_fold_collisions(c(x = "t"), "s", "t", c("s", "t"), "s"), none
+    )
+  })
+})

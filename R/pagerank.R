@@ -1993,37 +1993,37 @@ pagerank <- function(
 ) {
   fold_sources <- names(fold_map)
   fold_targets <- unname(fold_map)
-
-  targets <- character(0)
-  nrefs <- integer(0)
-  sources <- character(0)
+  is_real <- fold_sources %in% prefold_nodes
 
   # Candidate targets: pure link-targets (never a `from`) that are ALSO not
-  # known crawled URLs.
-  cand_targets <- unique(fold_targets[
-    !(fold_targets %in% prefold_from) & !(fold_targets %in% crawl_urls)
-  ])
-  for (tgt in cand_targets) {
-    srcs <- fold_sources[fold_targets == tgt]
-    # A merge only happens if >=1 folding source is a real crawled node.
-    if (!any(srcs %in% prefold_nodes)) {
-      next
-    }
-    # Independent inbound references: edges to `tgt` from a page that is not one
-    # of the sources folding onto `tgt`.
-    indep <- prefold_to == tgt & !(prefold_from %in% srcs)
-    n_indep <- sum(indep, na.rm = TRUE)
-    if (n_indep > 0L) {
-      targets <- c(targets, tgt)
-      nrefs <- c(nrefs, as.integer(n_indep))
-      sources <- c(
-        sources,
-        toString(unique(srcs[srcs %in% prefold_nodes]))
-      )
-    }
-  }
+  # known crawled URLs. A merge only happens if >=1 folding source is a real
+  # crawled node.
+  targets <- unique(fold_targets)
+  targets <- targets[
+    targets %in% fold_targets[is_real] &
+      !(targets %in% prefold_from) &
+      !(targets %in% crawl_urls)
+  ]
 
-  list(targets = targets, nrefs = nrefs, sources = sources)
+  # Independent inbound references: edges to a target from a page that does not
+  # itself fold onto that target.
+  target_id <- match(prefold_to, targets)
+  own_target_id <- match(fold_targets, targets)[
+    match(prefold_from, fold_sources)
+  ]
+  is_own <- !is.na(own_target_id) & own_target_id == target_id
+  nrefs <- tabulate(target_id[!is_own], nbins = length(targets))
+
+  hit <- nrefs > 0L
+  sources <- split(
+    fold_sources[is_real],
+    factor(match(fold_targets[is_real], targets), levels = which(hit))
+  )
+  list(
+    targets = targets[hit],
+    nrefs = nrefs[hit],
+    sources = vapply(sources, toString, "", USE.NAMES = FALSE)
+  )
 }
 
 #' Classify indexability directives into noindex / robots-blocked URL sets.
