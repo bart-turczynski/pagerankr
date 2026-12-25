@@ -60,8 +60,8 @@ Start with the failing observable. The paths below describe the current code.
 
 | Symptom | Start here | Focused tests under `tests/testthat/` |
 | --- | --- | --- |
-| Missing node or unexpected sink | `.prepare_graph()` in `R/pagerank_prepare.R`, from `.pagerank_clean_inputs()` through `.build_vertex_set()` (helpers in `R/pagerank.R`) | `test-pagerank-scope.R`, `test-waste-sink.R`, `test-pagerank-pipeline.R` |
-| Wrong transition or retained mass | `.pagerank_apply_edge_policies()` in `R/pagerank.R`, then `.pagerank_report()` in `R/pagerank_score.R`, which calls `.strip_internal_nodes()` and `.build_transition_audit()` (helpers in `R/pagerank.R`) | `test-mass-accounting.R`, `test-transition_audit.R` |
+| Missing node or unexpected sink | `.prepare_graph()` in `R/pagerank_prepare.R`, from `.pagerank_clean_inputs()` (`R/pagerank_urls.R`) through `.build_vertex_set()` (`R/pagerank_scope.R`) | `test-pagerank-scope.R`, `test-waste-sink.R`, `test-pagerank-pipeline.R` |
+| Wrong transition or retained mass | `.pagerank_apply_edge_policies()` in `R/pagerank_links.R`, then `.pagerank_report()` in `R/pagerank_score.R`, which calls `.strip_internal_nodes()` and `.build_transition_audit()` in `R/pagerank_audit.R` | `test-mass-accounting.R`, `test-transition_audit.R` |
 | Wrong score or prior | `.pagerank_solve()` in `R/pagerank_score.R`, then `R/compute_pagerank.R` at `.build_pagerank_input()`, `.compute_personalization()`, `.run_page_rank()` | `test-compute_pagerank.R`, `test-pagerank-prior.R` |
 | Unexpected convergence flag | `.build_convergence_attr()` in that core, then `R/pagerank_convergence.R` | `test-pagerank-convergence.R` |
 | Argument refused or explained | `R/unknown_args.R`; `R/old_arguments.R` for a renamed argument | `test-unknown-args.R`, `test-old-arguments.R` |
@@ -90,6 +90,12 @@ Start with the failing observable. The paths below describe the current code.
    returns a function of `...` alone (`.pagerank_score(prepared)(...)`), so
    no `...` name can match a stage's formal and every element still reaches
    igraph.
+
+The helpers of these steps have a file each: `R/pagerank_checks.R`
+(arguments), `R/pagerank_urls.R` (cleaning), `R/pagerank_folds.R` (redirects
+and canonicals), `R/pagerank_scope.R` (filters and the vertex set),
+`R/pagerank_links.R` (edge policies and sinks), `R/page_states.R` (noindex,
+blocked and dead pages), `R/pagerank_prior.R` and `R/pagerank_audit.R`.
 
 Inside `compute_pagerank()`, `.finalize_pagerank()` runs solve, diagnose,
 format: it solves the full graph, projects `vids`, computes the convergence
