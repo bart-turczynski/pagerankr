@@ -29,7 +29,8 @@
 #' @param accepted_placements Regions to keep. Links elsewhere, or without a
 #'   region, are dropped. This changes which pages are linked at all: a page
 #'   reached only through the menu loses its links. A small weight in
-#'   `placement_weights` keeps them. Needs `placement_col`.
+#'   `placement_weights` keeps them, and [audit_content_links()] lists these
+#'   pages. Needs `placement_col`.
 #' @param placement_weights Weight of each region, a named vector such as
 #'   `c(nav = 0.1, footer = 0.1)`. A region without a name in it keeps the
 #'   weight `1`. Needs `placement_col`.

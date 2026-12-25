@@ -1,8 +1,9 @@
-# The one place where pagerank(), hits(), salsa(), simulate_changes() and
-# resolve_links() turn a URL into its page. Links, redirects, canonicals, status
-# codes, noindex rows, priors, the pages that filters read and the changes to
-# simulate all go through .name_pages(), so a row counts whichever way it spells
-# its URL. The other resolvers and the audits compare URLs as written.
+# The one place where pagerank(), hits(), salsa(), simulate_changes(),
+# resolve_links() and audit_content_links() turn a URL into its page. Links,
+# redirects, canonicals, status codes, noindex rows, priors, the pages that
+# filters read and the changes to simulate all go through .name_pages(), so a
+# row counts whichever way it spells its URL. The other resolvers and the audits
+# of redirects and canonicals compare URLs as written.
 
 #' How one call names the pages of its URLs
 #'

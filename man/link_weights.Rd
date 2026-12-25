@@ -29,7 +29,8 @@ itself.}
 \item{accepted_placements}{Regions to keep. Links elsewhere, or without a
 region, are dropped. This changes which pages are linked at all: a page
 reached only through the menu loses its links. A small weight in
-\code{placement_weights} keeps them. Needs \code{placement_col}.}
+\code{placement_weights} keeps them, and \code{\link[=audit_content_links]{audit_content_links()}} lists these
+pages. Needs \code{placement_col}.}
 
 \item{placement_weights}{Weight of each region, a named vector such as
 \code{c(nav = 0.1, footer = 0.1)}. A region without a name in it keeps the

@@ -126,6 +126,7 @@ reference:
       - audit_redirects
       - audit_canonicals
       - audit_fold
+      - audit_content_links
       - canonical_profile
       - screaming_frog_internal
       - screaming_frog_links
