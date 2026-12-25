@@ -580,8 +580,8 @@ cli <- function(args = commandArgs(trailingOnly = TRUE)) {
     data.frame(node_name = reverse$node_name, cheirank = reverse$pagerank),
     by = "node_name", all = TRUE
   )
-  highest_first <- order(
-    -.score_level(scores$pagerank), scores$node_name, method = "radix"
+  highest_first <- .name_order(
+    -.score_level(scores$pagerank), scores$node_name
   )
   scores <- scores[highest_first, , drop = FALSE]
   row.names(scores) <- NULL

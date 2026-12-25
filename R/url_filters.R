@@ -37,7 +37,9 @@
 
   keys <- lapply(
     stats::setNames(nm = names(given)),
-    function(option) sort(unique(values$key[values$option == option]))
+    function(option) {
+      .sort_names(unique(values$key[values$option == option]))
+    }
   )
   c(keys, list(
     has_keep_list = any(startsWith(values$option, "keep_")),

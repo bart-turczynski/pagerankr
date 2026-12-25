@@ -52,6 +52,17 @@ describe("the level of a score", {
     expect_identical(.score_level(c(0, 0, 0)), rep(1L, 3L))
   })
 
+  it("takes the error of a change from the scores behind it", {
+    # Both pages gain 1e-4. The noise in the change of the large score is far
+    # more than a billionth of the change, and of the small score.
+    before <- c(0.8, 1e-3, 1e-3)
+    change <- c(1e-4 + 1e-11, 1e-4, 2e-4)
+    expect_identical(
+      .score_level(change, .score_size(before)), c(1L, 1L, 2L)
+    )
+    expect_identical(.score_level(c(0, Inf), c(1, Inf)), 1:2)
+  })
+
   it("has no rounding edge that splits equal pages", {
     # Equal pages on both sides of the edges of 10 and of 9 digits.
     for (edge in c(0.12345678905, 0.123456789505, 0.1, 0.5)) {
@@ -82,6 +93,18 @@ describe("functions that rank pages by score", {
     expect_length(unique(a$rank_a[a$node_name %in% c("a", "b", "c")]), 1L)
     # The scores themselves keep the noise.
     expect_false(all(a$delta == 0))
+  })
+
+  it("compare_pagerank() sorts equal changes by name, noise or not", {
+    rows <- function(noise) {
+      compare_pagerank(score(noise), score(-noise, damping = 0.5))$node_name
+    }
+    expect_identical(rows(1e-11), rows(0))
+    expect_identical(rows(-1e-11), rows(0))
+    expect_identical(intersect(rows(1e-11), c("a", "b", "c")), c("a", "b", "c"))
+    # No page changes: all in one level, whatever the noise says.
+    same <- compare_pagerank(score(1e-11), score(-1e-11))
+    expect_identical(same$node_name, sort(same$node_name))
   })
 
   it("topics, feeders and the damping sweep list equal pages by name", {

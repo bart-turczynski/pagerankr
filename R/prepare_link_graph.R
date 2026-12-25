@@ -197,5 +197,5 @@
   if (length(node_set) == 0) {
     return(NULL)
   }
-  stats::setNames(data.frame(sort(node_set)), node_col)
+  stats::setNames(data.frame(.sort_names(node_set)), node_col)
 }

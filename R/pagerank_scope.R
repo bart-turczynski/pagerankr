@@ -166,7 +166,7 @@
     # Only keep nodes that participate in at least one complete edge.
     if (length(current_edge_nodes) > 0) {
       vertices_for_pagerank_df <- stats::setNames(
-        data.frame(sort(current_edge_nodes)),
+        data.frame(.sort_names(current_edge_nodes)),
         node_col_name
       )
     }
@@ -175,7 +175,7 @@
     full_universe <- unique(c(all_vertex_universe, current_edge_nodes))
     if (length(full_universe) > 0) {
       vertices_for_pagerank_df <- stats::setNames(
-        data.frame(sort(full_universe)),
+        data.frame(.sort_names(full_universe)),
         node_col_name
       )
     }
@@ -187,7 +187,7 @@
     to_add <- setdiff(prior_dests, existing_nodes)
     if (length(to_add) > 0) {
       vertices_for_pagerank_df <- stats::setNames(
-        data.frame(sort(c(existing_nodes, to_add))),
+        data.frame(.sort_names(c(existing_nodes, to_add))),
         node_col_name
       )
     }

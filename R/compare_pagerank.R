@@ -37,6 +37,12 @@
 #'   `eps` leaves larger errors, which still rank pages apart. The score columns
 #'   and `delta` keep every digit.
 #'
+#'   Rows are sorted by the size of `delta`, the largest change first, and by
+#'   name where changes are equal. Here too a run of close neighbors counts as
+#'   equal. So on a large site the many pages with the smallest changes, less
+#'   than about a hundred-thousandth of the average score, can form one block
+#'   sorted by name. Nodes that only one model scores come last.
+#'
 #'   Rows are joined by node, never by position. A node value repeated within
 #'   either input is an error naming the first duplicate.
 #'
@@ -90,6 +96,7 @@ compare_pagerank <- function(pr_a, pr_b,
 
   # --- Full Outer Join ---
   merged <- merge(a, b, by = "node", all = TRUE)
+  merged <- merged[.name_order(merged$node), , drop = FALSE]
   merged$in_a <- !is.na(merged$in_a)
   merged$in_b <- !is.na(merged$in_b)
 
@@ -103,7 +110,7 @@ compare_pagerank <- function(pr_a, pr_b,
   # rank_delta: positive = improved in b (lower rank number in b)
   merged$rank_delta <- merged$rank_a - merged$rank_b
 
-  # --- Rename Columns + sort by absolute delta descending ---
+  # --- Rename Columns + sort by absolute delta descending, then by name ---
   result <- .compare_pagerank_finalize(
     merged, node_col, pr_col, label_a, label_b
   )
@@ -158,7 +165,10 @@ compare_pagerank <- function(pr_a, pr_b,
   invisible(NULL)
 }
 
-#' Rename the merged comparison columns and sort by absolute delta descending
+#' Rename the merged comparison columns and put the largest changes first
+#'
+#' Changes the solver's error may have told apart count as equal, and equal
+#' ones are sorted by name. Nodes without a change come last.
 #' @keywords internal
 #' @noRd
 .compare_pagerank_finalize <- function(merged, node_col, pr_col,
@@ -183,9 +193,9 @@ compare_pagerank <- function(pr_a, pr_b,
     rank_col_a, rank_col_b, "rank_delta"
   )
 
-  abs_delta <- abs(result$delta)
-  abs_delta[is.na(abs_delta)] <- -Inf
-  result <- result[order(abs_delta, decreasing = TRUE), , drop = FALSE]
+  size <- pmax(.score_size(merged$pr_a), .score_size(merged$pr_b))
+  change <- .score_level(abs(merged$delta), size)
+  result <- result[.name_order(-change, merged$node), , drop = FALSE]
   row.names(result) <- NULL
   result
 }

@@ -79,7 +79,8 @@
 #' inherits that — it is a weighted average of the per-topic distributions, not
 #' renormalized.
 #'
-#' @return A data frame with one row per node, sorted by `blended` descending:
+#' @return A data frame with one row per node, sorted by `blended` descending
+#'   and then by name:
 #'   \describe{
 #'     \item{node_name}{Node identifier (shared vertex namespace).}
 #'     \item{<one column per topic>}{The personalized PageRank score for that
@@ -343,7 +344,7 @@ topic_sensitive_pagerank <- function(edge_list_df,
 
   # --- Order columns and rows for a ranking-friendly result ---
   merged <- merged[, c("node_name", topic_names, "blended"), drop = FALSE]
-  highest_first <- order(
+  highest_first <- .name_order(
     -.score_level(merged[["blended"]]), merged[["node_name"]]
   )
   merged <- merged[highest_first, , drop = FALSE]

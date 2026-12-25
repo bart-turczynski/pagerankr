@@ -204,7 +204,8 @@ drop_isolates <- function(edge_list_df,
   # Sort for consistency, though not strictly required by spec
   # (can be helpful for tests)
   if (nrow(result_df) > 0) {
-    result_df <- result_df[order(result_df[[node_col_name]]), , drop = FALSE]
+    sorted <- .name_order(result_df[[node_col_name]])
+    result_df <- result_df[sorted, , drop = FALSE]
     row.names(result_df) <- NULL
   }
 

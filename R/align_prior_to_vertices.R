@@ -203,7 +203,7 @@ align_prior_to_vertices <- function(vertex_names,
     urls <- urls[keep]
     wts <- wts[keep]
     if (length(urls) > 0) {
-      agg <- tapply(wts, urls, sum)
+      agg <- tapply(wts, factor(urls, .sort_names(unique(urls))), sum)
       prior_urls <- names(agg)
       prior_w <- as.numeric(agg)
     }

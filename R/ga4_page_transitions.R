@@ -268,7 +268,7 @@ ga4_page_transitions <- function(events_df,
     lapply(tie_break_cols, function(cc) events_df[[cc]]),
     list(seq_len(nrow(events_df)))
   )
-  ord <- do.call(order, order_keys)
+  ord <- do.call(.name_order, order_keys)
 
   list(user = user[ord], session = session[ord], page = page[ord])
 }
@@ -313,7 +313,7 @@ ga4_page_transitions <- function(events_df,
   )
 
   # Stable output order: by from, then to.
-  agg <- agg[order(agg$from, agg$to), , drop = FALSE]
+  agg <- agg[.name_order(agg$from, agg$to), , drop = FALSE]
 
   out <- data.frame(
     a = as.character(agg$from),

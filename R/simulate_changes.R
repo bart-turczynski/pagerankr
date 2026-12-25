@@ -649,7 +649,7 @@ simulate_changes <- function(edge_list_df,
   spelling <- unique(crawled)
   key <- page_key(spelling)
   n_links <- tabulate(match(crawled, spelling), length(spelling))
-  first <- order(spelling != key, -n_links, spelling, method = "radix")
+  first <- .name_order(+(spelling != key), -n_links, spelling)
   at <- match(page_key(urls[new]), key[first], incomparables = NA)
   urls[new] <- ifelse(is.na(at), urls[new], spelling[first][at])
   urls

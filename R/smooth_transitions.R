@@ -224,7 +224,7 @@ smooth_transitions <- function(empirical_df,
   out <- out[out$prob > 0, , drop = FALSE]
 
   # Stable output order.
-  out <- out[order(out$from, out$to), , drop = FALSE]
+  out <- out[.name_order(out$from, out$to), , drop = FALSE]
   row.names(out) <- NULL
 
   names(out) <- c(
@@ -525,5 +525,5 @@ smooth_transitions <- function(empirical_df,
   )
   agg$from <- as.character(agg$from)
   agg$to <- as.character(agg$to)
-  agg
+  agg[.name_order(agg$to, agg$from), , drop = FALSE]
 }

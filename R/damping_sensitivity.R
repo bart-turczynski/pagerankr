@@ -35,7 +35,8 @@
 #'   `redirects_df`, `weight_col`, `algo`, `eps`, `niter`, `prior_df`).
 #'
 #' @return A tidy data frame with one row for each page and damping factor,
-#'   sorted by `damping` ascending then `score` descending, with columns:
+#'   sorted by `damping` ascending, then `score` descending, then `url`, with
+#'   columns:
 #'   \describe{
 #'     \item{`url`}{Node / page identifier.}
 #'     \item{`damping`}{The damping factor used for this solve.}
@@ -178,7 +179,7 @@ damping_sensitivity <- function(edge_list_df,
   }
   node_col <- names(res)[1]
   value_col <- names(res)[2]
-  ord <- order(-.score_level(res[[value_col]]), res[[node_col]])
+  ord <- .name_order(-.score_level(res[[value_col]]), res[[node_col]])
   data.frame(
     url = as.character(res[[node_col]])[ord],
     damping = damping,

@@ -19,7 +19,8 @@ values are dropped.}
 }
 \value{
 A tidy data frame with one row for each page and damping factor,
-sorted by \code{damping} ascending then \code{score} descending, with columns:
+sorted by \code{damping} ascending, then \code{score} descending, then \code{url}, with
+columns:
 \describe{
 \item{\code{url}}{Node / page identifier.}
 \item{\code{damping}}{The damping factor used for this solve.}

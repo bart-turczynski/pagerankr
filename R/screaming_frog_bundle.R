@@ -216,8 +216,7 @@ print.screaming_frog_bundle <- function(x, ...) {
   observations <- links$observations
   edges <- links$edges
   internal_urls <- unique(nodes$url)
-  internal_hosts <- sort(unique(.sf_url_host(internal_urls)))
-  internal_hosts <- internal_hosts[!is.na(internal_hosts)]
+  internal_hosts <- .sort_names(unique(.sf_url_host(internal_urls)))
   graph_urls <- unique(c(edges$from, edges$to))
 
   canonical_targets_absent <- .sf_absent_signal_targets(
@@ -378,7 +377,7 @@ print.screaming_frog_bundle <- function(x, ...) {
     sum,
     drop = FALSE
   )
-  out <- out[do.call(order, out[cols]), , drop = FALSE]
+  out <- out[do.call(.name_order, unname(out[cols])), , drop = FALSE]
   row.names(out) <- NULL
   out
 }
@@ -469,7 +468,7 @@ print.screaming_frog_bundle <- function(x, ...) {
     c("classification", "host", "url", "input_row"),
     names(out)
   )
-  out <- out[do.call(order, out[sort_cols]), , drop = FALSE]
+  out <- out[do.call(.name_order, unname(out[sort_cols])), , drop = FALSE]
   row.names(out) <- NULL
   out
 }
