@@ -72,13 +72,13 @@ edges <- data.frame(
   from = c("A", "B", "C", "A", "D"),
   to = c("B", "C", "A", "C", "A")
 )
-sens <- damping_sensitivity(edges, clean_edge_urls = FALSE)
+sens <- damping_sensitivity(edges, clean_urls = FALSE)
 print(sens)
 attr(sens, "convergence")
 
 # Populate the empirical iteration count by using the ARPACK solver.
 sens_ar <- suppressMessages(
-  damping_sensitivity(edges, algo = "arpack", clean_edge_urls = FALSE)
+  damping_sensitivity(edges, algo = "arpack", clean_urls = FALSE)
 )
 attr(sens_ar, "convergence")
 }

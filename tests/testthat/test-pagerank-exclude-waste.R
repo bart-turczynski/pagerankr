@@ -28,7 +28,7 @@
 .run <- function(k, prior_exclude_waste) {
   args <- list(
     edge_list_df = .make_edges(k),
-    clean_edge_urls = FALSE,
+    clean_urls = FALSE,
     prior_verbose = FALSE,
     prior_exclude_waste = prior_exclude_waste
   )
@@ -143,7 +143,7 @@ describe("the toggle is inert where there is nothing to exclude", {
     pr <- pagerank(
       edges,
       status_df = data.frame(url = "dead", status_code = 404L),
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_verbose = FALSE
     )
     expect_false("prior_weight" %in% names(pr))
   })

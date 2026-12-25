@@ -14,8 +14,9 @@ topic_sensitive_pagerank(
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, typically with
-columns like "from" and "to". Edges are expected to be page-to-page
+\item{edge_list_df}{A data frame with one row per link, from the page in
+column \code{from} to the page in column \code{to}. Edges are expected to be
+page-to-page
 hyperlinks: \code{pagerank()} is graph-agnostic and treats every endpoint as a
 node, so resource links (images, CSS, JS, and other non-HTML references)
 must be filtered upstream or they collect authority as ordinary vertices.
@@ -49,7 +50,7 @@ given as plain character vectors.}
 \item{...}{Additional arguments forwarded to \code{\link[=pagerank]{pagerank()}} and onward to
 \code{igraph::page_rank} (e.g. \code{redirects_df}, \code{canonicals_df}, \code{rurl_params},
 \code{weight_col}, \code{prior_transform}, \code{prior_alpha}, \code{damping}). Because this
-function owns the teleport prior, passing \code{prior_df}, \code{prior_url_col}, or
+function owns the teleport prior, passing \code{prior_df} or
 \code{prior_weight_col} here is an error — supply \code{topics} instead. Inner
 per-topic alignment diagnostics are silenced by default
 (\code{prior_verbose = FALSE}); pass \code{prior_verbose = TRUE} to re-enable them.
@@ -118,7 +119,7 @@ res <- topic_sensitive_pagerank(
     ai_agent = c("/ai", "/ai-demo"),
     pricing = "/pricing"
   ),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(res)
 
@@ -130,7 +131,7 @@ res2 <- topic_sensitive_pagerank(
     pricing = "/pricing"
   ),
   topic_weights = c(ai_agent = 0.7, pricing = 0.3),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 attr(res2, "topic_weights")
 }

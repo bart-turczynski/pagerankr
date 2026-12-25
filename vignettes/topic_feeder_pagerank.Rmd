@@ -71,7 +71,7 @@ unrelated.
 fr <- topic_feeder_pagerank(
   edges,
   seeds = c("/ai", "/ai-demo"),
-  clean_edge_urls = FALSE,
+  clean_urls = FALSE,
   prior_verbose = FALSE
 )
 fr[, c("node_name", "pagerank", "prior_weight")]
@@ -102,7 +102,7 @@ direction:
 auth <- topic_sensitive_pagerank(
   edges,
   topics = list(ai_agent = c("/ai", "/ai-demo")),
-  clean_edge_urls = FALSE,
+  clean_urls = FALSE,
   prior_verbose = FALSE
 )
 auth[, c("node_name", "ai_agent")]

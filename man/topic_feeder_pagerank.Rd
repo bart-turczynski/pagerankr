@@ -14,8 +14,9 @@ topic_feeder_pagerank(
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, typically with
-columns like "from" and "to". Edges are expected to be page-to-page
+\item{edge_list_df}{A data frame with one row per link, from the page in
+column \code{from} to the page in column \code{to}. Edges are expected to be
+page-to-page
 hyperlinks: \code{pagerank()} is graph-agnostic and treats every endpoint as a
 node, so resource links (images, CSS, JS, and other non-HTML references)
 must be filtered upstream or they collect authority as ordinary vertices.
@@ -39,7 +40,7 @@ frame. Defaults \code{"url"} / \code{"weight"}. Ignored for a character vector.}
 \item{...}{Additional arguments forwarded to \code{\link[=pagerank]{pagerank()}} (e.g.
 \code{redirects_df}, \code{canonicals_df}, \code{rurl_params}, \code{weight_col},
 \code{prior_transform}, \code{prior_alpha}, \code{damping}). Passing \code{prior_df},
-\code{prior_url_col}, \code{prior_weight_col}, or \code{reverse} is an error.}
+\code{prior_weight_col}, or \code{reverse} is an error.}
 }
 \value{
 The \code{\link[=pagerank]{pagerank()}} result data frame (\code{node_name}, \code{pagerank}, and the
@@ -123,7 +124,7 @@ Everything \code{\link[=pagerank]{pagerank()}} accepts flows through \code{...}:
 URL cleaning, domain/host filtering, edge weights, duplicate-edge policy, and
 the prior-shaping knobs (\code{prior_transform}, \code{prior_alpha}). Because this owns
 both the prior and the graph orientation, passing \code{prior_df},
-\code{prior_url_col}, \code{prior_weight_col}, or \code{reverse} is an error. Note that the
+\code{prior_weight_col}, or \code{reverse} is an error. Note that the
 direction-sensitive forward-flow devices that \code{\link[=pagerank]{pagerank()}} already rejects
 under \code{reverse = TRUE} (\code{nofollow_action = "evaporate"}, \code{indexability_df})
 are likewise unavailable here.
@@ -139,7 +140,7 @@ edges <- data.frame(
 fr <- topic_feeder_pagerank(
   edges,
   seeds = c("/ai", "/ai-demo"),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 
 # Feeders are the top-scoring rows OUTSIDE the cluster (prior_weight == 0).
@@ -148,7 +149,7 @@ fr[fr$prior_weight == 0, c("node_name", "pagerank")]
 # Build the cluster prior explicitly and run it yourself, if you prefer:
 prior <- seed_prior(c("/ai", "/ai-demo"))
 identical_run <- pagerank(
-  edges, prior_df = prior, reverse = TRUE, clean_edge_urls = FALSE
+  edges, prior_df = prior, reverse = TRUE, clean_urls = FALSE
 )
 }
 \seealso{

@@ -20,7 +20,7 @@ test_that("returns one column per topic plus a blended column, sorted", {
   res <- run_tspr(
     make_site(),
     topics = list(ai = c("/ai", "/ai-demo"), pricing = "/pricing"),
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
 
   expect_s3_class(res, "data.frame")
@@ -34,7 +34,7 @@ test_that("returns one column per topic plus a blended column, sorted", {
 
 test_that("each topic biases authority toward its own cluster", {
   topics <- list(ai = c("/ai", "/ai-demo"), pricing = "/pricing")
-  res <- run_tspr(make_site(), topics = topics, clean_edge_urls = FALSE)
+  res <- run_tspr(make_site(), topics = topics, clean_urls = FALSE)
 
   ai_score <- function(node) res$ai[res$node_name == node]
   pr_score <- function(node) res$pricing[res$node_name == node]
@@ -51,7 +51,7 @@ test_that("blended equals the weighted combination of per-topic scores", {
   w <- c(ai = 0.7, pricing = 0.3)
   res <- run_tspr(
     make_site(),
-    topics = topics, topic_weights = w, clean_edge_urls = FALSE
+    topics = topics, topic_weights = w, clean_urls = FALSE
   )
 
   expect_equal(
@@ -64,11 +64,11 @@ test_that("blended equals the weighted combination of per-topic scores", {
 
 test_that("equal weights are the default and weights normalize to sum 1", {
   topics <- list(ai = "/ai", pricing = "/pricing")
-  res_default <- run_tspr(make_site(), topics = topics, clean_edge_urls = FALSE)
+  res_default <- run_tspr(make_site(), topics = topics, clean_urls = FALSE)
   # Unnormalized weights with the same ratio give an identical blend.
   res_scaled <- run_tspr(
     make_site(),
-    topics = topics, topic_weights = c(5, 5), clean_edge_urls = FALSE
+    topics = topics, topic_weights = c(5, 5), clean_urls = FALSE
   )
   expect_equal(res_default$blended, res_scaled$blended, tolerance = 1e-12)
   expect_equal(sum(attr(res_default, "topic_weights")), 1)
@@ -78,9 +78,9 @@ test_that("a single topic reproduces the equivalent prior_df pagerank run", {
   edges <- make_site()
   prior <- data.frame(url = "/ai", weight = 1)
   direct <- suppressMessages(
-    pagerank(edges, prior_df = prior, clean_edge_urls = FALSE)
+    pagerank(edges, prior_df = prior, clean_urls = FALSE)
   )
-  res <- run_tspr(edges, topics = list(ai = "/ai"), clean_edge_urls = FALSE)
+  res <- run_tspr(edges, topics = list(ai = "/ai"), clean_urls = FALSE)
 
   merged <- merge(
     direct[, c("node_name", "pagerank")],
@@ -99,7 +99,7 @@ test_that("weighted-seed data-frame topics are accepted", {
     ),
     pricing = "/pricing"
   )
-  res <- run_tspr(make_site(), topics = topics, clean_edge_urls = FALSE)
+  res <- run_tspr(make_site(), topics = topics, clean_urls = FALSE)
   expect_named(res, c("node_name", "ai", "pricing", "blended"))
   expect_true(all(is.finite(res$ai)))
 })
@@ -113,7 +113,7 @@ test_that("custom topic url/weight column names are honored", {
   res <- run_tspr(
     make_site(),
     topics = topics, topic_url_col = "page", topic_weight_col = "w",
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   expect_named(res, c("node_name", "ai", "blended"))
 })
@@ -158,7 +158,7 @@ test_that("reserved topic names are rejected", {
 test_that("a negative seed weight identifies the topic before alignment", {
   seeds <- data.frame(url = c("/ai", "/ai-demo"), weight = c(3, -1))
   expect_error(
-    run_tspr(make_site(), list(ai = seeds), clean_edge_urls = FALSE),
+    run_tspr(make_site(), list(ai = seeds), clean_urls = FALSE),
     "Topic 'ai'.*seed weights must be non-negative"
   )
 
@@ -166,7 +166,7 @@ test_that("a negative seed weight identifies the topic before alignment", {
   expect_error(
     run_tspr(
       make_site(), list(pricing = "/pricing", other = unmatched),
-      topic_url_col = "page", topic_weight_col = "w", clean_edge_urls = FALSE
+      topic_url_col = "page", topic_weight_col = "w", clean_urls = FALSE
     ),
     "Topic 'other'.*seed weights must be non-negative"
   )
@@ -210,7 +210,7 @@ test_that("passing prior args directly is an error", {
     "Do not pass"
   )
   expect_error(
-    topic_sensitive_pagerank(make_site(), topics, prior_url_col = "u"),
+    topic_sensitive_pagerank(make_site(), topics, prior_weight_col = "w"),
     "Do not pass"
   )
 })
@@ -262,14 +262,14 @@ test_that("NA and empty-string topic names are rejected", {
 
 test_that("an internal pagerank() result missing expected columns errors", {
   local_mocked_bindings(
-    pagerank = function(edge_list_df, prior_df, clean_edge_urls, ...) {
+    pagerank = function(edge_list_df, prior_df, clean_urls, ...) {
       data.frame(node_name = "a")
     },
     .package = "pagerankr"
   )
   expect_error(
     topic_sensitive_pagerank(
-      make_site(), topics = list(ai = "/ai"), clean_edge_urls = FALSE
+      make_site(), topics = list(ai = "/ai"), clean_urls = FALSE
     ),
     "did not return expected columns"
   )
@@ -279,7 +279,7 @@ test_that("a data-frame topic missing required columns errors", {
   expect_error(
     topic_sensitive_pagerank(
       make_site(),
-      topics = list(ai = data.frame(x = 1)), clean_edge_urls = FALSE
+      topics = list(ai = data.frame(x = 1)), clean_urls = FALSE
     ),
     "must have"
   )
@@ -288,7 +288,7 @@ test_that("a data-frame topic missing required columns errors", {
 test_that("a topic that is neither character nor data frame errors", {
   expect_error(
     topic_sensitive_pagerank(
-      make_site(), topics = list(ai = 123), clean_edge_urls = FALSE
+      make_site(), topics = list(ai = 123), clean_urls = FALSE
     ),
     "must be a character vector of seed URLs or a"
   )
@@ -399,7 +399,7 @@ describe("topic_sensitive_pagerank against explicit walks", {
   run_ts <- function(e = edges, tp = topics, ...) {
     topic_sensitive_pagerank(
       e, tp,
-      weight_col = "w", clean_edge_urls = FALSE, ...
+      weight_col = "w", clean_urls = FALSE, ...
     )
   }
 
@@ -505,7 +505,7 @@ describe("topic_sensitive_pagerank against explicit walks", {
 
   it("keeps the probe's messages and warnings out of a verbose run", {
     # `eps` adds a solver message to every walk, and the `?` URL with
-    # clean_edge_urls = FALSE a core warning, so a leak from the probe shows.
+    # clean_urls = FALSE a core warning, so a leak from the probe shows.
     q_edges <- rbind(edges, data.frame(from = "/b", to = "/q?x=1", w = 1))
     got <- conditions_of(
       run_ts(

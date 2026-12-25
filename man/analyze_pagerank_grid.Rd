@@ -55,6 +55,6 @@ params <- list(
   low = list(damping = 0.5),
   high = list(damping = 0.95)
 )
-grid <- pagerank_grid(edges, params, clean_edge_urls = FALSE)
+grid <- pagerank_grid(edges, params, clean_urls = FALSE)
 analyze_pagerank_grid(grid)
 }

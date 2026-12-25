@@ -116,10 +116,6 @@ simulate_changes_screaming_frog <- function(bundle,
     remove_redirects = remove_redirects,
     remove_urls = remove_urls,
     on_unknown_target = on_unknown_target,
-    edge_from_col = "from",
-    edge_to_col = "to",
-    redirect_from_col = "from",
-    redirect_to_col = "to",
     label_baseline = label_baseline,
     label_proposed = label_proposed
   )

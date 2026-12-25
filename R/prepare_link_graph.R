@@ -37,15 +37,7 @@
                                 redirects_df,
                                 canonicals_df,
                                 rurl_params,
-                                clean_edge_urls,
-                                clean_redirect_urls,
-                                clean_canonical_urls,
-                                edge_from_col,
-                                edge_to_col,
-                                redirect_from_col,
-                                redirect_to_col,
-                                canonical_from_col,
-                                canonical_to_col,
+                                clean_urls,
                                 duplicate_from_policy,
                                 loop_handling,
                                 canonical_duplicate_from_policy,
@@ -71,15 +63,7 @@
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
     canonicals_df = canonicals_df,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
-    redirect_from_col = redirect_from_col,
-    redirect_to_col = redirect_to_col,
-    canonical_from_col = canonical_from_col,
-    canonical_to_col = canonical_to_col,
-    clean_edge_urls = clean_edge_urls,
-    clean_redirect_urls = clean_redirect_urls,
-    clean_canonical_urls = clean_canonical_urls,
+    clean_urls = clean_urls,
     effective_rurl_params = effective_rurl_params,
     warn_uncleaned_edges = FALSE,
     filter_active = .has_url_filters(filters)
@@ -90,12 +74,6 @@
     edge_list_df = cleaned$edge_list_df,
     redirects_df = cleaned$redirects_df,
     canonicals_df = cleaned$canonicals_df,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
-    redirect_from_col = redirect_from_col,
-    redirect_to_col = redirect_to_col,
-    canonical_from_col = canonical_from_col,
-    canonical_to_col = canonical_to_col,
     duplicate_from_policy = duplicate_from_policy,
     loop_handling = loop_handling,
     canonical_duplicate_from_policy = canonical_duplicate_from_policy,
@@ -106,8 +84,6 @@
   # --- 2.7. Domain / host filtering ---
   current_edge_list <- .filter_graph_domains(
     edge_list_df = folded$edges,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
     filters = filters,
     effective_rurl_params = .filter_url_inputs(
       cleaned$effective_rurl_params, folded$map, folded$signal,
@@ -117,8 +93,8 @@
 
   # --- 2.5. Full vertex universe (before NA rows are stripped by dedup) ---
   all_vertex_universe <- unique(stats::na.omit(c(
-    as.character(current_edge_list[[edge_from_col]]),
-    as.character(current_edge_list[[edge_to_col]])
+    as.character(current_edge_list[["from"]]),
+    as.character(current_edge_list[["to"]])
   )))
 
   # --- 3. Duplicate-edge policy (handles self-loops) ---
@@ -127,8 +103,6 @@
     edge_list_df = current_edge_list,
     policy = duplicate_edge_policy,
     self_loops = self_loops,
-    from_col = edge_from_col,
-    to_col = edge_to_col,
     weight_col = weight_col
   )
   if (duplicate_edge_policy == "count_instances" && is.null(weight_col)) {
@@ -138,8 +112,6 @@
   # --- 4. Handle isolates / assemble vertex set ---
   vertices_df <- .assemble_vertices_df(
     edge_list_df = current_edge_list,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
     drop_isolates_flag = drop_isolates_flag,
     all_vertex_universe = all_vertex_universe,
     node_col = node_col
@@ -166,12 +138,6 @@
 .compose_and_apply_fold_map <- function(edge_list_df,
                                         redirects_df,
                                         canonicals_df,
-                                        edge_from_col,
-                                        edge_to_col,
-                                        redirect_from_col,
-                                        redirect_to_col,
-                                        canonical_from_col,
-                                        canonical_to_col,
                                         duplicate_from_policy,
                                         loop_handling,
                                         canonical_duplicate_from_policy,
@@ -187,10 +153,6 @@
   fold <- .compose_fold_map(
     redirects_df = if (has_redirects) redirects_df else NULL,
     canonicals_df = if (has_canonicals) canonicals_df else NULL,
-    redirect_from_col = redirect_from_col,
-    redirect_to_col = redirect_to_col,
-    canonical_from_col = canonical_from_col,
-    canonical_to_col = canonical_to_col,
     duplicate_from_policy = duplicate_from_policy,
     loop_handling = loop_handling,
     canonical_duplicate_from_policy = canonical_duplicate_from_policy,
@@ -203,7 +165,7 @@
     return(list(edges = edge_list_df))
   }
 
-  for (col_name in c(edge_from_col, edge_to_col)) {
+  for (col_name in c("from", "to")) {
     if (col_name %in% names(edge_list_df)) {
       edge_list_df[[col_name]] <- .apply_fold_map(
         edge_list_df[[col_name]], fold_map
@@ -223,19 +185,17 @@
 #' @keywords internal
 #' @noRd
 .filter_graph_domains <- function(edge_list_df,
-                                  edge_from_col,
-                                  edge_to_col,
                                   filters,
                                   effective_rurl_params) {
   if (!.has_url_filters(filters)) {
     return(edge_list_df)
   }
   urls <- c(
-    as.character(edge_list_df[[edge_from_col]]),
-    as.character(edge_list_df[[edge_to_col]])
+    as.character(edge_list_df[["from"]]),
+    as.character(edge_list_df[["to"]])
   )
   .apply_url_filters(
-    edge_list_df, edge_from_col, edge_to_col, filters,
+    edge_list_df, "from", "to", filters,
     .build_url_maps(urls, "all", effective_rurl_params)
   )
 }
@@ -250,14 +210,12 @@
 #' @keywords internal
 #' @noRd
 .assemble_vertices_df <- function(edge_list_df,
-                                  edge_from_col,
-                                  edge_to_col,
                                   drop_isolates_flag,
                                   all_vertex_universe,
                                   node_col) {
   current_edge_nodes <- unique(c(
-    as.character(edge_list_df[[edge_from_col]]),
-    as.character(edge_list_df[[edge_to_col]])
+    as.character(edge_list_df[["from"]]),
+    as.character(edge_list_df[["to"]])
   ))
   current_edge_nodes <- current_edge_nodes[!is.na(current_edge_nodes)]
 

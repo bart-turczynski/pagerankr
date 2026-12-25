@@ -6,7 +6,7 @@ describe("transition_audit structure", {
       from = c("A", "B", "C"),
       to = c("B", "C", "A")
     )
-    res <- pagerank(edges, clean_edge_urls = FALSE)
+    res <- pagerank(edges, clean_urls = FALSE)
 
     # Backward-compatible: result is still the same data frame.
     expect_s3_class(res, "data.frame")
@@ -19,7 +19,7 @@ describe("transition_audit structure", {
 
   it("exposes the documented top-level fields", {
     edges <- data.frame(from = "A", to = "B")
-    audit <- attr(pagerank(edges, clean_edge_urls = FALSE), "transition_audit")
+    audit <- attr(pagerank(edges, clean_urls = FALSE), "transition_audit")
 
     expect_setequal(
       names(audit),
@@ -66,7 +66,7 @@ describe("transition_audit structure", {
     # B2 fills the reserved mass$ keys: with no evaporation or vanish, all the
     # stationary mass is reported and the total reconciles to 1.
     edges <- data.frame(from = "A", to = "B")
-    audit <- attr(pagerank(edges, clean_edge_urls = FALSE), "transition_audit")
+    audit <- attr(pagerank(edges, clean_urls = FALSE), "transition_audit")
     expect_equal(audit$mass$reported, 1, tolerance = 1e-8)
     expect_equal(audit$mass$sink, 0)
     expect_equal(audit$mass$leaked, 0)
@@ -76,7 +76,7 @@ describe("transition_audit structure", {
 
   it("has a print method that returns its input invisibly", {
     edges <- data.frame(from = "A", to = "B")
-    audit <- attr(pagerank(edges, clean_edge_urls = FALSE), "transition_audit")
+    audit <- attr(pagerank(edges, clean_urls = FALSE), "transition_audit")
     expect_output(print(audit), "Transition Construction Audit")
     expect_invisible(print(audit))
   })
@@ -89,7 +89,7 @@ describe("transition_audit counts and dropped accounting", {
       to = c("B", "C", "A")
     )
     audit <- attr(
-      pagerank(edges, clean_edge_urls = FALSE, drop_isolates_flag = TRUE),
+      pagerank(edges, clean_urls = FALSE, drop_isolates_flag = TRUE),
       "transition_audit"
     )
     expect_equal(audit$counts$n_input_rows, 3L)
@@ -103,7 +103,7 @@ describe("transition_audit counts and dropped accounting", {
       to = c("B", "B", "C")
     )
     audit <- attr(
-      pagerank(edges, clean_edge_urls = FALSE),
+      pagerank(edges, clean_urls = FALSE),
       "transition_audit"
     )
     expect_equal(audit$counts$n_input_rows, 3L)
@@ -118,7 +118,7 @@ describe("transition_audit counts and dropped accounting", {
       to = c("B", "B", "C")
     )
     audit <- attr(
-      pagerank(edges, clean_edge_urls = FALSE, self_loops = "drop"),
+      pagerank(edges, clean_urls = FALSE, self_loops = "drop"),
       "transition_audit"
     )
     expect_equal(audit$dropped$n_self_loops, 1L)
@@ -130,7 +130,7 @@ describe("transition_audit counts and dropped accounting", {
       to = c("B", "C", "D")
     )
     audit <- attr(
-      pagerank(edges, clean_edge_urls = FALSE),
+      pagerank(edges, clean_urls = FALSE),
       "transition_audit"
     )
     expect_equal(audit$dropped$n_rows_na, 1L)
@@ -140,7 +140,7 @@ describe("transition_audit counts and dropped accounting", {
 describe("transition_audit coverage and normalization", {
   it("reports unweighted by default", {
     edges <- data.frame(from = "A", to = "B")
-    audit <- attr(pagerank(edges, clean_edge_urls = FALSE), "transition_audit")
+    audit <- attr(pagerank(edges, clean_urls = FALSE), "transition_audit")
     expect_false(audit$coverage$weighted)
     expect_null(audit$coverage$weight_col)
     expect_true(is.na(audit$coverage$coverage))
@@ -153,7 +153,7 @@ describe("transition_audit coverage and normalization", {
       w = c(2, 0, 1, 5)
     )
     audit <- attr(
-      pagerank(edges, clean_edge_urls = FALSE, weight_col = "w"),
+      pagerank(edges, clean_urls = FALSE, weight_col = "w"),
       "transition_audit"
     )
     expect_true(audit$coverage$weighted)
@@ -169,7 +169,7 @@ describe("transition_audit coverage and normalization", {
       from = c("A", "B"),
       to = c("B", "A")
     )
-    audit <- attr(pagerank(edges, clean_edge_urls = FALSE), "transition_audit")
+    audit <- attr(pagerank(edges, clean_urls = FALSE), "transition_audit")
     expect_equal(audit$normalization$pagerank_total, 1, tolerance = 1e-9)
   })
 })
@@ -183,7 +183,7 @@ describe("transition_audit configuration capture", {
     audit <- attr(
       pagerank(
         edges,
-        clean_edge_urls = FALSE,
+        clean_urls = FALSE,
         self_loops = "keep",
         drop_isolates_flag = FALSE,
         reverse = TRUE
@@ -202,8 +202,7 @@ describe("transition_audit configuration capture", {
     redirects <- data.frame(from = "B", to = "C")
     audit <- attr(
       pagerank(edges,
-        redirects_df = redirects, clean_edge_urls = FALSE,
-        clean_redirect_urls = FALSE
+        redirects_df = redirects, clean_urls = FALSE
       ),
       "transition_audit"
     )
@@ -214,7 +213,7 @@ describe("transition_audit configuration capture", {
 describe("transition_audit prior accounting", {
   it("reports NA unmatched-prior count when no prior is supplied", {
     edges <- data.frame(from = "A", to = "B")
-    audit <- attr(pagerank(edges, clean_edge_urls = FALSE), "transition_audit")
+    audit <- attr(pagerank(edges, clean_urls = FALSE), "transition_audit")
     expect_true(is.na(audit$dropped$n_prior_unmatched))
     expect_false(audit$config$has_prior)
   })
@@ -231,7 +230,7 @@ describe("transition_audit prior accounting", {
     audit <- attr(
       pagerank(
         edges,
-        clean_edge_urls = FALSE,
+        clean_urls = FALSE,
         prior_df = prior,
         prior_verbose = FALSE
       ),
@@ -250,7 +249,7 @@ describe("transition_audit print method branches", {
     audit <- attr(
       pagerank(
         edges,
-        clean_edge_urls = FALSE, prior_df = prior, prior_verbose = FALSE
+        clean_urls = FALSE, prior_df = prior, prior_verbose = FALSE
       ),
       "transition_audit"
     )
@@ -271,7 +270,7 @@ describe("transition_audit print method branches", {
       from = c("A", "B"), to = c("B", "C"), w = c(1, 2)
     )
     audit <- attr(
-      pagerank(edges, clean_edge_urls = FALSE, weight_col = "w"),
+      pagerank(edges, clean_urls = FALSE, weight_col = "w"),
       "transition_audit"
     )
     expect_output(print(audit), "Weight column")
@@ -296,7 +295,7 @@ describe("transition_audit print method branches", {
     audit <- attr(
       pagerank(
         edges,
-        clean_edge_urls = FALSE,
+        clean_urls = FALSE,
         duplicate_edge_policy = "count_instances"
       ),
       "transition_audit"

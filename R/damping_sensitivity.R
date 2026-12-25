@@ -63,13 +63,13 @@
 #'   from = c("A", "B", "C", "A", "D"),
 #'   to = c("B", "C", "A", "C", "A")
 #' )
-#' sens <- damping_sensitivity(edges, clean_edge_urls = FALSE)
+#' sens <- damping_sensitivity(edges, clean_urls = FALSE)
 #' print(sens)
 #' attr(sens, "convergence")
 #'
 #' # Populate the empirical iteration count by using the ARPACK solver.
 #' sens_ar <- suppressMessages(
-#'   damping_sensitivity(edges, algo = "arpack", clean_edge_urls = FALSE)
+#'   damping_sensitivity(edges, algo = "arpack", clean_urls = FALSE)
 #' )
 #' attr(sens_ar, "convergence")
 damping_sensitivity <- function(edge_list_df,
@@ -122,10 +122,10 @@ damping_sensitivity <- function(edge_list_df,
 .ds_prepare_sweep <- function(edges, alphas, dots) {
   if (length(alphas) == 1L || is.object(alphas)) return(NULL)
   policy <- c(
-    "clean_edge_urls", "self_loops", "duplicate_edge_policy",
-    "drop_isolates_flag", "reverse", "weight_col", "edge_from_col",
-    "edge_to_col", "prior_df", "prior_url_col", "prior_weight_col",
-    "prior_alpha", "prior_verbose", "status_df", "nofollow_col"
+    "clean_urls", "self_loops", "duplicate_edge_policy",
+    "drop_isolates_flag", "reverse", "weight_col", "prior_df",
+    "prior_weight_col", "prior_alpha", "prior_verbose", "status_df",
+    "nofollow_col"
   )
   solver <- c("algo", "eps", "niter", "vids", "directed", "weights")
   keys <- names(dots)

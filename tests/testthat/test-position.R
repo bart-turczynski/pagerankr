@@ -199,7 +199,7 @@ describe("pagerank() end to end", {
       to = c("B", "C", "A", "A"),
       pos = c(1, 2, NA, NA)
     )
-    pr <- pagerank(edges, position_col = "pos", clean_edge_urls = FALSE)
+    pr <- pagerank(edges, position_col = "pos", clean_urls = FALSE)
     audit <- attr(pr, "transition_audit")
     expect_false(is.null(audit$config$position))
     expect_equal(audit$config$position$position_transform, "zipf")
@@ -211,7 +211,7 @@ describe("pagerank() end to end", {
 
   it("is off by default and leaves the audit position slot NULL", {
     edges <- data.frame(from = c("A", "A"), to = c("B", "C"))
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     audit <- attr(pr, "transition_audit")
     expect_null(audit$config$position)
   })
@@ -223,7 +223,7 @@ describe("pagerank() end to end", {
     )
     expect_error(
       pagerank(edges, position_col = "pos", weight_col = "w",
-        clean_edge_urls = FALSE),
+        clean_urls = FALSE),
       "cannot be combined with `position_col`"
     )
   })

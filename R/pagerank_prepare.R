@@ -16,9 +16,9 @@
 #'     `from_col`, `to_col`, the effective `weight_col` and `reverse`.
 #'   * `prior`: an environment holding the folded `prior_df`, the
 #'     `exclude_nodes` teleport exclusions and the prior settings
-#'     (`url_col`, `weight_col`, `transform`, `alpha`, `verbose`). The column
-#'     names and `verbose` stay promises until the solver reads them, so they
-#'     are evaluated when, and only if, they were before the split.
+#'     (`weight_col`, `transform`, `alpha`, `verbose`). `weight_col` and
+#'     `verbose` stay promises until the solver reads them, so they are
+#'     evaluated when, and only if, they were before the split.
 #'   * `damping`.
 #'   * `sinks`: the waste and leak sink names and whether each was used.
 #'   * `states`: what `.attach_page_state()` and `.strip_internal_nodes()`
@@ -31,9 +31,7 @@
   edge_list_df,
   redirects_df,
   canonicals_df,
-  clean_edge_urls,
-  clean_redirect_urls,
-  clean_canonical_urls,
+  clean_urls,
   rurl_params,
   self_loops,
   drop_isolates_flag,
@@ -55,20 +53,10 @@
   nofollow_col,
   nofollow_action,
   indexability_df,
-  indexability_url_col,
-  indexability_status_col,
   status_df,
-  status_url_col,
-  status_col,
   robots_blocked_action,
-  edge_from_col,
-  edge_to_col,
-  redirect_from_col,
-  redirect_to_col,
   duplicate_from_policy,
   loop_handling,
-  canonical_from_col,
-  canonical_to_col,
   canonical_duplicate_from_policy,
   canonical_loop_handling,
   canonical_conflict_policy,
@@ -78,7 +66,6 @@
   keep_hosts,
   exclude_hosts,
   prior_df,
-  prior_url_col,
   prior_weight_col,
   prior_transform,
   prior_alpha,
@@ -113,15 +100,7 @@
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
     canonicals_df = canonicals_df,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
-    redirect_from_col = redirect_from_col,
-    redirect_to_col = redirect_to_col,
-    canonical_from_col = canonical_from_col,
-    canonical_to_col = canonical_to_col,
-    clean_edge_urls = clean_edge_urls,
-    clean_redirect_urls = clean_redirect_urls,
-    clean_canonical_urls = clean_canonical_urls,
+    clean_urls = clean_urls,
     rurl_params = rurl_params,
     keep_domains = keep_domains,
     exclude_domains = exclude_domains,
@@ -140,8 +119,6 @@
   .boilerplate <- .pr_apply_boilerplate(
     edge_list_df = current_edge_list,
     container_col = container_col,
-    from_col = edge_from_col,
-    to_col = edge_to_col,
     boilerplate_threshold = boilerplate_threshold,
     min_container_pages = min_container_pages,
     boilerplate_weight = boilerplate_weight,
@@ -163,7 +140,7 @@
   .position <- .pr_apply_position(
     edge_list_df = current_edge_list,
     position_col = position_col,
-    source_page = edge_list_df[[edge_from_col]],
+    source_page = edge_list_df[["from"]],
     position_transform = position_transform,
     position_alpha = position_alpha,
     position_floor = position_floor,
@@ -184,12 +161,6 @@
     edge_list_df = current_edge_list,
     redirects_df = .prep$redirects_df,
     canonicals_df = .prep$canonicals_df,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
-    redirect_from_col = redirect_from_col,
-    redirect_to_col = redirect_to_col,
-    canonical_from_col = canonical_from_col,
-    canonical_to_col = canonical_to_col,
     duplicate_from_policy = duplicate_from_policy,
     loop_handling = loop_handling,
     canonical_duplicate_from_policy = canonical_duplicate_from_policy,
@@ -197,8 +168,7 @@
     canonical_conflict_policy = canonical_conflict_policy,
     out_of_scope_fold = out_of_scope_fold,
     indexability_df = indexability_df,
-    indexability_url_col = indexability_url_col,
-    clean_edge_urls = clean_edge_urls,
+    clean_urls = clean_urls,
     effective_rurl_params = .prep$effective_rurl_params
   )
   used_leak_sink <- .fold$used_leak_sink
@@ -221,17 +191,14 @@
     edge_list_df = .fold$edge_list_df,
     sf_prefold_nodes = .prep$sf_prefold_nodes,
     filters = .prep$filters,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
     reverse = reverse,
     effective_rurl_params = .prep$effective_rurl_params,
     used_leak_sink = used_leak_sink,
     leak_sources = .fold$leak_sources,
     leak_sink_name = leak_sink_name,
     prior_df = prior_df,
-    prior_url_col = prior_url_col,
     prior_weight_col = prior_weight_col,
-    clean_edge_urls = clean_edge_urls,
+    clean_urls = clean_urls,
     fold_map = .fold$fold_map
   )
   current_edge_list <- .scoped$edge_list_df
@@ -244,10 +211,8 @@
   # .classify_status_dead.
   status_dead_urls <- .classify_status_dead(
     status_df = status_df,
-    status_url_col = status_url_col,
-    status_col = status_col,
     vertex_universe = all_vertex_universe,
-    clean_edge_urls = clean_edge_urls,
+    clean_urls = clean_urls,
     effective_rurl_params = .prep$effective_rurl_params
   )
 
@@ -257,9 +222,7 @@
   # reached the deduplication step.
   .dropped <- .count_dropped_edge_rows(
     edge_list_df = current_edge_list,
-    self_loops = self_loops,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col
+    self_loops = self_loops
   )
 
   # --- 3. Edge policies: dedup, waste-sink routing, leak-sink self-loop ---
@@ -275,12 +238,8 @@
     duplicate_edge_policy = duplicate_edge_policy,
     self_loops = self_loops,
     weight_col = weight_col,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
     indexability_df = indexability_df,
-    indexability_url_col = indexability_url_col,
-    indexability_status_col = indexability_status_col,
-    clean_edge_urls = clean_edge_urls,
+    clean_urls = clean_urls,
     effective_rurl_params = .prep$effective_rurl_params,
     status_dead_urls = status_dead_urls,
     nofollow_col = nofollow_col,
@@ -304,10 +263,7 @@
     drop_isolates_flag = drop_isolates_flag,
     folded_prior_df = folded_prior_df,
     prior_inject_unmatched = prior_inject_unmatched,
-    prior_url_col = prior_url_col,
-    node_col_name = node_col_name,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col
+    node_col_name = node_col_name
   )
 
   # The synthetic waste and leak sinks never receive teleport. By default
@@ -333,7 +289,6 @@
   # caller's frame (pagerank()'s, which owns those arguments), not in this
   # one, so the prepared object holds none of this frame's intermediates.
   caller <- parent.frame()
-  .pr_delay_arg("url_col", substitute(prior_url_col), caller, prior)
   .pr_delay_arg("weight_col", substitute(prior_weight_col), caller, prior)
   .pr_delay_arg("verbose", substitute(prior_verbose), caller, prior)
 
@@ -342,8 +297,8 @@
       edge_list_df = current_edge_list,
       vertices_df = vertices_df,
       node_col = node_col_name,
-      from_col = edge_from_col,
-      to_col = edge_to_col,
+      from_col = "from",
+      to_col = "to",
       weight_col = .edges$effective_weight_col,
       reverse = reverse
     ),

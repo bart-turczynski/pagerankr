@@ -5,7 +5,7 @@ edges <- data.frame(
 
 test_that("one row per swept alpha, ascending, with documented columns", {
   alphas <- c(0.80, 0.85, 0.90)
-  stab <- pagerank_stability(edges, alphas = alphas, clean_edge_urls = FALSE)
+  stab <- pagerank_stability(edges, alphas = alphas, clean_urls = FALSE)
 
   expect_identical(stab$alpha, sort(alphas))
   expect_named(stab, c(
@@ -17,7 +17,7 @@ test_that("one row per swept alpha, ascending, with documented columns", {
 })
 
 test_that("reference row is a sanity anchor", {
-  stab <- pagerank_stability(edges, reference = 0.85, clean_edge_urls = FALSE)
+  stab <- pagerank_stability(edges, reference = 0.85, clean_urls = FALSE)
   ref <- stab[stab$alpha == 0.85, ]
 
   expect_identical(ref$spearman_rho, 1)
@@ -32,7 +32,7 @@ test_that("reference is swept even when absent from alphas", {
     edges,
     alphas = c(0.70, 0.95),
     reference = 0.85,
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   expect_true(0.85 %in% stab$alpha)
   expect_identical(stab$alpha, c(0.70, 0.85, 0.95))
@@ -44,7 +44,7 @@ test_that("identical rankings score rho = 1 and full top-k overlap", {
   stab <- pagerank_stability(
     edges,
     alphas = c(0.84, 0.85, 0.86),
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   near <- stab[stab$alpha != 0.85, ]
   expect_true(all(near$spearman_rho > 0.9))
@@ -57,14 +57,14 @@ test_that("top_k_overlap is a fraction in [0, 1] bounded by node count", {
     edges,
     alphas = c(0.80, 0.90),
     top_k = 100, # larger than the graph
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   expect_true(all(stab$top_k_overlap >= 0 & stab$top_k_overlap <= 1))
   expect_identical(attr(stab, "top_k"), 100L)
 })
 
 test_that("full sensitivity detail is retrievable via attribute", {
-  stab <- pagerank_stability(edges, clean_edge_urls = FALSE)
+  stab <- pagerank_stability(edges, clean_urls = FALSE)
   sens <- attr(stab, "sensitivity")
 
   expect_s3_class(sens, "data.frame")
@@ -77,7 +77,7 @@ test_that("full sensitivity detail is retrievable via attribute", {
 
 test_that("forwards solver controls through ... (ARPACK populates iters)", {
   stab <- suppressMessages(
-    pagerank_stability(edges, algo = "arpack", clean_edge_urls = FALSE)
+    pagerank_stability(edges, algo = "arpack", clean_urls = FALSE)
   )
   expect_false(anyNA(stab$iters))
   expect_true(all(stab$converged))
@@ -149,7 +149,7 @@ test_that("ties and rank changes match independent solves at every alpha", {
     to = c(rep("B", 4), "C", "C", "A")
   )
   stab <- pagerank_stability(
-    graph, c(0.999, 0.1, 0.1), top_k = 1, clean_edge_urls = FALSE
+    graph, c(0.999, 0.1, 0.1), top_k = 1, clean_urls = FALSE
   )
   detail <- attr(stab, "sensitivity")
   expect_null(attr(detail, "convergence"))
@@ -157,10 +157,10 @@ test_that("ties and rank changes match independent solves at every alpha", {
   expect_identical(attr(stab, "top_k"), 1L)
   expect_identical(stab$alpha, c(0.1, 0.85, 0.999))
   expect_identical(stab$top_k_overlap, c(0, 1, 1))
-  ref <- pagerank(graph, damping = 0.85, clean_edge_urls = FALSE)
+  ref <- pagerank(graph, damping = 0.85, clean_urls = FALSE)
   for (i in seq_len(nrow(stab))) {
     a <- stab$alpha[i]
-    fit <- pagerank(graph, damping = a, clean_edge_urls = FALSE)
+    fit <- pagerank(graph, damping = a, clean_urls = FALSE)
     ord <- order(-fit$pagerank, fit$node_name)
     block <- detail[detail$alpha == a, ]
     expect_identical(block$url, fit$node_name[ord])

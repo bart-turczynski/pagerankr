@@ -11,8 +11,41 @@ source(test_path("fixtures", "pagerank-pipeline-cases.R"), local = TRUE)
 pp_goldens <- readRDS(test_path("fixtures", "pagerank-pipeline-goldens.rds"))
 
 describe("the exported signatures", {
-  it("keeps the formals of pagerank() and compute_pagerank()", {
-    expect_identical(formals(pagerank), pp_goldens$formals_pagerank)
+  it("keeps the arguments of pagerank(), hits() and salsa() in order", {
+    graph <- c(
+      "edge_list_df", "redirects_df", "canonicals_df", "clean_urls",
+      "rurl_params"
+    )
+    fold <- c(
+      "duplicate_from_policy", "loop_handling",
+      "canonical_duplicate_from_policy", "canonical_loop_handling",
+      "canonical_conflict_policy"
+    )
+    scope <- c(
+      "keep_domains", "exclude_domains", "keep_hosts", "exclude_hosts",
+      "self_loops", "drop_isolates_flag"
+    )
+    expect_named(formals(pagerank), c(
+      graph[1:3], "indexability_df", "status_df", "prior_df", graph[4:5],
+      fold, "out_of_scope_fold", scope, "reverse", "weight_col",
+      "placement_col", "accepted_placements", "placement_weights",
+      "container_col", "boilerplate_threshold", "min_container_pages",
+      "boilerplate_weight", "position_col", "position_transform",
+      "position_alpha", "position_floor", "duplicate_edge_policy",
+      "nofollow_col", "nofollow_action", "robots_blocked_action",
+      "prior_weight_col", "prior_transform", "prior_alpha",
+      "prior_inject_unmatched", "prior_exclude_waste", "prior_verbose",
+      "damping", "...", "preset"
+    ))
+    expect_named(formals(hits), c(
+      graph, fold, scope, "weight_col", "duplicate_edge_policy", "scale", "..."
+    ))
+    expect_named(
+      formals(salsa), c(graph, fold, scope, "duplicate_edge_policy", "...")
+    )
+  })
+
+  it("keeps the formals of compute_pagerank()", {
     expect_identical(
       formals(compute_pagerank), pp_goldens$formals_compute_pagerank
     )
@@ -24,8 +57,7 @@ describe("the characterized cases", {
 
   it("covers every golden case and no other", {
     golden_cases <- setdiff(
-      names(pp_goldens),
-      c("formals_pagerank", "formals_compute_pagerank")
+      names(pp_goldens), "formals_compute_pagerank"
     )
     expect_named(cases, golden_cases)
   })
@@ -144,10 +176,9 @@ describe("the prepared graph", {
     )
   })
 
-  it("leaves the prior names and verbose unevaluated without a prior", {
+  it("leaves the weight column and verbose unevaluated without a prior", {
     expect_no_error(pp_pr(
-      prior_url_col = stop("forced"), prior_weight_col = stop("forced"),
-      prior_verbose = stop("forced")
+      prior_weight_col = stop("forced"), prior_verbose = stop("forced")
     ))
   })
 

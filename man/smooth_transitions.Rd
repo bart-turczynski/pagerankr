@@ -187,7 +187,7 @@ smoothed
 
 # Feed to pagerank() as a smoothed behavioral transition model:
 # pagerank(smoothed, weight_col = "transition_probability",
-#          clean_edge_urls = FALSE)
+#          clean_urls = FALSE)
 }
 \seealso{
 \code{\link[=ga4_page_transitions]{ga4_page_transitions()}} for the empirical input,

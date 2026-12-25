@@ -37,7 +37,7 @@ pp_url_edges <- function() {
   )
 }
 
-pp_pr <- function(...) pagerank(pp_edges(), clean_edge_urls = FALSE, ...)
+pp_pr <- function(...) pagerank(pp_edges(), clean_urls = FALSE, ...)
 
 pp_cases <- function() {
   e <- pp_edges()
@@ -87,7 +87,7 @@ pp_cases <- function() {
       pagerank(
         data.frame(from = c("A", "B"), to = c("B", "A")),
         status_df = data.frame(url = c("A", "B"), status_code = c(404, 410)),
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       )
     },
     pr_nofollow_evaporate = function() pp_pr(nofollow_col = "nf"),
@@ -144,13 +144,13 @@ pp_cases <- function() {
     pr_zero_edge_isolates = function() {
       pagerank(
         data.frame(from = c("A", NA), to = c(NA, "B")),
-        clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+        clean_urls = FALSE, drop_isolates_flag = FALSE
       )
     },
     pr_zero_edge_dropped = function() {
       pagerank(
         data.frame(from = c("A", NA), to = c(NA, "B")),
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       )
     },
     pr_vids = function() pp_pr(vids = c("D", "A", "D")),
@@ -217,23 +217,23 @@ pp_cases <- function() {
     cp_damping_1 = function() compute_pagerank(e, damping = 1),
     cp_reserved_dot = function() compute_pagerank(e, graph = 1),
     trustrank = function() {
-      trustrank(e, c("A", "B"), clean_edge_urls = FALSE)
+      trustrank(e, c("A", "B"), clean_urls = FALSE)
     },
     topic_sensitive = function() {
       topic_sensitive_pagerank(
         e,
-        topics = list(t1 = "A", t2 = c("C", "D")), clean_edge_urls = FALSE
+        topics = list(t1 = "A", t2 = c("C", "D")), clean_urls = FALSE
       )
     },
     topic_feeder = function() {
-      topic_feeder_pagerank(e, seeds = "C", clean_edge_urls = FALSE)
+      topic_feeder_pagerank(e, seeds = "C", clean_urls = FALSE)
     },
     simulate = function() {
       simulate_changes(
         e,
         add_links_df = data.frame(from = "E", to = "C"),
         remove_links_df = data.frame(from = "C", to = "D"),
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       )
     },
     grid = function() {
@@ -244,7 +244,7 @@ pp_cases <- function() {
           loops = list(damping = 0.5, self_loops = "keep"),
           reverse = list(reverse = TRUE, weight_col = "w")
         ),
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       )
     },
     # A `...` element named after a formal of an internal stage still
@@ -253,7 +253,7 @@ pp_cases <- function() {
     pr_dot_stage_formal = function() pp_pr(.prepared = 1),
     pr_dot_stage_formal_bare = function() pp_pr(prepared = 1),
     trustrank_dot_stage_formal = function() {
-      trustrank(e, c("A", "B"), clean_edge_urls = FALSE, .prepared = 1)
+      trustrank(e, c("A", "B"), clean_urls = FALSE, .prepared = 1)
     }
   )
 }

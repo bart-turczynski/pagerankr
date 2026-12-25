@@ -49,11 +49,11 @@ describe("preset = on pagerank()", {
   it("leaves default behavior unchanged when preset is NULL", {
     edges <- nf_edges()
     expect_equal(
-      pagerank(edges, nofollow_col = "nofollow", clean_edge_urls = FALSE),
+      pagerank(edges, nofollow_col = "nofollow", clean_urls = FALSE),
       pagerank(
         edges,
         nofollow_col = "nofollow",
-        clean_edge_urls = FALSE,
+        clean_urls = FALSE,
         preset = NULL
       )
     )
@@ -64,12 +64,12 @@ describe("preset = on pagerank()", {
     default <- pagerank(
       edges,
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     raw <- pagerank(
       edges,
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       preset = "raw"
     )
     # Default evaporates the nofollowed edge; "raw" keeps it, so raw retains
@@ -84,13 +84,13 @@ describe("preset = on pagerank()", {
     by_name <- pagerank(
       edges,
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       preset = "raw"
     )
     by_list <- pagerank(
       edges,
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       preset = pr_preset("raw")
     )
     expect_equal(by_name, by_list)
@@ -102,13 +102,13 @@ describe("preset = on pagerank()", {
       pagerank(
         edges,
         nofollow_col = "nofollow",
-        clean_edge_urls = FALSE,
+        clean_urls = FALSE,
         preset = list(nofollow_action = "keep")
       )$pagerank,
       pagerank(
         edges,
         nofollow_col = "nofollow",
-        clean_edge_urls = FALSE,
+        clean_urls = FALSE,
         nofollow_action = "keep"
       )$pagerank
     )
@@ -119,14 +119,14 @@ describe("preset = on pagerank()", {
     spliced <- do.call(
       pagerank,
       c(
-        list(edges, nofollow_col = "nofollow", clean_edge_urls = FALSE),
+        list(edges, nofollow_col = "nofollow", clean_urls = FALSE),
         pr_preset("raw")
       )
     )
     via_preset <- pagerank(
       edges,
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       preset = "raw"
     )
     # Same scores, same configuration. The audit's `preset` provenance field
@@ -166,7 +166,7 @@ describe("preset = on pagerank()", {
     args <- list(
       edges,
       indexability_df = indexability,
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     declared <- do.call(pagerank, c(args, list(preset = "declared")))
     baseline <- do.call(pagerank, args)
@@ -305,7 +305,7 @@ describe("preset precedence (explicit arg > preset > default)", {
     overridden <- pagerank(
       edges,
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       preset = "raw",
       nofollow_action = "evaporate"
     )
@@ -323,7 +323,7 @@ describe("preset precedence (explicit arg > preset > default)", {
     overridden <- pagerank(
       edges,
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       preset = pr_preset("raw"),
       nofollow_action = "evaporate"
     )
@@ -332,16 +332,15 @@ describe("preset precedence (explicit arg > preset > default)", {
 
   it("an explicit argument matched positionally still wins", {
     edges <- data.frame(from = c("A", "B", "ISO"), to = c("B", "C", NA))
-    # drop_isolates_flag is the 7th formal; "raw" would set it FALSE.
-    positional <- pagerank(
-      edges,
-      NULL,
-      FALSE,
-      TRUE,
-      list(),
-      "drop",
-      TRUE,
-      preset = "raw"
+    # "raw" would set drop_isolates_flag to FALSE.
+    before <- names(formals(pagerank))
+    before <- before[seq_len(match("drop_isolates_flag", before) - 1L)][-1L]
+    values <- lapply(formals(pagerank)[before], function(value) {
+      value <- eval(value)
+      if (length(value) > 1L) value[1L] else value
+    })
+    positional <- do.call(
+      pagerank, c(list(edges), unname(values), TRUE, preset = "raw")
     )
     expect_false("ISO" %in% positional$node_name)
   })
@@ -352,14 +351,14 @@ describe("preset precedence (explicit arg > preset > default)", {
       edges,
       seeds = "A",
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       preset = "raw"
     )
     overridden <- trustrank(
       edges,
       seeds = "A",
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       preset = "raw",
       nofollow_action = "evaporate"
     )
@@ -372,7 +371,7 @@ describe("preset validation", {
   it("rejects a preset that is neither a name nor a list", {
     edges <- nf_edges()
     expect_error(
-      pagerank(edges, clean_edge_urls = FALSE, preset = 1),
+      pagerank(edges, clean_urls = FALSE, preset = 1),
       "must be a preset name"
     )
   })
@@ -380,12 +379,12 @@ describe("preset validation", {
   it("rejects unnamed and duplicated bundle entries", {
     edges <- nf_edges()
     expect_error(
-      pagerank(edges, clean_edge_urls = FALSE, preset = list("keep")),
+      pagerank(edges, clean_urls = FALSE, preset = list("keep")),
       "must be named"
     )
     dupes <- stats::setNames(list(0.5, 0.6), c("damping", "damping"))
     expect_error(
-      pagerank(edges, clean_edge_urls = FALSE, preset = dupes),
+      pagerank(edges, clean_urls = FALSE, preset = dupes),
       "Duplicated"
     )
   })
@@ -395,17 +394,17 @@ describe("preset validation", {
     expect_error(
       pagerank(
         edges,
-        clean_edge_urls = FALSE,
+        clean_urls = FALSE,
         preset = list(edge_list_df = edges)
       ),
       "cannot set"
     )
     expect_error(
-      pagerank(edges, clean_edge_urls = FALSE, preset = list(preset = "raw")),
+      pagerank(edges, clean_urls = FALSE, preset = list(preset = "raw")),
       "cannot set"
     )
     expect_error(
-      pagerank(edges, clean_edge_urls = FALSE, preset = list(dampng = 0.5)),
+      pagerank(edges, clean_urls = FALSE, preset = list(dampng = 0.5)),
       "does not have"
     )
   })
@@ -444,7 +443,7 @@ describe("preset provenance in the transition audit", {
 
   it("records the preset name for a registry preset", {
     edges <- nf_edges()
-    audit <- audit_of(edges, clean_edge_urls = FALSE, preset = "raw")
+    audit <- audit_of(edges, clean_urls = FALSE, preset = "raw")
     expect_equal(audit$config$preset, "raw")
   })
 
@@ -452,7 +451,7 @@ describe("preset provenance in the transition audit", {
     edges <- nf_edges()
     audit <- audit_of(
       edges,
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       preset = list(nofollow_action = "keep")
     )
     expect_equal(audit$config$preset, "custom")
@@ -460,16 +459,16 @@ describe("preset provenance in the transition audit", {
 
   it("records NULL when no preset was used", {
     edges <- nf_edges()
-    audit <- audit_of(edges, clean_edge_urls = FALSE)
+    audit <- audit_of(edges, clean_urls = FALSE)
     expect_null(audit$config$preset)
   })
 
   it("distinguishes a preset run from the same arguments typed by hand", {
     edges <- nf_edges()
-    by_preset <- audit_of(edges, clean_edge_urls = FALSE, preset = "declared")
+    by_preset <- audit_of(edges, clean_urls = FALSE, preset = "declared")
     by_hand <- audit_of(
       edges,
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       self_loops = "drop",
       drop_isolates_flag = TRUE,
       nofollow_action = "evaporate",
@@ -488,7 +487,7 @@ describe("preset provenance in the transition audit", {
   it("records the preset through a ...-forwarding wrapper", {
     edges <- nf_edges()
     audit <- attr(
-      trustrank(edges, seeds = "A", clean_edge_urls = FALSE, preset = "raw"),
+      trustrank(edges, seeds = "A", clean_urls = FALSE, preset = "raw"),
       "transition_audit"
     )
     expect_equal(audit$config$preset, "raw")
@@ -497,9 +496,9 @@ describe("preset provenance in the transition audit", {
   it("prints the preset only when one was used", {
     edges <- nf_edges()
     with_preset <- capture.output(
-      print(audit_of(edges, clean_edge_urls = FALSE, preset = "raw"))
+      print(audit_of(edges, clean_urls = FALSE, preset = "raw"))
     )
-    without <- capture.output(print(audit_of(edges, clean_edge_urls = FALSE)))
+    without <- capture.output(print(audit_of(edges, clean_urls = FALSE)))
     expect_true(any(grepl("Preset:\\s+raw", with_preset)))
     expect_false(any(grepl("Preset:", without, fixed = TRUE)))
   })

@@ -8,8 +8,7 @@ describe("simulate_changes basic functionality", {
   it("returns a comparison data frame with node_status", {
     result <- simulate_changes(
       base_edges,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     expect_s3_class(result, "data.frame")
     expect_false(is.null(attr(result, "summary")))
@@ -20,8 +19,7 @@ describe("simulate_changes basic functionality", {
   it("with no changes, baseline and proposed are identical", {
     result <- simulate_changes(
       base_edges,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     # All deltas should be 0
     expect_true(all(result$delta == 0))
@@ -34,8 +32,7 @@ describe("simulate_changes basic functionality", {
   it("attaches the full proposed pagerank() result", {
     result <- simulate_changes(
       base_edges,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     proposed <- attr(result, "proposed")
     expect_s3_class(proposed, "data.frame")
@@ -46,8 +43,7 @@ describe("simulate_changes basic functionality", {
   it("attaches a change manifest", {
     result <- simulate_changes(
       base_edges,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     m <- attr(result, "manifest")
     expect_type(m, "list")
@@ -69,8 +65,7 @@ describe("simulate_changes adding links", {
     result <- simulate_changes(
       base_edges,
       add_links_df = add,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     c_row <- result[result$node_name == "C", ]
     # C should gain PR (gets a direct link from A now)
@@ -84,8 +79,7 @@ describe("simulate_changes adding links", {
       result <- simulate_changes(
         base_edges,
         add_links_df = add,
-        clean_edge_urls = FALSE,
-        clean_redirect_urls = FALSE
+        clean_urls = FALSE
       ),
       "NewPage"
     )
@@ -111,8 +105,7 @@ describe("simulate_changes adding links", {
       weighted,
       add_links_df = add,
       weight_col = "weight",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     expect_s3_class(result, "data.frame")
   })
@@ -130,8 +123,7 @@ describe("simulate_changes removing links", {
     result <- simulate_changes(
       base_edges,
       remove_links_df = remove,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     c_row <- result[result$node_name == "C", ]
     # C loses a direct link from A, so its PR should decrease
@@ -151,8 +143,7 @@ describe("simulate_changes redirect_urls_df (retire semantics)", {
     result <- simulate_changes(
       edges,
       redirect_urls_df = redir,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
+      clean_urls = FALSE,
       drop_isolates_flag = TRUE
     )
     a_row <- result[result$node_name == "A", ]
@@ -174,8 +165,7 @@ describe("simulate_changes redirect_urls_df (retire semantics)", {
     result <- simulate_changes(
       edges,
       redirect_urls_df = redir,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
+      clean_urls = FALSE,
       drop_isolates_flag = TRUE
     )
     # X's only inbound was A->X. With retire, that edge is stripped and C does
@@ -196,8 +186,7 @@ describe("simulate_changes redirect_urls_df (retire semantics)", {
       edges,
       redirect_urls_df = redir,
       on_unknown_target = "allow", # C is a fresh node; relabel, not a warning
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     a_base <- result[result$node_name == "A", "pagerank_baseline"]
     c_prop <- result[result$node_name == "C", "pagerank_proposed"]
@@ -217,8 +206,7 @@ describe("simulate_changes redirect_urls_df (retire semantics)", {
       edges,
       redirects_df = baseline_redir,
       redirect_urls_df = change,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     # In baseline X -> A folds to B; in proposed it folds to C instead.
     c_row <- result[result$node_name == "C", ]
@@ -238,8 +226,7 @@ describe("simulate_changes on_unknown_target", {
       simulate_changes(
         base_edges,
         redirect_urls_df = redir,
-        clean_edge_urls = FALSE,
-        clean_redirect_urls = FALSE
+        clean_urls = FALSE
       ),
       "BrandNew"
     )
@@ -252,8 +239,7 @@ describe("simulate_changes on_unknown_target", {
         base_edges,
         redirect_urls_df = redir,
         on_unknown_target = "error",
-        clean_edge_urls = FALSE,
-        clean_redirect_urls = FALSE
+        clean_urls = FALSE
       ),
       "BrandNew"
     )
@@ -266,8 +252,7 @@ describe("simulate_changes on_unknown_target", {
         base_edges,
         redirect_urls_df = redir,
         on_unknown_target = "allow",
-        clean_edge_urls = FALSE,
-        clean_redirect_urls = FALSE
+        clean_urls = FALSE
       )
     )
   })
@@ -338,8 +323,7 @@ describe("simulate_changes validation", {
     result <- simulate_changes(
       edges,
       redirect_urls_df = dup,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     expect_s3_class(result, "data.frame")
   })
@@ -360,7 +344,7 @@ describe("simulate_changes passthrough args", {
 
   it("passes ... to pagerank()", {
     result <- simulate_changes(base_edges,
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       damping = 0.5
     )
     expect_s3_class(result, "data.frame")
@@ -368,7 +352,7 @@ describe("simulate_changes passthrough args", {
 
   it("uses custom labels", {
     result <- simulate_changes(base_edges,
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       label_baseline = "before",
       label_proposed = "after"
     )
@@ -388,8 +372,7 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     result <- simulate_changes(
       base_edges,
       remove_urls = "B",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     expect_true("B" %in% result$node_name)
     b_row <- result[result$node_name == "B", ]
@@ -403,8 +386,7 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     result <- simulate_changes(
       base_edges,
       remove_urls = "B",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     # C's only inbound was B -> C, now stripped: C must lose PageRank.
     c_row <- result[result$node_name == "C", ]
@@ -415,8 +397,7 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     result <- simulate_changes(
       base_edges,
       remove_urls = "B",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     audit <- attr(attr(result, "proposed"), "transition_audit")
     expect_true(audit$config$has_status)
@@ -429,8 +410,7 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     result <- simulate_changes(
       base_edges,
       remove_urls = c("B", "B"),
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     expect_equal(attr(result, "manifest")$urls_removed, "B")
   })
@@ -440,8 +420,7 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
       result <- simulate_changes(
         base_edges,
         remove_urls = "Ghost",
-        clean_edge_urls = FALSE,
-        clean_redirect_urls = FALSE
+        clean_urls = FALSE
       ),
       "`remove_urls`.*Ghost"
     )
@@ -457,8 +436,7 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
         base_edges,
         remove_urls = "B",
         redirect_urls_df = redir,
-        clean_edge_urls = FALSE,
-        clean_redirect_urls = FALSE
+        clean_urls = FALSE
       ),
       "both `remove_urls` and `redirect_urls_df`"
     )
@@ -469,7 +447,7 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
       simulate_changes(
         base_edges,
         remove_urls = 42,
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       ),
       "must be a character vector"
     )
@@ -482,8 +460,7 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
       base_edges,
       redirect_urls_df = redir,
       remove_urls = "B",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     b_row <- result[result$node_name == "B", ]
     expect_equal(b_row$node_status, "removed-dead")
@@ -505,8 +482,7 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
       base_edges,
       remove_urls = "B",
       status_df = status,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     b_row <- result[result$node_name == "B", ]
     expect_equal(b_row$node_status, "removed-dead")
@@ -515,58 +491,43 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     expect_equal(audit$dropped$n_status_dead, 1L)
   })
 
-  it("builds a status table with an abbreviated URL column argument", {
-    result <- simulate_changes(
-      base_edges, remove_urls = "B", clean_edge_urls = FALSE, status_url = "u"
-    )
-    proposed <- attr(result, "proposed")
-    expect_equal(
-      proposed$page_state[proposed$node_name == "B"], "response_dead"
-    )
-  })
-
-  it("uses pagerank's status argument names and abbreviations for removals", {
-    status <- data.frame(u = c("B", "C"), code = c(200L, 503L))
+  it("binds an abbreviated status argument for removals", {
+    status <- data.frame(url = c("B", "C"), status_code = c(200L, 503L))
     exact <- simulate_changes(
-      base_edges, remove_urls = "B", clean_edge_urls = FALSE,
-      status_df = status, status_url_col = "u", status_col = "code"
+      base_edges, remove_urls = "B", clean_urls = FALSE, status_df = status
     )
     proposed <- attr(exact, "proposed")
     expect_setequal(
       proposed$node_name[proposed$page_state == "response_dead"], c("B", "C")
     )
     abbreviated <- simulate_changes(
-      base_edges, remove_urls = "B", clean_edge_urls = FALSE,
-      status_d = status, status_url = "u", status_c = "code"
+      base_edges, remove_urls = "B", clean_urls = FALSE, status_d = status
     )
     expect_identical(abbreviated, exact)
   })
 
   it("uses preset status settings unless explicitly overridden", {
-    status <- data.frame(url = "C", status_code = 200L, code = 503L)
+    status <- data.frame(url = "C", status_code = 503L)
     result <- simulate_changes(
-      base_edges, remove_urls = "B", clean_edge_urls = FALSE,
-      status_d = status, preset = list(status_col = "code")
+      base_edges, remove_urls = "B", clean_urls = FALSE,
+      preset = list(status_df = status)
     )
     proposed <- attr(result, "proposed")
     expect_setequal(
       proposed$node_name[proposed$page_state == "response_dead"], c("B", "C")
     )
 
-    preset <- list(
-      status_df = data.frame(u = "C", code = 503L),
-      status_url_col = "u", status_col = "unused"
-    )
+    live <- data.frame(url = "C", status_code = 200L)
     overridden <- simulate_changes(
-      base_edges, remove_urls = "B", clean_edge_urls = FALSE,
-      preset = preset, status_c = "code"
+      base_edges, remove_urls = "B", clean_urls = FALSE,
+      preset = list(status_df = live), status_d = status
     )
     expect_identical(overridden, result)
   })
 
-  it("leaves ambiguous status arguments for pagerank to reject", {
+  it("leaves an ambiguous argument for pagerank to reject", {
     expect_error(
-      simulate_changes(base_edges, remove_urls = "B", status = "u"),
+      simulate_changes(base_edges, remove_urls = "B", nofollow = "u"),
       "matches multiple formal arguments"
     )
   })
@@ -592,8 +553,7 @@ sim_url_edges <- function() {
 sim_standalone <- function(edges, clean, ...) {
   pagerank(
     edges,
-    clean_edge_urls = clean,
-    clean_redirect_urls = clean,
+    clean_urls = clean,
     ...
   )
 }
@@ -602,8 +562,7 @@ sim_run <- function(clean, ...) {
   simulate_changes(
     sim_url_edges(),
     ...,
-    clean_edge_urls = clean,
-    clean_redirect_urls = clean
+    clean_urls = clean
   )
 }
 
@@ -713,8 +672,7 @@ describe("simulate_changes reproduces standalone pagerank() runs", {
         sim_url_edges(),
         redirects_df = base_redir,
         redirect_urls_df = redir,
-        clean_edge_urls = clean,
-        clean_redirect_urls = clean
+        clean_urls = clean
       )
       before <- sim_standalone(
         sim_url_edges(), clean,
@@ -914,7 +872,7 @@ describe("simulate_changes changeset identity under URL cleaning", {
       expect_error(
         simulate_changes(
           sim_url_edges(), redirect_urls_df = redir,
-          clean_edge_urls = FALSE, duplicate_from_policy = policy
+          duplicate_from_policy = policy
         ),
         "Ambiguous redirect in `redirect_urls_df`.*example.com/a.*com/b.*com/c"
       )
@@ -960,13 +918,12 @@ describe("simulate_changes changeset identity under URL cleaning", {
     expect_standalone_match(result, before, before)
   })
 
-  it("uses the redirect cleaning flag and profile for custom columns", {
-    redir <- data.frame(src = sim_u(c("a", "a/")), dst = sim_u(c("b", "c")))
+  it("uses the cleaning switch and profile for the changeset", {
+    redir <- data.frame(from = sim_u(c("a", "a/")), to = sim_u(c("b", "c")))
     strip <- list(trailing_slash_handling = "strip")
     expect_error(
       simulate_changes(
         sim_url_edges(), redirect_urls_df = redir,
-        redirect_from_col = "src", redirect_to_col = "dst",
         preset = list(rurl_params = strip)
       ),
       "Ambiguous redirect in `redirect_urls_df`"
@@ -974,8 +931,7 @@ describe("simulate_changes changeset identity under URL cleaning", {
     expect_warning(
       result <- simulate_changes(
         sim_url_edges(), redirect_urls_df = redir,
-        redirect_from_col = "src", redirect_to_col = "dst",
-        rurl_params = strip, clean_redirect = FALSE
+        rurl_params = strip, clean = FALSE
       ),
       "`redirect_urls_df`.*example.com/a/"
     )
@@ -1031,7 +987,7 @@ describe("simulate_changes changeset identity under URL cleaning", {
       result <- simulate_changes(
         sim_url_edges(),
         remove_urls = sim_shout("b"),
-        preset = list(clean_edge_urls = FALSE)
+        preset = list(clean_urls = FALSE)
       ),
       "`remove_urls`.*EXAMPLE.com/b"
     )
@@ -1059,7 +1015,7 @@ describe("simulate_changes changeset identity under URL cleaning", {
     }
   })
 
-  it("reads cleaning flags spelled as pagerank() abbreviations", {
+  it("reads the cleaning switch spelled as a pagerank() abbreviation", {
     raw_edges <- data.frame(
       from = c(sim_u(c("", "", "a")), sim_shout("b"), sim_u(c("c", "d"))),
       to = c(sim_u("a"), sim_shout("b"), sim_shout("b"), sim_u("c"),
@@ -1067,12 +1023,12 @@ describe("simulate_changes changeset identity under URL cleaning", {
     )
     result <- simulate_changes(
       raw_edges,
-      remove_urls = sim_shout("b"), clean_edge = FALSE
+      remove_urls = sim_shout("b"), clean = FALSE
     )
-    before_raw <- pagerank(raw_edges, clean_edge_urls = FALSE)
+    before_raw <- pagerank(raw_edges, clean_urls = FALSE)
     after_raw <- pagerank(
       raw_edges,
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       status_df = data.frame(url = sim_shout("b"), status_code = 404L)
     )
     expect_standalone_match(result, before_raw, after_raw)
@@ -1133,24 +1089,16 @@ describe("simulate_changes changeset identity under URL cleaning", {
     expect_identical(attr(result, "manifest")$unknown_targets, add$to[1:2])
   })
 
-  it("keys redirects under clean_redirect_urls, not clean_edge_urls", {
+  it("keys redirects on the raw string when cleaning is off", {
     redir <- data.frame(from = sim_shout("a"), to = sim_u("b"))
-    result <- simulate_changes(
-      sim_url_edges(),
-      redirect_urls_df = redir, clean_edge_urls = FALSE
+    expect_warning(
+      result <- sim_run(FALSE, redirect_urls_df = redir),
+      "`redirect_urls_df`.*EXAMPLE.com/a"
     )
-    before_raw <- pagerank(sim_url_edges(), clean_edge_urls = FALSE)
-    # The cleaned redirect source is the raw node a: a is retired.
-    after_edges <- data.frame(
-      from = sim_u(c("", "", "b", "c", "d")),
-      to = sim_u(c("a", "b", "c", "", "b"))
-    )
-    after <- pagerank(
-      after_edges,
-      redirects_df = redir, clean_edge_urls = FALSE
-    )
-    expect_standalone_match(result, before_raw, after)
-    expect_true(is.na(result$pagerank_proposed[result$node_name == sim_u("a")]))
+    # The other spelling is another page: a keeps its links.
+    raw <- pagerank(sim_url_edges(), clean_urls = FALSE)
+    expect_equal(result$pagerank_baseline, result$pagerank_proposed)
+    expect_equal(attr(result, "proposed")$pagerank, raw$pagerank)
   })
 
   check_removal <- function(raw, keys, params) {
@@ -1215,7 +1163,7 @@ describe("simulate_changes changeset identity under URL cleaning", {
     )
     args <- .apply_removed_status(
       list(status_df = status), sim_shout("b"), sim_u("b"),
-      .simulate_identity(list())$edge
+      .simulate_identity(list())$page
     )
     expect_identical(
       args$status_df,

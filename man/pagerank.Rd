@@ -7,9 +7,24 @@
 pagerank(
   edge_list_df,
   redirects_df = NULL,
-  clean_edge_urls = TRUE,
-  clean_redirect_urls = TRUE,
+  canonicals_df = NULL,
+  indexability_df = NULL,
+  status_df = NULL,
+  prior_df = NULL,
+  clean_urls = TRUE,
   rurl_params = list(),
+  duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
+    "prune_source", "resolve_if_consistent"),
+  loop_handling = c("error", "prune_loop", "break_arrow"),
+  canonical_duplicate_from_policy = c("strict", "first_wins", "last_wins",
+    "most_frequent", "prune_source", "resolve_if_consistent"),
+  canonical_loop_handling = c("error", "prune_loop", "break_arrow"),
+  canonical_conflict_policy = c("redirect_wins", "error", "canonical_wins"),
+  out_of_scope_fold = c("relabel", "keep", "leak"),
+  keep_domains = NULL,
+  exclude_domains = NULL,
+  keep_hosts = NULL,
+  exclude_hosts = NULL,
   self_loops = c("drop", "keep"),
   drop_isolates_flag = TRUE,
   reverse = FALSE,
@@ -28,35 +43,7 @@ pagerank(
   duplicate_edge_policy = c("collapse", "count_instances"),
   nofollow_col = NULL,
   nofollow_action = c("evaporate", "drop", "keep"),
-  indexability_df = NULL,
-  indexability_url_col = "url",
-  indexability_status_col = "indexability_status",
-  status_df = NULL,
-  status_url_col = "url",
-  status_col = "status_code",
   robots_blocked_action = c("show", "vanish"),
-  edge_from_col = "from",
-  edge_to_col = "to",
-  redirect_from_col = "from",
-  redirect_to_col = "to",
-  duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
-    "prune_source", "resolve_if_consistent"),
-  loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonicals_df = NULL,
-  canonical_from_col = "from",
-  canonical_to_col = "to",
-  clean_canonical_urls = TRUE,
-  canonical_duplicate_from_policy = c("strict", "first_wins", "last_wins",
-    "most_frequent", "prune_source", "resolve_if_consistent"),
-  canonical_loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonical_conflict_policy = c("redirect_wins", "error", "canonical_wins"),
-  out_of_scope_fold = c("relabel", "keep", "leak"),
-  keep_domains = NULL,
-  exclude_domains = NULL,
-  keep_hosts = NULL,
-  exclude_hosts = NULL,
-  prior_df = NULL,
-  prior_url_col = "url",
   prior_weight_col = "weight",
   prior_transform = c("none", "log", "percentile", "minmax", "zipf", "rank_linear"),
   prior_alpha = 0,
@@ -69,8 +56,9 @@ pagerank(
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, typically with
-columns like "from" and "to". Edges are expected to be page-to-page
+\item{edge_list_df}{A data frame with one row per link, from the page in
+column \code{from} to the page in column \code{to}. Edges are expected to be
+page-to-page
 hyperlinks: \code{pagerank()} is graph-agnostic and treats every endpoint as a
 node, so resource links (images, CSS, JS, and other non-HTML references)
 must be filtered upstream or they collect authority as ordinary vertices.
@@ -78,15 +66,54 @@ must be filtered upstream or they collect authority as ordinary vertices.
 \code{\link[=sf_graph_eligible]{sf_graph_eligible()}} (\code{Hyperlink} only); a hand-built or non-SF edge list
 should apply the same hyperlink-only filter before scoring.}
 
-\item{redirects_df}{An optional data frame for redirect rules, with the
-columns \code{redirect_from_col} and \code{redirect_to_col} name ("from" and "to"
-by default). \code{NULL} (default) or no rows means no redirects.}
+\item{redirects_df}{An optional data frame of redirects, with the columns
+\code{from} and \code{to}. \code{NULL} (default) or no rows means no redirects.}
 
-\item{clean_edge_urls}{Logical, whether to clean URLs in the edge list.
-Defaults to TRUE.}
+\item{canonicals_df}{An optional data frame of declared \code{rel=canonical}
+links, with the columns \code{from} (a page) and \code{to} (the canonical it
+declares).
+Default \code{NULL} (opt-in; the default preserves current behavior).
+Canonicals are a \strong{distinct, advisory} signal from enforced 3xx
+\code{redirects_df}: they are tracked separately and audited via
+\code{\link[=audit_canonicals]{audit_canonicals()}} / \code{\link[=audit_fold]{audit_fold()}}, then folded into the same composed
+map as redirects (see \code{\link[=build_fold_map]{build_fold_map()}}). Self-canonicals drop as no-ops.}
 
-\item{clean_redirect_urls}{Logical, whether to clean URLs in the redirect
-list. Defaults to TRUE. Only effective if \code{redirects_df} is provided.}
+\item{indexability_df}{Optional data frame mapping URLs to their indexability
+status (e.g., from an SEO crawl export), with the columns \code{url} and
+\code{indexability_status}. Statuses are comma-separated strings. Recognized are
+\code{"Blocked by robots.txt"} and \code{"noindex"} (the latter in any case). See
+Details.}
+
+\item{status_df}{Optional data frame mapping URLs to their HTTP response
+status code (e.g., from an SEO crawl export), with the columns \code{url} and
+\code{status_code}. Codes are integers or text that reads as one. Codes in
+\code{400:599} mark a page response-dead, which would otherwise be scored as an
+ordinary live vertex. See the "HTTP response status" section in Details.}
+
+\item{prior_df}{Optional per-URL external-authority prior for TIPR
+(authority-weighted teleport). A data frame with the column \code{url} and a
+numeric column \code{weight}. The prior URLs are canonicalized with the same
+\code{rurl_params} and folded through the same redirect map as the edges,
+weights for URLs that coalesce are summed, and the result is aligned to the
+final vertex set via \code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} and passed to
+\code{igraph::page_rank(personalized = )}. Default \code{NULL} (uniform teleport).
+
+The weight column must be an \strong{additive raw count} — the redirect fold
+sums it (see \code{prior_weight_col}), which is only meaningful for quantities
+that add when URLs coalesce. This keeps the prior \strong{source-agnostic}: the
+default is Ahrefs \strong{referring domains}, but any backlink-source count is a
+drop-in swap (Ahrefs \emph{links-to-target} or \emph{dofollow-only referring
+domains}; SEMrush backlink/referring-domain counts; or even non-backlink
+counts such as GA4 entrances), simply by pointing \code{prior_weight_col} at it.
+Do \strong{not} pass a calculated authority \emph{score} (Ahrefs UR / DR, or any
+0–100 rating): scores are not additive (folding two redirect variants is a
+\code{max}, not a \code{sum}), and a per-URL score like UR is itself a PageRank-style
+metric — using it as a teleport prior for PageRank is circular. See
+\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} for the full contract.}
+
+\item{clean_urls}{Logical, whether to clean the URLs of every table given.
+Default \code{TRUE}. To clean only some tables, run \code{\link[=clean_url_columns]{clean_url_columns()}} on
+those and set \code{clean_urls = FALSE}.}
 
 \item{rurl_params}{A list of parameters to pass to \code{rurl::clean_url}.
 Defaults to an empty list. \code{protocol_handling} defaults to \code{"keep"} and
@@ -97,6 +124,89 @@ spellings of an internationalized (IDN) host; for \code{"keep"} see
 domain-filtering step so its comparisons stay consistent with the cleaned
 node keys. (Registrable-domain matching is encoding-independent, so this
 only matters if host-level filtering is involved.)}
+
+\item{duplicate_from_policy}{How to handle conflicting redirects in
+\code{redirects_df}. Passed through to \code{\link[=resolve_redirects]{resolve_redirects()}}. Default
+\code{"strict"} (error on conflicts). See \code{\link[=resolve_redirects]{resolve_redirects()}} for all
+available policies.}
+
+\item{loop_handling}{How to handle redirect cycles. Passed through to
+\code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"error"}. See \code{\link[=resolve_redirects]{resolve_redirects()}} for
+all available policies.}
+
+\item{canonical_duplicate_from_policy}{How to handle a canonical source that
+declares multiple distinct canonicals. Reuses the \code{duplicate_from_policy}
+enum (see \code{\link[=resolve_redirects]{resolve_redirects()}}). Default \code{"strict"}.}
+
+\item{canonical_loop_handling}{How to handle cycles among declared
+canonicals. Reuses the \code{loop_handling} enum. Default \code{"error"}.}
+
+\item{canonical_conflict_policy}{How to resolve a redirect-vs-canonical
+disagreement on the \strong{same source} URL. One of \code{"redirect_wins"} (default;
+the 3xx wins and the canonical on a redirecting source is ignored and
+flagged), \code{"error"} (error on genuine disagreement), or \code{"canonical_wins"}
+(the declared canonical wins for that source, still flagged). See
+\code{\link[=build_fold_map]{build_fold_map()}}.}
+
+\item{out_of_scope_fold}{Policy for composed fold-map entries whose
+\strong{target} (the representative a source folds onto) is not itself a crawled
+node. The crawled node set is the unique, non-\code{NA} edge endpoints captured
+immediately before folding (indexability URLs are not part of scope). Such
+an out-of-scope fold relabels a crawled page onto an uncrawled
+URL, inventing a phantom vertex (e.g. a staging crawl whose canonicals all
+point at the uncrawled production domain). One of:
+\describe{
+\item{\code{"relabel"}}{(Default) Apply the full fold map unchanged,
+relabeling crawled sources onto their out-of-scope targets. Preserves
+historical behavior. A message counts the pages that a canonical
+renames this way.}
+\item{\code{"keep"}}{Drop the out-of-scope entries from the fold map before
+applying it, so crawled source nodes retain their as-crawled identity.
+The same filtered map is applied to the TIPR prior fold, keeping edges
+and prior in one namespace.}
+\item{\code{"leak"}}{Treat each such crawled source like an external redirect:
+route it onto a synthetic \strong{leak sink} node (distinct from the
+nofollow sink) so the equity flowing INTO it leaves the measured graph
+("these pages won't rank; equity goes elsewhere"). The source's own
+teleport prior is routed to the sink too. The evaporated equity is
+reported as \strong{leaked mass} in the \code{mass} section of the
+\code{transition_audit} (\code{reported + sink + hidden + leaked = 1}). The leak
+sink is created whenever there is at least one out-of-scope fold,
+regardless of \code{nofollow_action}.}
+}
+Regardless of policy, the count and list of out-of-scope folds (source,
+target, signal) are recorded in the \code{fold} section of the
+\code{transition_audit} object. See \link{transition_audit}.}
+
+\item{keep_domains}{Optional character vector of domains to keep, such as
+\code{"example.com"}, which covers the domain and every subdomain. Only links
+with both endpoints on a kept domain or host stay. Useful for restricting
+to internal links. Default \code{NULL} (no filter). A value that cannot be used,
+such as \code{"*.example.com"} or \code{"www.example.com"}, is an error. See the
+"Domains and hosts" section of \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} for the rules
+and examples.
+
+\strong{Ordering:} filtering runs \emph{after} redirect/canonical folding, so it
+scopes the post-fold (canonical) namespace, not the crawled input. If an
+out-of-scope canonical/redirect rewrites the crawled domain onto a
+different one, filtering on the crawled domain matches nothing (an empty
+graph). To scope the INPUT you crawled, run \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} on
+the edge list \emph{before} calling \code{pagerank()}.}
+
+\item{exclude_domains}{Optional character vector of domains to exclude, each
+with every subdomain. Links with either endpoint on one of them are
+removed, whatever is kept. Like \code{keep_domains}, this filters the post-fold
+namespace (see the ordering note above). Default \code{NULL} (no exclusion).}
+
+\item{keep_hosts}{Optional character vector of hosts to keep, each exactly
+one host, such as \code{"www.example.com"}. Kept hosts and kept domains add up.
+Hosts are matched under the same canonicalization profile as cleaning, so
+IDN folding (\code{host_encoding} in \code{rurl_params}) applies consistently.
+Default \code{NULL}.}
+
+\item{exclude_hosts}{Optional character vector of hosts to exclude, each
+exactly one host. Links with either endpoint on one of them are removed,
+whatever is kept. Default \code{NULL}.}
 
 \item{self_loops}{A character string specifying how to handle self-loops.
 Either "drop" (default) or "keep".}
@@ -253,29 +363,6 @@ budget among themselves.}
 receive their allocated shares.}
 }}
 
-\item{indexability_df}{Optional data frame mapping URLs to their indexability
-status (e.g., from an SEO crawl export). See Details.}
-
-\item{indexability_url_col}{Name of the URL column in \code{indexability_df}.
-Default \code{"url"}.}
-
-\item{indexability_status_col}{Name of the status column in
-\code{indexability_df}. Default \code{"indexability_status"}. Values are
-comma-separated strings; recognized statuses are \code{"Blocked by robots.txt"}
-and \code{"noindex"} (case-insensitive for noindex).}
-
-\item{status_df}{Optional data frame mapping URLs to their HTTP response
-status code (e.g., from an SEO crawl export). Lets \code{pagerank()} recognize
-response-dead pages, which would otherwise be scored as ordinary live
-vertices. See the "HTTP response status" section in Details.}
-
-\item{status_url_col}{Name of the URL column in \code{status_df}. Default
-\code{"url"}.}
-
-\item{status_col}{Name of the HTTP status-code column in \code{status_df}.
-Default \code{"status_code"}. Values are HTTP status codes (integer, or
-coercible to integer); codes in \code{400:599} mark a page response-dead.}
-
 \item{robots_blocked_action}{How to present robots.txt-blocked pages in
 results. Both values route the page's throughput to the shared waste sink
 (no self-loop); they differ only in whether the page itself is shown. One
@@ -289,135 +376,10 @@ stationary mass is booked as hidden (their throughput still evaporates
 to the sink).}
 }}
 
-\item{edge_from_col, edge_to_col}{Names of from/to columns in \code{edge_list_df}.}
-
-\item{redirect_from_col, redirect_to_col}{Names of from/to columns in
-\code{redirects_df}.}
-
-\item{duplicate_from_policy}{How to handle conflicting redirects in
-\code{redirects_df}. Passed through to \code{\link[=resolve_redirects]{resolve_redirects()}}. Default
-\code{"strict"} (error on conflicts). See \code{\link[=resolve_redirects]{resolve_redirects()}} for all
-available policies.}
-
-\item{loop_handling}{How to handle redirect cycles. Passed through to
-\code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"error"}. See \code{\link[=resolve_redirects]{resolve_redirects()}} for
-all available policies.}
-
-\item{canonicals_df}{An optional data frame of declared \code{rel=canonical}
-links, with \code{from}/\code{to} columns (or as set by \code{canonical_from_col} /
-\code{canonical_to_col}) pairing a source URL with the canonical it declares.
-Default \code{NULL} (opt-in; the default preserves current behavior).
-Canonicals are a \strong{distinct, advisory} signal from enforced 3xx
-\code{redirects_df}: they are tracked separately and audited via
-\code{\link[=audit_canonicals]{audit_canonicals()}} / \code{\link[=audit_fold]{audit_fold()}}, then folded into the same composed
-map as redirects (see \code{\link[=build_fold_map]{build_fold_map()}}). Self-canonicals drop as no-ops.}
-
-\item{canonical_from_col, canonical_to_col}{From/to columns in
-\code{canonicals_df}. Default \code{"from"} / \code{"to"}.}
-
-\item{clean_canonical_urls}{Logical, whether to clean URLs in \code{canonicals_df}
-using the same resolved \code{rurl_params} profile as edge and redirect
-cleaning. Default \code{TRUE}. Only effective when \code{canonicals_df} is provided.}
-
-\item{canonical_duplicate_from_policy}{How to handle a canonical source that
-declares multiple distinct canonicals. Reuses the \code{duplicate_from_policy}
-enum (see \code{\link[=resolve_redirects]{resolve_redirects()}}). Default \code{"strict"}.}
-
-\item{canonical_loop_handling}{How to handle cycles among declared
-canonicals. Reuses the \code{loop_handling} enum. Default \code{"error"}.}
-
-\item{canonical_conflict_policy}{How to resolve a redirect-vs-canonical
-disagreement on the \strong{same source} URL. One of \code{"redirect_wins"} (default;
-the 3xx wins and the canonical on a redirecting source is ignored and
-flagged), \code{"error"} (error on genuine disagreement), or \code{"canonical_wins"}
-(the declared canonical wins for that source, still flagged). See
-\code{\link[=build_fold_map]{build_fold_map()}}.}
-
-\item{out_of_scope_fold}{Policy for composed fold-map entries whose
-\strong{target} (the representative a source folds onto) is not itself a crawled
-node. The crawled node set is the unique, non-\code{NA} edge endpoints captured
-immediately before folding (indexability URLs are not part of scope). Such
-an out-of-scope fold relabels a crawled page onto an uncrawled
-URL, inventing a phantom vertex (e.g. a staging crawl whose canonicals all
-point at the uncrawled production domain). One of:
-\describe{
-\item{\code{"relabel"}}{(Default) Apply the full fold map unchanged,
-relabeling crawled sources onto their out-of-scope targets. Preserves
-historical behavior. A message counts the pages that a canonical
-renames this way.}
-\item{\code{"keep"}}{Drop the out-of-scope entries from the fold map before
-applying it, so crawled source nodes retain their as-crawled identity.
-The same filtered map is applied to the TIPR prior fold, keeping edges
-and prior in one namespace.}
-\item{\code{"leak"}}{Treat each such crawled source like an external redirect:
-route it onto a synthetic \strong{leak sink} node (distinct from the
-nofollow sink) so the equity flowing INTO it leaves the measured graph
-("these pages won't rank; equity goes elsewhere"). The source's own
-teleport prior is routed to the sink too. The evaporated equity is
-reported as \strong{leaked mass} in the \code{mass} section of the
-\code{transition_audit} (\code{reported + sink + hidden + leaked = 1}). The leak
-sink is created whenever there is at least one out-of-scope fold,
-regardless of \code{nofollow_action}.}
-}
-Regardless of policy, the count and list of out-of-scope folds (source,
-target, signal) are recorded in the \code{fold} section of the
-\code{transition_audit} object. See \link{transition_audit}.}
-
-\item{keep_domains}{Optional character vector of domains to keep, such as
-\code{"example.com"}, which covers the domain and every subdomain. Only links
-with both endpoints on a kept domain or host stay. Useful for restricting
-to internal links. Default \code{NULL} (no filter). A value that cannot be used,
-such as \code{"*.example.com"} or \code{"www.example.com"}, is an error. See the
-"Domains and hosts" section of \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} for the rules
-and examples.
-
-\strong{Ordering:} filtering runs \emph{after} redirect/canonical folding, so it
-scopes the post-fold (canonical) namespace, not the crawled input. If an
-out-of-scope canonical/redirect rewrites the crawled domain onto a
-different one, filtering on the crawled domain matches nothing (an empty
-graph). To scope the INPUT you crawled, run \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} on
-the edge list \emph{before} calling \code{pagerank()}.}
-
-\item{exclude_domains}{Optional character vector of domains to exclude, each
-with every subdomain. Links with either endpoint on one of them are
-removed, whatever is kept. Like \code{keep_domains}, this filters the post-fold
-namespace (see the ordering note above). Default \code{NULL} (no exclusion).}
-
-\item{keep_hosts}{Optional character vector of hosts to keep, each exactly
-one host, such as \code{"www.example.com"}. Kept hosts and kept domains add up.
-Hosts are matched under the same canonicalization profile as cleaning, so
-IDN folding (\code{host_encoding} in \code{rurl_params}) applies consistently.
-Default \code{NULL}.}
-
-\item{exclude_hosts}{Optional character vector of hosts to exclude, each
-exactly one host. Links with either endpoint on one of them are removed,
-whatever is kept. Default \code{NULL}.}
-
-\item{prior_df}{Optional per-URL external-authority prior for TIPR
-(authority-weighted teleport). A data frame with one row per URL and a
-numeric weight. The prior URLs are canonicalized with the same
-\code{rurl_params} and folded through the same redirect map as the edges,
-weights for URLs that coalesce are summed, and the result is aligned to the
-final vertex set via \code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} and passed to
-\code{igraph::page_rank(personalized = )}. Default \code{NULL} (uniform teleport).
-
-The weight column must be an \strong{additive raw count} — the redirect fold
-sums it (see \code{prior_weight_col}), which is only meaningful for quantities
-that add when URLs coalesce. This keeps the prior \strong{source-agnostic}: the
-default is Ahrefs \strong{referring domains}, but any backlink-source count is a
-drop-in swap (Ahrefs \emph{links-to-target} or \emph{dofollow-only referring
-domains}; SEMrush backlink/referring-domain counts; or even non-backlink
-counts such as GA4 entrances), simply by pointing \code{prior_weight_col} at it.
-Do \strong{not} pass a calculated authority \emph{score} (Ahrefs UR / DR, or any
-0–100 rating): scores are not additive (folding two redirect variants is a
-\code{max}, not a \code{sum}), and a per-URL score like UR is itself a PageRank-style
-metric — using it as a teleport prior for PageRank is circular. See
-\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} for the full contract.}
-
-\item{prior_url_col, prior_weight_col}{Column names in \code{prior_df}. Defaults
-\code{"url"} / \code{"weight"}. Swapping \code{prior_weight_col} between additive count
-columns is the supported way to A/B alternative authority metrics (e.g. via
-\code{\link[=pagerank_grid]{pagerank_grid()}}); see \code{prior_df} for which metrics qualify.}
+\item{prior_weight_col}{Name of the weight column in \code{prior_df}. Default
+\code{"weight"}. Swapping it between additive count columns is the supported way
+to A/B alternative authority metrics (e.g. via \code{\link[=pagerank_grid]{pagerank_grid()}}); see
+\code{prior_df} for which metrics qualify.}
 
 \item{prior_transform}{How to shape raw authority before it becomes teleport
 mass. One of \code{"none"} (default, faithful linear share), \code{"log"},
@@ -632,16 +594,15 @@ page's throughput to the sink.
 page is both robots-blocked and noindex, it is treated as robots-blocked.
 
 \strong{Which row counts:} URLs in \code{indexability_df} and \code{status_df} are cleaned
-with the same \code{clean_edge_urls} and \code{rurl_params} settings as edge URLs, so
-several rows can name one page. The page's own row decides: the one spelled
-exactly like its name in the result. Cleaning rewrites some normal
-addresses, such as \verb{/s?q=a+b}, so if no row has the exact name, a row with
-the page's normal address and all its parameters is its own. Other
-spellings, such as \verb{/x?utm_source=a}, \verb{/x#top} or \verb{https://EXAMPLE.com/x}
-for \verb{/x}, count only when the page has no row of its own. If several rows
-count, the worst one applies. An own row with a blank indexability status
-keeps its page \code{live}; a row without a status code is skipped. With
-\code{clean_edge_urls = FALSE} only the exact spelling matches.
+with the same settings as edge URLs, so several rows can name one page. The
+page's own row decides: the one spelled exactly like its name in the result.
+Cleaning rewrites some normal addresses, such as \verb{/s?q=a+b}, so if no row
+has the exact name, a row with the page's normal address and all its
+parameters is its own. Other spellings, such as \verb{/x?utm_source=a}, \verb{/x#top}
+or \verb{https://EXAMPLE.com/x} for \verb{/x}, count only when the page has no row of
+its own. If several rows count, the worst one applies. An own row with a
+blank indexability status keeps its page \code{live}; a row without a status code
+is skipped. With \code{clean_urls = FALSE} only the exact spelling matches.
 }
 
 \subsection{HTTP response status}{
@@ -765,13 +726,10 @@ pr_full <- pagerank(
 )
 print(pr_full)
 
-# Run without URL cleaning for edges
+# Run without URL cleaning
 # (warning expected if query params present)
-pr_no_edge_clean <- pagerank(
-  edges,
-  redirects_df = redirects, clean_edge_urls = FALSE
-)
-print(pr_no_edge_clean)
+pr_no_clean <- pagerank(edges, redirects_df = redirects, clean_urls = FALSE)
+print(pr_no_clean)
 
 # Keep isolates
 edges_isol <- rbind(edges, data.frame(from = "ISO", to = "LAND"))
@@ -785,7 +743,7 @@ edges_nf <- data.frame(
 )
 pr_nf <- pagerank(edges_nf,
   nofollow_col = "nofollow",
-  nofollow_action = "evaporate", clean_edge_urls = FALSE
+  nofollow_action = "evaporate", clean_urls = FALSE
 )
 print(pr_nf)
 

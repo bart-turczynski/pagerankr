@@ -12,7 +12,7 @@ edges <- data.frame(from = sample(urls, 50000, replace = TRUE),
                     to = sample(urls, 50000, replace = TRUE))
 grid <- setNames(lapply(c(.7, .8, .85, .9, .95), function(d) list(damping = d)),
                  letters[1:5])
-run_grid <- function() pagerank_grid(edges, grid, clean_edge_urls = FALSE,
+run_grid <- function() pagerank_grid(edges, grid, clean_urls = FALSE,
                                     self_loops = "drop", duplicate_edge_policy = "collapse")
 ```
 

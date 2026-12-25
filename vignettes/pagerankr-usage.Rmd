@@ -242,7 +242,7 @@ edges <- data.frame(
 pr_evap <- pagerank(edges,
   nofollow_col = "nofollow",
   nofollow_action = "evaporate",
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(pr_evap)
 
@@ -250,7 +250,7 @@ print(pr_evap)
 pr_drop <- pagerank(edges,
   nofollow_col = "nofollow",
   nofollow_action = "drop",
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(pr_drop)
 ```
@@ -286,7 +286,7 @@ idx_status <- data.frame(
 
 pr <- pagerank(edges,
   indexability_df = idx_status,
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(pr)
 ```
@@ -313,7 +313,7 @@ idx_status <- data.frame(
 pr_show <- pagerank(edges,
   indexability_df = idx_status,
   robots_blocked_action = "show",
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(pr_show)
 
@@ -321,7 +321,7 @@ print(pr_show)
 pr_vanish <- pagerank(edges,
   indexability_df = idx_status,
   robots_blocked_action = "vanish",
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(pr_vanish)
 ```
@@ -342,7 +342,7 @@ edges <- data.frame(
   weight = c(3, 1, 1)
 )
 
-pr <- pagerank(edges, weight_col = "weight", clean_edge_urls = FALSE)
+pr <- pagerank(edges, weight_col = "weight", clean_urls = FALSE)
 print(pr)
 ```
 
@@ -398,7 +398,7 @@ edges <- data.frame(
 )
 
 # A only points out (pure hub); C is only pointed to (pure authority).
-hits(edges, clean_edge_urls = FALSE)
+hits(edges, clean_urls = FALSE)
 ```
 
 Scores are scaled so each maximum is `1` (`scale = TRUE`, the conventional HITS
@@ -430,7 +430,7 @@ edges <- data.frame(
 )
 
 # A only points out (pure hub); C is only pointed to (pure authority).
-salsa(edges, clean_edge_urls = FALSE)
+salsa(edges, clean_urls = FALSE)
 ```
 
 Each side is a probability distribution that sums to `1`. When the bipartite
@@ -458,8 +458,8 @@ edges <- data.frame(
   to = c("B", "C", "D", "A")
 )
 
-pr_85 <- pagerank(edges, damping = 0.85, clean_edge_urls = FALSE)
-pr_90 <- pagerank(edges, damping = 0.90, clean_edge_urls = FALSE)
+pr_85 <- pagerank(edges, damping = 0.85, clean_urls = FALSE)
+pr_90 <- pagerank(edges, damping = 0.90, clean_urls = FALSE)
 
 diff <- compare_pagerank(pr_85, pr_90, label_a = "d=0.85", label_b = "d=0.90")
 print(diff)
@@ -479,7 +479,7 @@ edges <- data.frame(
 )
 
 grid <- auto_grid(damping = c(0.75, 0.85, 0.95))
-results <- pagerank_grid(edges, params_grid = grid, clean_edge_urls = FALSE)
+results <- pagerank_grid(edges, params_grid = grid, clean_urls = FALSE)
 
 # Analyze distribution metrics across the grid
 analysis <- analyze_pagerank_grid(results)
@@ -491,7 +491,7 @@ print(analysis)
 Standalone metrics for any PageRank vector:
 
 ```{r metrics}
-pr <- pagerank(edges, clean_edge_urls = FALSE)
+pr <- pagerank(edges, clean_urls = FALSE)
 cat("Gini coefficient:", pr_gini(pr$pagerank), "\n")
 cat("Entropy:", pr_entropy(pr$pagerank), "\n")
 cat("Top-1 share:", pr_top_k_share(pr$pagerank, k = 1), "\n")
@@ -515,7 +515,7 @@ impact <- simulate_changes(
   add_links_df = data.frame(
     from = "Blog", to = "About"
   ),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(impact)
 ```
@@ -528,7 +528,7 @@ impact_remove <- simulate_changes(
   remove_links_df = data.frame(
     from = "Home", to = "Blog"
   ),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(impact_remove)
 ```
@@ -556,7 +556,7 @@ impact_redirect <- simulate_changes(
   redirect_urls_df = data.frame(
     from = "OldPage", to = "About"
   ),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(impact_redirect)
 ```
@@ -584,7 +584,7 @@ impact_all <- simulate_changes(
   remove_links_df = data.frame(
     from = "Home", to = "Blog"
   ),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(impact_all)
 ```
@@ -661,7 +661,7 @@ stab <- pagerank_stability(
   alphas            = c(0.75, 0.80, 0.85, 0.90, 0.95),
   reference         = 0.85,
   top_k             = 4,
-  clean_edge_urls   = FALSE
+  clean_urls        = FALSE
 )
 print(stab)
 
@@ -725,7 +725,7 @@ topics <- list(
 tspr <- topic_sensitive_pagerank(
   edge_list_df    = edges,
   topics          = topics,
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 
 print(tspr)
@@ -882,17 +882,11 @@ sm <- smooth_transitions(
 )
 
 # 3. Run PageRank using smoothed probabilities as edge weights
-pr <- pagerank(
-  sm,
-  edge_from_col  = "from",
-  edge_to_col    = "to",
-  weight_col     = "prob",
-  clean_edge_urls = FALSE
-)
+pr <- pagerank(sm, weight_col = "prob", clean_urls = FALSE)
 print(pr)
 ```
 
-`clean_edge_urls = FALSE` is used throughout because the synthetic URLs are
+`clean_urls = FALSE` is used throughout because the synthetic URLs are
 already normalized; set it to `TRUE` when feeding real GA4 `page_location`
 values that may contain query strings or fragments.
 

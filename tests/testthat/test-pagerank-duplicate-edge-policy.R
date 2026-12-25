@@ -21,8 +21,8 @@ test_that("default collapse preserves duplicate-unweighted behavior", {
     to = c("B", "C", "A", "A")
   )
 
-  pr_default <- pagerank(edges_dup, clean_edge_urls = FALSE)
-  pr_collapsed <- pagerank(edges_collapsed, clean_edge_urls = FALSE)
+  pr_default <- pagerank(edges_dup, clean_urls = FALSE)
+  pr_collapsed <- pagerank(edges_collapsed, clean_urls = FALSE)
 
   expect_same_scores(pr_default, pr_collapsed)
 
@@ -45,12 +45,12 @@ test_that("count_instances gives repeated links extra transition mass", {
   pr_counted <- pagerank(
     edges_dup,
     duplicate_edge_policy = "count_instances",
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   pr_weighted <- pagerank(
     edges_weighted,
     weight_col = "w",
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
 
   expect_same_scores(pr_counted, pr_weighted)
@@ -84,12 +84,12 @@ test_that("count_instances sums duplicate weight_col values", {
     edges,
     weight_col = "w",
     duplicate_edge_policy = "count_instances",
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   pr_expected <- pagerank(
     expected,
     weight_col = "w",
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
 
   expect_same_scores(pr_counted, pr_expected)
@@ -123,15 +123,13 @@ test_that("redirect and canonical folding duplicates obey count_instances", {
     edges,
     redirects_df = redirects,
     canonicals_df = canonicals,
-    clean_edge_urls = FALSE,
-    clean_redirect_urls = FALSE,
-    clean_canonical_urls = FALSE,
+    clean_urls = FALSE,
     duplicate_edge_policy = "count_instances"
   )
   pr_expected <- pagerank(
     expected,
     weight_col = "w",
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
 
   expect_same_scores(pr_counted, pr_expected)
@@ -232,7 +230,7 @@ test_that("collapse keeps the followed link, then the highest weight", {
     nofollow = c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE)
   )
   run <- function(df, ...) {
-    pagerank(df, weight_col = "w", clean_edge_urls = FALSE, ...)
+    pagerank(df, weight_col = "w", clean_urls = FALSE, ...)
   }
   strongest <- function(w) {
     data.frame(from = c("A", "A", "B", "C"), to = c("B", "C", "A", "A"), w = w)
@@ -264,7 +262,7 @@ test_that("only the nofollow links of a pair lose their share", {
   run <- function(...) {
     pagerank(links,
       duplicate_edge_policy = "count_instances", nofollow_col = "nofollow",
-      clean_edge_urls = FALSE, ...
+      clean_urls = FALSE, ...
     )
   }
   # The same graph with the nofollow links of A -> B aimed at a page X of
@@ -286,7 +284,7 @@ test_that("only the nofollow links of a pair lose their share", {
   )
   expect_same_scores(
     run(weight_col = "w", nofollow_action = "drop"),
-    pagerank(dropped, weight_col = "w", clean_edge_urls = FALSE)
+    pagerank(dropped, weight_col = "w", clean_urls = FALSE)
   )
 
   # The audit still counts pairs.

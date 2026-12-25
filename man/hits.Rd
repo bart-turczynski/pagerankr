@@ -7,24 +7,12 @@
 hits(
   edge_list_df,
   redirects_df = NULL,
-  clean_edge_urls = TRUE,
-  clean_redirect_urls = TRUE,
+  canonicals_df = NULL,
+  clean_urls = TRUE,
   rurl_params = list(),
-  self_loops = c("drop", "keep"),
-  drop_isolates_flag = TRUE,
-  weight_col = NULL,
-  duplicate_edge_policy = c("collapse", "count_instances"),
-  edge_from_col = "from",
-  edge_to_col = "to",
-  redirect_from_col = "from",
-  redirect_to_col = "to",
   duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
     "prune_source", "resolve_if_consistent"),
   loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonicals_df = NULL,
-  canonical_from_col = "from",
-  canonical_to_col = "to",
-  clean_canonical_urls = TRUE,
   canonical_duplicate_from_policy = c("strict", "first_wins", "last_wins",
     "most_frequent", "prune_source", "resolve_if_consistent"),
   canonical_loop_handling = c("error", "prune_loop", "break_arrow"),
@@ -33,13 +21,18 @@ hits(
   exclude_domains = NULL,
   keep_hosts = NULL,
   exclude_hosts = NULL,
+  self_loops = c("drop", "keep"),
+  drop_isolates_flag = TRUE,
+  weight_col = NULL,
+  duplicate_edge_policy = c("collapse", "count_instances"),
   scale = TRUE,
   ...
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, typically with
-columns like "from" and "to". Edges are expected to be page-to-page
+\item{edge_list_df}{A data frame with one row per link, from the page in
+column \code{from} to the page in column \code{to}. Edges are expected to be
+page-to-page
 hyperlinks: \code{pagerank()} is graph-agnostic and treats every endpoint as a
 node, so resource links (images, CSS, JS, and other non-HTML references)
 must be filtered upstream or they collect authority as ordinary vertices.
@@ -47,15 +40,21 @@ must be filtered upstream or they collect authority as ordinary vertices.
 \code{\link[=sf_graph_eligible]{sf_graph_eligible()}} (\code{Hyperlink} only); a hand-built or non-SF edge list
 should apply the same hyperlink-only filter before scoring.}
 
-\item{redirects_df}{An optional data frame for redirect rules, with the
-columns \code{redirect_from_col} and \code{redirect_to_col} name ("from" and "to"
-by default). \code{NULL} (default) or no rows means no redirects.}
+\item{redirects_df}{An optional data frame of redirects, with the columns
+\code{from} and \code{to}. \code{NULL} (default) or no rows means no redirects.}
 
-\item{clean_edge_urls}{Logical, whether to clean URLs in the edge list.
-Defaults to TRUE.}
+\item{canonicals_df}{An optional data frame of declared \code{rel=canonical}
+links, with the columns \code{from} (a page) and \code{to} (the canonical it
+declares).
+Default \code{NULL} (opt-in; the default preserves current behavior).
+Canonicals are a \strong{distinct, advisory} signal from enforced 3xx
+\code{redirects_df}: they are tracked separately and audited via
+\code{\link[=audit_canonicals]{audit_canonicals()}} / \code{\link[=audit_fold]{audit_fold()}}, then folded into the same composed
+map as redirects (see \code{\link[=build_fold_map]{build_fold_map()}}). Self-canonicals drop as no-ops.}
 
-\item{clean_redirect_urls}{Logical, whether to clean URLs in the redirect
-list. Defaults to TRUE. Only effective if \code{redirects_df} is provided.}
+\item{clean_urls}{Logical, whether to clean the URLs of every table given.
+Default \code{TRUE}. To clean only some tables, run \code{\link[=clean_url_columns]{clean_url_columns()}} on
+those and set \code{clean_urls = FALSE}.}
 
 \item{rurl_params}{A list of parameters to pass to \code{rurl::clean_url}.
 Defaults to an empty list. \code{protocol_handling} defaults to \code{"keep"} and
@@ -67,28 +66,6 @@ domain-filtering step so its comparisons stay consistent with the cleaned
 node keys. (Registrable-domain matching is encoding-independent, so this
 only matters if host-level filtering is involved.)}
 
-\item{self_loops}{A character string specifying how to handle self-loops.
-Either "drop" (default) or "keep".}
-
-\item{drop_isolates_flag}{Logical, whether to drop isolated nodes before
-PageRank computation. Defaults to TRUE.}
-
-\item{weight_col}{Optional name of a numeric column in \code{edge_list_df}
-containing edge weights. Higher weights make edges more likely to be
-followed. If \code{NULL} (default), all edges have equal weight.}
-
-\item{duplicate_edge_policy}{How repeated \code{from -> to} rows are represented
-after URL cleaning, folding and domain filtering. \code{"collapse"} (default)
-keeps one edge per pair: with \code{weight_col}, the link with the highest
-weight. \code{"count_instances"} adds up the weights of the pair's links, or
-counts the links when there is no \code{weight_col}. The order of the rows
-never matters.}
-
-\item{edge_from_col, edge_to_col}{Names of from/to columns in \code{edge_list_df}.}
-
-\item{redirect_from_col, redirect_to_col}{Names of from/to columns in
-\code{redirects_df}.}
-
 \item{duplicate_from_policy}{How to handle conflicting redirects in
 \code{redirects_df}. Passed through to \code{\link[=resolve_redirects]{resolve_redirects()}}. Default
 \code{"strict"} (error on conflicts). See \code{\link[=resolve_redirects]{resolve_redirects()}} for all
@@ -97,22 +74,6 @@ available policies.}
 \item{loop_handling}{How to handle redirect cycles. Passed through to
 \code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"error"}. See \code{\link[=resolve_redirects]{resolve_redirects()}} for
 all available policies.}
-
-\item{canonicals_df}{An optional data frame of declared \code{rel=canonical}
-links, with \code{from}/\code{to} columns (or as set by \code{canonical_from_col} /
-\code{canonical_to_col}) pairing a source URL with the canonical it declares.
-Default \code{NULL} (opt-in; the default preserves current behavior).
-Canonicals are a \strong{distinct, advisory} signal from enforced 3xx
-\code{redirects_df}: they are tracked separately and audited via
-\code{\link[=audit_canonicals]{audit_canonicals()}} / \code{\link[=audit_fold]{audit_fold()}}, then folded into the same composed
-map as redirects (see \code{\link[=build_fold_map]{build_fold_map()}}). Self-canonicals drop as no-ops.}
-
-\item{canonical_from_col, canonical_to_col}{From/to columns in
-\code{canonicals_df}. Default \code{"from"} / \code{"to"}.}
-
-\item{clean_canonical_urls}{Logical, whether to clean URLs in \code{canonicals_df}
-using the same resolved \code{rurl_params} profile as edge and redirect
-cleaning. Default \code{TRUE}. Only effective when \code{canonicals_df} is provided.}
 
 \item{canonical_duplicate_from_policy}{How to handle a canonical source that
 declares multiple distinct canonicals. Reuses the \code{duplicate_from_policy}
@@ -157,6 +118,23 @@ Default \code{NULL}.}
 \item{exclude_hosts}{Optional character vector of hosts to exclude, each
 exactly one host. Links with either endpoint on one of them are removed,
 whatever is kept. Default \code{NULL}.}
+
+\item{self_loops}{A character string specifying how to handle self-loops.
+Either "drop" (default) or "keep".}
+
+\item{drop_isolates_flag}{Logical, whether to drop isolated nodes before
+PageRank computation. Defaults to TRUE.}
+
+\item{weight_col}{Optional name of a numeric column in \code{edge_list_df}
+containing edge weights. Higher weights make edges more likely to be
+followed. If \code{NULL} (default), all edges have equal weight.}
+
+\item{duplicate_edge_policy}{How repeated \code{from -> to} rows are represented
+after URL cleaning, folding and domain filtering. \code{"collapse"} (default)
+keeps one edge per pair: with \code{weight_col}, the link with the highest
+weight. \code{"count_instances"} adds up the weights of the pair's links, or
+counts the links when there is no \code{weight_col}. The order of the rows
+never matters.}
 
 \item{scale}{Logical, passed to \code{igraph::hits_scores()} via \code{\link[=compute_hits]{compute_hits()}}.
 \code{TRUE} (default) scales each score so its maximum is \code{1}; \code{FALSE} returns

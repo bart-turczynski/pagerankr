@@ -249,7 +249,7 @@ describe("HITS validation and defensive branches", {
     w_edges <- data.frame(
       from = c("A", "B"), to = c("B", "A"), w = c(2, 3)
     )
-    res <- hits(w_edges, weight_col = "w", clean_edge_urls = FALSE)
+    res <- hits(w_edges, weight_col = "w", clean_urls = FALSE)
     expect_true(all(c("A", "B") %in% res$node_name))
   })
 
@@ -293,7 +293,7 @@ describe("pagerank argument validation", {
 
   it("rejects a non-numeric `damping` (unit-interval assert)", {
     expect_error(
-      pagerank(edges, damping = "x", clean_edge_urls = FALSE),
+      pagerank(edges, damping = "x", clean_urls = FALSE),
       "between 0 and 1",
       fixed = TRUE
     )
@@ -304,7 +304,7 @@ describe("pagerank argument validation", {
       pagerank(
         edges,
         canonicals_df = data.frame(x = 1, y = 2),
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       ),
       "must have",
       fixed = TRUE
@@ -313,7 +313,7 @@ describe("pagerank argument validation", {
 
   it("rejects a non-data-frame prior_df", {
     expect_error(
-      pagerank(edges, prior_df = "x", clean_edge_urls = FALSE),
+      pagerank(edges, prior_df = "x", clean_urls = FALSE),
       "must be a data frame or NULL",
       fixed = TRUE
     )
@@ -322,9 +322,9 @@ describe("pagerank argument validation", {
   it("rejects prior_df missing the url column", {
     expect_error(
       pagerank(
-        edges, prior_df = data.frame(weight = 1), clean_edge_urls = FALSE
+        edges, prior_df = data.frame(weight = 1), clean_urls = FALSE
       ),
-      "not found in `prior_df`",
+      "`prior_df` must have the column `url`. It has `weight`.",
       fixed = TRUE
     )
   })
@@ -332,9 +332,9 @@ describe("pagerank argument validation", {
   it("rejects prior_df missing the weight column", {
     expect_error(
       pagerank(
-        edges, prior_df = data.frame(url = "A"), clean_edge_urls = FALSE
+        edges, prior_df = data.frame(url = "A"), clean_urls = FALSE
       ),
-      "not found in `prior_df`",
+      "`prior_df` has no column `weight` for the weights. It has `url`.",
       fixed = TRUE
     )
   })
@@ -344,9 +344,9 @@ describe("pagerank argument validation", {
       pagerank(
         edges,
         prior_df = data.frame(url = "A", weight = "x"),
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       ),
-      "must be a numeric column",
+      "The column `weight` of `prior_df` must be numeric",
       fixed = TRUE
     )
   })
@@ -356,14 +356,14 @@ describe("pagerank internal defensive helpers", {
   it(".duplicate_edge_audit_rows returns NULL without an instance-count col", {
     expect_null(
       .duplicate_edge_audit_rows(
-        data.frame(from = "a", to = "b", n = 1L), "from", "to", NULL, NULL
+        data.frame(from = "a", to = "b", n = 1L), NULL, NULL
       )
     )
   })
 
   it(".duplicate_edge_audit_rows returns an empty frame when nothing repeats", {
     out <- .duplicate_edge_audit_rows(
-      data.frame(from = "a", to = "b", n = 1L), "from", "to", "n", NULL
+      data.frame(from = "a", to = "b", n = 1L), "n", NULL
     )
     expect_equal(nrow(out), 0)
     expect_named(out, c("from", "to", "instance_count"))
@@ -377,9 +377,7 @@ describe("pagerank internal defensive helpers", {
           "noindex", "Blocked by robots.txt", "Blocked by robots.txt,noindex"
         )
       ),
-      indexability_url_col = "url",
-      indexability_status_col = "indexability_status",
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       effective_rurl_params = list()
     )
     expect_equal(res$noindex_urls, "A")
@@ -393,11 +391,8 @@ describe("pagerank internal defensive helpers", {
       edge_list_df = data.frame(from = "P", to = "Q"),
       prefold_nodes = c("P", "Q"),
       indexability_df = data.frame(url = "Z"),
-      indexability_url_col = "url",
-      clean_edge_urls = FALSE,
-      effective_rurl_params = list(),
-      from_col = "from",
-      to_col = "to"
+      clean_urls = FALSE,
+      effective_rurl_params = list()
     )
     expect_null(res)
   })
@@ -405,9 +400,8 @@ describe("pagerank internal defensive helpers", {
   it(".prepare_prior relabels leaked prior URLs onto the leak sink", {
     out <- .prepare_prior(
       prior_df = data.frame(url = "A", weight = 1),
-      prior_url_col = "url",
       prior_weight_col = "weight",
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       effective_rurl_params = list(),
       fold_map = character(0),
       used_leak_sink = TRUE,

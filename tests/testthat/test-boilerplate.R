@@ -23,8 +23,6 @@ apply_bp <- function(edges,
   pagerankr:::.pr_apply_boilerplate(
     edge_list_df = edges,
     container_col = container_col,
-    from_col = "from",
-    to_col = "to",
     boilerplate_threshold = threshold,
     min_container_pages = min_pages,
     boilerplate_weight = weight,

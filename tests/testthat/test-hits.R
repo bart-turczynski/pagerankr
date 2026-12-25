@@ -166,7 +166,7 @@ describe("hits wrapper", {
       data.frame(from = "A", to = "B"),
       data.frame(from = "ISO", to = "LAND")
     )
-    h <- hits(edges, drop_isolates_flag = FALSE, clean_edge_urls = FALSE)
+    h <- hits(edges, drop_isolates_flag = FALSE, clean_urls = FALSE)
     expect_true(all(c("A", "B", "ISO", "LAND") %in% h$node_name))
   })
 
@@ -187,7 +187,7 @@ describe("hits wrapper", {
     # A -> C twice should make C a stronger authority than B.
     h <- hits(edges,
       duplicate_edge_policy = "count_instances",
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     auth <- stats::setNames(h$authority, h$node_name)
     expect_gt(auth[["C"]], auth[["B"]])
@@ -272,31 +272,18 @@ describe("hits wrapper input validation", {
     )
   })
 
-  it("errors on a non-logical clean_canonical_urls", {
-    edges <- data.frame(from = "A", to = "B")
-    expect_error(
-      hits(edges, clean_canonical_urls = "yes"),
-      "single logical value"
-    )
-  })
-
   it("errors when nonempty canonicals_df is missing required columns", {
     edges <- data.frame(from = "A", to = "B")
     canonicals <- data.frame(bad_col = "A")
-    expect_error(hits(edges, canonicals_df = canonicals), "must have '")
-  })
-
-  it("errors on a non-logical clean_edge_urls", {
-    edges <- data.frame(from = "A", to = "B")
-    expect_error(hits(edges, clean_edge_urls = "yes"), "single logical value")
-  })
-
-  it("errors on a non-logical clean_redirect_urls", {
-    edges <- data.frame(from = "A", to = "B")
     expect_error(
-      hits(edges, clean_redirect_urls = "yes"),
-      "single logical value"
+      hits(edges, canonicals_df = canonicals),
+      "columns `from` and `to`. It has `bad_col`", fixed = TRUE
     )
+  })
+
+  it("errors on a non-logical clean_urls", {
+    edges <- data.frame(from = "A", to = "B")
+    expect_error(hits(edges, clean_urls = "yes"), "single logical value")
   })
 
   it("errors on a non-list rurl_params", {

@@ -120,7 +120,7 @@ describe("pagerank wrapper reverse = TRUE", {
       pr <- pagerank(
         edges,
         nofollow_col = "nofollow", nofollow_action = "drop",
-        reverse = TRUE, clean_edge_urls = FALSE
+        reverse = TRUE, clean_urls = FALSE
       )
     )
     expect_s3_class(pr, "data.frame")
@@ -135,7 +135,7 @@ describe("pagerank wrapper reverse = TRUE", {
       pagerank(
         edges,
         nofollow_col = "nofollow", nofollow_action = "evaporate",
-        reverse = TRUE, clean_edge_urls = FALSE
+        reverse = TRUE, clean_urls = FALSE
       ),
       "evaporate.*reverse|reverse.*evaporate"
     )
@@ -149,7 +149,7 @@ describe("pagerank wrapper reverse = TRUE", {
     expect_error(
       pagerank(
         edges,
-        indexability_df = idx, reverse = TRUE, clean_edge_urls = FALSE
+        indexability_df = idx, reverse = TRUE, clean_urls = FALSE
       ),
       "indexability_df.*reverse|reverse.*indexability"
     )
@@ -164,7 +164,7 @@ describe("pagerank wrapper reverse = TRUE", {
       pr <- pagerank(
         edges,
         prior_df = prior, reverse = TRUE,
-        clean_edge_urls = FALSE, prior_verbose = FALSE
+        clean_urls = FALSE, prior_verbose = FALSE
       )
     )
     expect_true("prior_weight" %in% names(pr))
@@ -215,7 +215,7 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
 
   it("matches the walk on the hand-transposed weighted list", {
     pr <- pagerank(edges, reverse = TRUE, weight_col = "w",
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     expect_walk(pr, "pagerank", walk_scores(
       nodes, edges$to, edges$from, uniform, edges$w
@@ -228,7 +228,7 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
     pr <- pagerank(
       edges,
       prior_df = prior, reverse = TRUE, weight_col = "w",
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_verbose = FALSE
     )
     expect_walk(pr, "prior_weight", p)
     expect_walk(pr, "pagerank", walk_scores(
@@ -238,10 +238,10 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
 
   it("equals the forward run on hand-swapped weighted columns", {
     rev_pr <- pagerank(edges, reverse = TRUE, weight_col = "w",
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     swapped <- data.frame(from = edges$to, to = edges$from, w = edges$w)
-    fwd <- pagerank(swapped, weight_col = "w", clean_edge_urls = FALSE)
+    fwd <- pagerank(swapped, weight_col = "w", clean_urls = FALSE)
     expect_walk(rev_pr, "pagerank",
       stats::setNames(fwd$pagerank, fwd$node_name)
     )
@@ -253,8 +253,7 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
     run <- function(reverse) {
       pagerank(oos,
         canonicals_df = can, out_of_scope_fold = "leak",
-        clean_edge_urls = FALSE, clean_canonical_urls = FALSE,
-        drop_isolates_flag = FALSE, reverse = reverse
+        clean_urls = FALSE, drop_isolates_flag = FALSE, reverse = reverse
       )
     }
     # X and Y feed the sink forward, only Z in reverse. Each feeder
@@ -275,8 +274,7 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
     run <- function(edges, reverse) {
       pagerank(edges,
         canonicals_df = data.frame(from = "A", to = "outside"),
-        clean_edge_urls = FALSE, clean_canonical_urls = FALSE,
-        weight_col = "w", weight_expected_total = 1,
+        clean_urls = FALSE, weight_col = "w", weight_expected_total = 1,
         reverse = reverse, out_of_scope_fold = "leak"
       )
     }
@@ -298,8 +296,8 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
     run <- function(policy) {
       pagerank(edges,
         canonicals_df = data.frame(from = "A", to = "outside"),
-        clean_edge_urls = FALSE, clean_canonical_urls = FALSE,
-        weight_col = "w", reverse = TRUE, out_of_scope_fold = policy
+        clean_urls = FALSE, weight_col = "w", reverse = TRUE,
+        out_of_scope_fold = policy
       )
     }
     # C sends 3/4 to the sink and 1/4 to B. A -> D disappears in the

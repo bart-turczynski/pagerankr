@@ -7,8 +7,9 @@
 cheirank(edge_list_df, ...)
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, typically with
-columns like "from" and "to". Edges are expected to be page-to-page
+\item{edge_list_df}{A data frame with one row per link, from the page in
+column \code{from} to the page in column \code{to}. Edges are expected to be
+page-to-page
 hyperlinks: \code{pagerank()} is graph-agnostic and treats every endpoint as a
 node, so resource links (images, CSS, JS, and other non-HTML references)
 must be filtered upstream or they collect authority as ordinary vertices.
@@ -33,6 +34,6 @@ into a particular cluster, use \code{\link[=topic_feeder_pagerank]{topic_feeder_
 }
 \examples{
 edges <- data.frame(from = c("A", "A", "B"), to = c("B", "C", "C"))
-scores <- cheirank(edges, clean_edge_urls = FALSE)
+scores <- cheirank(edges, clean_urls = FALSE)
 scores[which.max(scores$pagerank), "node_name"]
 }

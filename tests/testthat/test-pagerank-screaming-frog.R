@@ -122,9 +122,7 @@ describe("pagerank_screaming_frog()", {
 
     wrapped <- pagerank_screaming_frog(
       bundle,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       self_loops = "drop",
       nofollow_action = "drop",
       prior_verbose = FALSE
@@ -134,18 +132,8 @@ describe("pagerank_screaming_frog()", {
       redirects_df = bundle$redirects,
       canonicals_df = bundle$canonicals,
       indexability_df = bundle$indexability,
-      edge_from_col = "from",
-      edge_to_col = "to",
-      redirect_from_col = "from",
-      redirect_to_col = "to",
-      canonical_from_col = "from",
-      canonical_to_col = "to",
-      indexability_url_col = "url",
-      indexability_status_col = "indexability_status",
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       self_loops = "drop",
       nofollow_action = "drop",
       prior_verbose = FALSE
@@ -165,9 +153,7 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
     result <- pagerank_screaming_frog(
       bundle,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
       prior_verbose = FALSE
     )
@@ -189,9 +175,7 @@ describe("pagerank_screaming_frog()", {
       bundle,
       accepted_placements = c("nav", "content"),
       link_origins = c("html_only", "both"),
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
       prior_verbose = FALSE
     )
@@ -207,9 +191,7 @@ describe("pagerank_screaming_frog()", {
     result <- pagerank_screaming_frog(
       bundle,
       placement_weights = c(nav = 3, content = 2, footer = 0.5),
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "keep",
       prior_verbose = FALSE
     )
@@ -239,7 +221,7 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
 
     expect_error(
-      pagerank_screaming_frog(bundle, edge_from_col = "source"),
+      pagerank_screaming_frog(bundle, nofollow_col = "source"),
       "reserved pagerank argument"
     )
     expect_error(
@@ -269,9 +251,7 @@ describe("pagerank_screaming_frog()", {
     as_crawled <- pagerank_screaming_frog(
       bundle,
       apply_canonicals = FALSE,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
       prior_verbose = FALSE
     )
@@ -280,18 +260,8 @@ describe("pagerank_screaming_frog()", {
       redirects_df = NULL,
       canonicals_df = NULL,
       indexability_df = bundle$indexability,
-      edge_from_col = "from",
-      edge_to_col = "to",
-      redirect_from_col = "from",
-      redirect_to_col = "to",
-      canonical_from_col = "from",
-      canonical_to_col = "to",
-      indexability_url_col = "url",
-      indexability_status_col = "indexability_status",
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
       prior_verbose = FALSE
     )
@@ -309,9 +279,7 @@ describe("pagerank_screaming_frog()", {
 
     relabeled <- pagerank_screaming_frog(
       bundle,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
       prior_verbose = FALSE
     )
@@ -328,9 +296,7 @@ describe("pagerank_screaming_frog()", {
     as_crawled <- pagerank_screaming_frog(
       bundle,
       apply_redirects = FALSE,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
       prior_verbose = FALSE
     )
@@ -339,18 +305,8 @@ describe("pagerank_screaming_frog()", {
       redirects_df = NULL,
       canonicals_df = bundle$canonicals,
       indexability_df = bundle$indexability,
-      edge_from_col = "from",
-      edge_to_col = "to",
-      redirect_from_col = "from",
-      redirect_to_col = "to",
-      canonical_from_col = "from",
-      canonical_to_col = "to",
-      indexability_url_col = "url",
-      indexability_status_col = "indexability_status",
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
       prior_verbose = FALSE
     )
@@ -372,9 +328,7 @@ describe("pagerank_screaming_frog()", {
     cross_result <- pagerank_screaming_frog(
       cross,
       apply_canonicals = FALSE,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       prior_verbose = FALSE
     )
     expect_identical(
@@ -386,9 +340,7 @@ describe("pagerank_screaming_frog()", {
     expect_identical(self$diagnostics$counts$canonicals_off_domain, 0L)
     self_result <- pagerank_screaming_frog(
       self,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       prior_verbose = FALSE
     )
     expect_identical(
@@ -650,7 +602,6 @@ describe("pagerank_screaming_frog()", {
     # over the bundle edges alone with none of the declared tables supplied.
     pure_raw <- pagerank(
       bundle$edges,
-      edge_from_col = "from", edge_to_col = "to",
       preset = "raw", prior_verbose = FALSE
     )
 
@@ -944,15 +895,27 @@ describe("presets through the Screaming Frog wrappers", {
 describe("the Screaming Frog wrappers' other arguments", {
   it("give a positional value the same argument, whatever is set", {
     bundle <- sf_preset_bundle()
-    # The seventh value past the wrapper's own arguments is `container_col`.
+    # The values of the arguments before `container_col` that the wrapper
+    # neither fills itself nor holds a place for.
+    before <- formals(pagerank)[setdiff(
+      names(formals(pagerank)),
+      c(
+        "edge_list_df", "redirects_df", "canonicals_df", "indexability_df",
+        "status_df", "nofollow_col", "placement_col", "weight_col",
+        "accepted_placements", "placement_weights"
+      )
+    )]
+    before <- before[seq_len(match("container_col", names(before)) - 1L)]
+    before <- lapply(before, function(value) {
+      value <- eval(value)
+      if (length(value) > 1L) value[1L] else value
+    })
     by_name <- pagerank_screaming_frog(
       bundle, container_col = "slot", min_container_pages = 1
     )
     left_out <- rep(list(quote(expr = )), 7L)
     by_position <- do.call(pagerank_screaming_frog, c(
-      list(bundle), left_out,
-      list(TRUE, TRUE, list(), "drop", TRUE, FALSE, "slot"),
-      min_container_pages = 1
+      list(bundle), left_out, unname(before), "slot", min_container_pages = 1
     ))
     expect_equal(by_position$pagerank, by_name$pagerank)
   })

@@ -264,7 +264,7 @@ describe("transform_edge_weights: integration with pagerank", {
     out <- transform_edge_weights(edges, "position",
       method = "zipf", descending = FALSE
     )
-    pr <- pagerank(out, weight_col = "weight", clean_edge_urls = FALSE)
+    pr <- pagerank(out, weight_col = "weight", clean_urls = FALSE)
     expect_s3_class(pr, "data.frame")
     expect_gt(nrow(pr), 0)
   })

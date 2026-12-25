@@ -155,7 +155,7 @@
 #'
 #' # Feed to pagerank() as a smoothed behavioral transition model:
 #' # pagerank(smoothed, weight_col = "transition_probability",
-#' #          clean_edge_urls = FALSE)
+#' #          clean_urls = FALSE)
 smooth_transitions <- function(empirical_df,
                                structural_df,
                                k = 5,

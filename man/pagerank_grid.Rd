@@ -4,14 +4,7 @@
 \alias{pagerank_grid}
 \title{Run PageRank Across Multiple Parameter Sets}
 \usage{
-pagerank_grid(
-  edge_list_df,
-  params_grid,
-  redirects_df = NULL,
-  ...,
-  edge_from_col = "from",
-  edge_to_col = "to"
-)
+pagerank_grid(edge_list_df, params_grid, redirects_df = NULL, ...)
 }
 \arguments{
 \item{edge_list_df}{A data frame representing the edge list (passed to every
@@ -28,13 +21,10 @@ can summarize the scores. Shared columns must have compatible types.}
 Default \code{NULL}.}
 
 \item{...}{Common parameters shared across all models (e.g.,
-\code{clean_edge_urls}, \code{rurl_params}, \code{damping}). These are passed to every
+\code{clean_urls}, \code{rurl_params}, \code{damping}). These are passed to every
 \code{\link[=pagerank]{pagerank()}} call and can be overridden by entries in \code{params_grid}.
 An argument \code{\link[=pagerank]{pagerank()}} does not know stops the grid before any model
 runs, here or in \code{params_grid}.}
-
-\item{edge_from_col, edge_to_col}{Names of from/to columns in
-\code{edge_list_df}. Default \code{"from"} / \code{"to"}.}
 }
 \value{
 A data frame with \code{model_id} first, followed by all columns
@@ -56,7 +46,7 @@ params <- list(
   high_damp = list(damping = 0.95, self_loops = "drop"),
   keep_loops = list(damping = 0.85, self_loops = "keep")
 )
-grid <- pagerank_grid(edges, params, clean_edge_urls = FALSE)
+grid <- pagerank_grid(edges, params, clean_urls = FALSE)
 print(grid)
 
 # Compare two models from the grid

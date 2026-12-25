@@ -53,12 +53,12 @@
 #'   from = c("/", "/hub", "/feeder"),
 #'   to = c("/hub", "/ai", "/ai")
 #' )
-#' pagerank(edges, prior_df = prior, clean_edge_urls = FALSE)
+#' pagerank(edges, prior_df = prior, clean_urls = FALSE)
 #'
 #' # The SAME builder makes a cluster prior for feeder PageRank; the only
 #' # difference is the graph orientation you run it on (reverse = TRUE).
 #' cluster <- seed_prior("/ai")
-#' pagerank(edges, prior_df = cluster, reverse = TRUE, clean_edge_urls = FALSE)
+#' pagerank(edges, prior_df = cluster, reverse = TRUE, clean_urls = FALSE)
 #'
 #' # Graded emphasis via a data frame.
 #' seed_prior(data.frame(url = c("/a", "/b"), weight = c(3, 1)))
@@ -133,8 +133,8 @@ seed_prior <- function(seeds,
 #' Reject caller-supplied arguments the wrapper owns.
 #'
 #' The seed-biased wrappers build (and, for the feeder, orient) the teleport
-#' prior themselves, so caller-supplied `prior_df` / `prior_url_col` /
-#' `prior_weight_col` (and `reverse` for the feeder) are user errors rather than
+#' prior themselves, so caller-supplied `prior_df` / `prior_weight_col`
+#' (and `reverse` for the feeder) are user errors rather than
 #' silently-overridden inputs. Shared by [trustrank()],
 #' [topic_feeder_pagerank()], and [topic_sensitive_pagerank()].
 #'

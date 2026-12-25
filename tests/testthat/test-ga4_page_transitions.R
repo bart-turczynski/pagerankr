@@ -34,7 +34,7 @@ describe("ga4_page_transitions: basic edge list", {
       event_timestamp = c(1, 2, 3)
     )
     res <- ga4_page_transitions(events)
-    pr <- pagerank(res, weight_col = "n", clean_edge_urls = FALSE)
+    pr <- pagerank(res, weight_col = "n", clean_urls = FALSE)
     expect_s3_class(pr, "data.frame")
     expect_gte(nrow(pr), 3)
   })

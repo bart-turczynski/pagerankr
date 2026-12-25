@@ -68,7 +68,7 @@
 #' edges$weight <- transform_weights(edges$position, "zipf",
 #'   descending = FALSE
 #' )
-#' # pagerank(edges, weight_col = "weight", clean_edge_urls = FALSE)
+#' # pagerank(edges, weight_col = "weight", clean_urls = FALSE)
 transform_weights <- function(x,
                               method = c(
                                 "none", "log", "percentile",

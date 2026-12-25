@@ -400,7 +400,7 @@ describe("smooth_transitions: edge cases and validation", {
     out <- smooth_transitions(sparse_empirical(), sparse_structural())
     pr <- pagerank(
       out,
-      weight_col = "transition_probability", clean_edge_urls = FALSE
+      weight_col = "transition_probability", clean_urls = FALSE
     )
     expect_s3_class(pr, "data.frame")
     expect_true(all(c("node_name", "pagerank") %in% names(pr)))

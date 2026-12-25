@@ -24,7 +24,7 @@ describe("mass accounting", {
       nofollow_action = "evaporate",
       indexability_df = idx_df,
       robots_blocked_action = "vanish",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
 
     audit <- attr(pr, "transition_audit")
@@ -58,7 +58,7 @@ describe("mass accounting", {
       from = c("A", "B", "C"),
       to = c("B", "C", "A")
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     mass <- attr(pr, "transition_audit")$mass
 
     expect_equal(mass$sink, 0)
@@ -76,7 +76,7 @@ describe("mass accounting", {
     pr <- pagerank(edges,
       nofollow_col = "nofollow",
       nofollow_action = "evaporate",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     mass <- attr(pr, "transition_audit")$mass
 
@@ -97,7 +97,7 @@ describe("mass accounting", {
     pr <- pagerank(edges,
       indexability_df = idx_df,
       robots_blocked_action = "vanish",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     mass <- attr(pr, "transition_audit")$mass
 
@@ -113,7 +113,7 @@ describe("mass accounting", {
     edges <- data.frame(
       from = character(0), to = character(0)
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     mass <- attr(pr, "transition_audit")$mass
 
     expect_null(mass$reported)

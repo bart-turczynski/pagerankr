@@ -71,7 +71,7 @@
 #' URL cleaning, domain/host filtering, edge weights, duplicate-edge policy, and
 #' the prior-shaping knobs (`prior_transform`, `prior_alpha`). Because this owns
 #' both the prior and the graph orientation, passing `prior_df`,
-#' `prior_url_col`, `prior_weight_col`, or `reverse` is an error. Note that the
+#' `prior_weight_col`, or `reverse` is an error. Note that the
 #' direction-sensitive forward-flow devices that [pagerank()] already rejects
 #' under `reverse = TRUE` (`nofollow_action = "evaporate"`, `indexability_df`)
 #' are likewise unavailable here.
@@ -89,7 +89,7 @@
 #' @param ... Additional arguments forwarded to [pagerank()] (e.g.
 #'   `redirects_df`, `canonicals_df`, `rurl_params`, `weight_col`,
 #'   `prior_transform`, `prior_alpha`, `damping`). Passing `prior_df`,
-#'   `prior_url_col`, `prior_weight_col`, or `reverse` is an error.
+#'   `prior_weight_col`, or `reverse` is an error.
 #'
 #' @return The [pagerank()] result data frame (`node_name`, `pagerank`, and the
 #'   `prior_weight` column the prior path adds), sorted by `pagerank`
@@ -108,7 +108,7 @@
 #' fr <- topic_feeder_pagerank(
 #'   edges,
 #'   seeds = c("/ai", "/ai-demo"),
-#'   clean_edge_urls = FALSE
+#'   clean_urls = FALSE
 #' )
 #'
 #' # Feeders are the top-scoring rows OUTSIDE the cluster (prior_weight == 0).
@@ -117,7 +117,7 @@
 #' # Build the cluster prior explicitly and run it yourself, if you prefer:
 #' prior <- seed_prior(c("/ai", "/ai-demo"))
 #' identical_run <- pagerank(
-#'   edges, prior_df = prior, reverse = TRUE, clean_edge_urls = FALSE
+#'   edges, prior_df = prior, reverse = TRUE, clean_urls = FALSE
 #' )
 #' @export
 topic_feeder_pagerank <- function(edge_list_df,
@@ -131,7 +131,7 @@ topic_feeder_pagerank <- function(edge_list_df,
   }
   .reject_owned_args(
     ...names(),
-    c("prior_df", "prior_url_col", "prior_weight_col", "reverse"),
+    c("prior_df", "prior_weight_col", "reverse"),
     "topic_feeder_pagerank",
     paste(
       "the teleport prior is built from `seeds` and the graph is always",

@@ -213,10 +213,7 @@ pagerank_screaming_frog <- function(bundle,
 # The pagerank() arguments the wrappers fill from the bundle.
 .sf_reserved_args <- c(
   "edge_list_df", "redirects_df", "canonicals_df", "indexability_df",
-  "status_df", "edge_from_col", "edge_to_col", "redirect_from_col",
-  "redirect_to_col", "canonical_from_col", "canonical_to_col",
-  "indexability_url_col", "indexability_status_col",
-  "status_url_col", "status_col", "nofollow_col"
+  "status_df", "nofollow_col"
 )
 
 #' Stop on a `...` name [pagerank()] would not accept, reserved ones aside.
@@ -335,16 +332,6 @@ pagerank_screaming_frog <- function(bundle,
       canonicals_df = canonicals_df,
       indexability_df = indexability_df,
       status_df = status_df,
-      edge_from_col = "from",
-      edge_to_col = "to",
-      redirect_from_col = "from",
-      redirect_to_col = "to",
-      canonical_from_col = "from",
-      canonical_to_col = "to",
-      indexability_url_col = "url",
-      indexability_status_col = "indexability_status",
-      status_url_col = "url",
-      status_col = "status_code",
       nofollow_col = "nofollow",
       placement_col = "placement",
       preset = preset

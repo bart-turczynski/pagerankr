@@ -31,7 +31,6 @@ fixtures <- file.path(root, "tests", "testthat", "fixtures")
 source(file.path(fixtures, "pagerank-pipeline-cases.R"), local = TRUE)
 
 outputs <- lapply(pp_cases(), pp_capture)
-outputs$formals_pagerank <- formals(pagerank)
 outputs$formals_compute_pagerank <- formals(compute_pagerank)
 
 digest_of <- function(x) {

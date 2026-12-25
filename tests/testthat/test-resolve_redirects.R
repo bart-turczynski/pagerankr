@@ -548,7 +548,7 @@ describe("duplicate_from_policy integration", {
     pr <- pagerank(edges,
       redirects_df = redirects,
       duplicate_from_policy = "first_wins",
-      clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     expect_s3_class(pr, "data.frame")
     expect_gt(nrow(pr), 0)
@@ -806,7 +806,7 @@ describe("loop_handling passthrough via pagerank()", {
     pr <- pagerank(edges,
       redirects_df = redirects,
       loop_handling = "prune_loop",
-      clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     expect_s3_class(pr, "data.frame")
     expect_gt(nrow(pr), 0)
@@ -822,7 +822,7 @@ describe("loop_handling passthrough via pagerank()", {
     pr <- pagerank(edges,
       redirects_df = redirects,
       loop_handling = "break_arrow",
-      clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+      clean_urls = FALSE
     )
     expect_s3_class(pr, "data.frame")
     expect_gt(nrow(pr), 0)
@@ -836,7 +836,7 @@ describe("loop_handling passthrough via pagerank()", {
     expect_error(
       pagerank(edges,
         redirects_df = redirects,
-        clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+        clean_urls = FALSE
       ),
       regexp = "Redirect cycle detected"
     )

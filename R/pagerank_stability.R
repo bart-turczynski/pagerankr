@@ -62,7 +62,7 @@
 #'   from = c("A", "B", "C", "A", "D"),
 #'   to = c("B", "C", "A", "C", "A")
 #' )
-#' stab <- pagerank_stability(edges, clean_edge_urls = FALSE)
+#' stab <- pagerank_stability(edges, clean_urls = FALSE)
 #' print(stab)
 #'
 #' # Drill into the per-(url, alpha) scores behind the summary.

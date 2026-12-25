@@ -89,5 +89,5 @@ edges <- data.frame(
 edges$weight <- transform_weights(edges$position, "zipf",
   descending = FALSE
 )
-# pagerank(edges, weight_col = "weight", clean_edge_urls = FALSE)
+# pagerank(edges, weight_col = "weight", clean_urls = FALSE)
 }

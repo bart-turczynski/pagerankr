@@ -142,19 +142,29 @@ server <- function(input, output, session) {
   # NULL when the scores come from a file, or there are none.
   scored_links <- reactiveVal(NULL)
 
+  # The loaded links, always named `from` and `to`, whatever the file calls
+  # them.
+  loaded_links <- function() {
+    links <- edges_data()
+    mapped <- c(input$from_col, input$to_col)
+    absent <- setdiff(mapped, names(links))
+    if (length(absent) > 0) {
+      stop(
+        "The links have no column ", toString(sQuote(absent, FALSE)),
+        ". They have ", toString(sQuote(names(links), FALSE)), ".",
+        call. = FALSE
+      )
+    }
+    stats::setNames(links[mapped], c("from", "to"))
+  }
+
   # The loaded links on the pages pagerank() scores: cleaned like them,
-  # redirects followed, repeats and self-loops treated alike. Always named
-  # `from` and `to`, whatever the file calls them.
+  # redirects followed, repeats and self-loops treated alike.
   resolve_loaded_links <- function() {
-    links <- pagerankr::resolve_links(
-      edges_data(), redirects_data(),
+    pagerankr::resolve_links(
+      loaded_links(), redirects_data(),
       clean_urls = input$clean_urls,
-      self_loops = input$self_loops,
-      edge_from_col = input$from_col,
-      edge_to_col = input$to_col
-    )
-    stats::setNames(
-      links[c(input$from_col, input$to_col)], c("from", "to")
+      self_loops = input$self_loops
     )
   }
 
@@ -237,17 +247,12 @@ server <- function(input, output, session) {
   # Compute PageRank
   observeEvent(input$compute_btn, {
     req(edges_data())
-    edges <- edges_data()
 
     pr_args <- list(
-      edge_list_df = edges,
-      edge_from_col = input$from_col,
-      edge_to_col = input$to_col,
       self_loops = input$self_loops,
       drop_isolates_flag = input$drop_isolates,
       damping = input$damping,
-      clean_edge_urls = input$clean_urls,
-      clean_redirect_urls = input$clean_urls
+      clean_urls = input$clean_urls
     )
 
     redir <- redirects_data()
@@ -256,7 +261,9 @@ server <- function(input, output, session) {
     }
 
     tryCatch({
-      result <- do.call(pagerankr::pagerank, pr_args)
+      result <- do.call(
+        pagerankr::pagerank, c(list(edge_list_df = loaded_links()), pr_args)
+      )
       links <- resolve_loaded_links()
       pr_data(result)
       scored_links(links)

@@ -12,6 +12,10 @@
 * `filter_links_by_domain()` renames `ignore_domains` and `ignore_hosts` to `exclude_domains` and `exclude_hosts`, in its report as well. The old names no longer work (#40).
 * `link_origins` in the Screaming Frog functions renames `"html"`, `"rendered"` and `"html_rendered"` to `"html_only"`, `"rendered_only"` and `"both"`. The old names stop with an error (#39).
 
+* `pagerank()`, `hits()` and `salsa()` read tables by fixed column names: `from` and `to`, or `url` with `indexability_status`, `status_code` or `weight`. The arguments that named columns are gone (#54).
+* `clean_urls` replaces `clean_edge_urls`, `clean_redirect_urls` and `clean_canonical_urls`. To clean only some tables, run `clean_url_columns()` on them and set `clean_urls = FALSE` (#54).
+* The arguments of `pagerank()`, `hits()` and `salsa()` have a new order, tables first. Name every argument after the links (#54).
+
 ## New features
 
 * `cheirank()` measures global outflow centrality and returns the same scores as `pagerank(reverse = TRUE)` in the `pagerank` column (#17).

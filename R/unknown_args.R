@@ -47,9 +47,14 @@
     return(invisible(NULL))
   }
   candidates <- setdiff(unique(c(suggest, known, exact, names(instead))), "...")
+  renamed <- .old_arg_messages(
+    unknown, setdiff(candidates, names(instead)), where
+  )
+  unknown <- unknown[is.na(renamed)]
   hints <- vapply(unknown, .closest_arg, "", candidates, instead)
   stop(
     paste(c(
+      renamed[!is.na(renamed)],
       sprintf(
         "Unknown argument `%s`%s.%s", unknown, where,
         ifelse(is.na(hints), "", paste0(" Did you mean `", hints, "`?"))
@@ -89,8 +94,8 @@
 #' The argument a mistyped name was most likely meant to be.
 #'
 #' At most one edit per three letters, or, failing that, an argument that
-#' contains the name with at most one edit per four letters (`from_col` in
-#' `edge_from_col`).
+#' contains the name with at most one edit per four letters (`isolates_flag`
+#' in `drop_isolates_flag`).
 #' @return One of `candidates` (or its replacement in `instead`), or `NA`.
 #' @keywords internal
 #' @noRd
@@ -114,7 +119,7 @@
 #'
 #' For the wrappers that build a `pagerank()` call: it checks the whole call,
 #' so an abbreviation that a full name in the call already claims
-#' (`edge_from` beside `edge_from_col`) counts as unknown, which is how
+#' (`redirects` beside `redirects_df`) counts as unknown, which is how
 #' `pagerank()` treats it.
 #' @param args The argument list, or just its names as a character vector.
 #' @param own The wrapper, for suggestions among its own arguments.

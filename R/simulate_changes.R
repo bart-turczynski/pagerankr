@@ -7,8 +7,8 @@
 #'   primitive, not a ranking or target-optimization engine.
 #'
 #' @param edge_list_df A data frame representing the current link edge list.
-#' @param add_links_df Optional data frame of links to add. Must have the same
-#'   from/to column names as \code{edge_list_df}. Columns present in
+#' @param add_links_df Optional data frame of links to add, with columns
+#'   \code{from} and \code{to}. Columns present in
 #'   \code{edge_list_df} but absent here are padded with \code{NA} on the added
 #'   rows, so weighted / annotated edge lists keep their schema.
 #'   With \code{position_col}, an added link is ranked among the links its
@@ -17,14 +17,12 @@
 #'   one with the most links.
 #'   Default \code{NULL}.
 #' @param remove_links_df Optional data frame of links to remove. Matching is
-#'   by from+to pair. Must have the same from/to column names as
-#'   \code{edge_list_df}. Default \code{NULL}.
+#'   by \code{from} and \code{to}, its two columns. Default \code{NULL}.
 #'
 #'   Every changeset URL (link endpoints, redirect sources and targets,
 #'   \code{remove_urls}) is matched on the node identity \code{pagerank()}
 #'   scores: cleaned through the same \code{rurl_params} profile when
-#'   \code{clean_edge_urls} (links, \code{remove_urls}) or
-#'   \code{clean_redirect_urls} (redirects) is on, raw otherwise. So
+#'   \code{clean_urls} is on, raw otherwise. So
 #'   \code{"https://EXAMPLE.com/a"} matches the node
 #'   \code{"https://example.com/a"} under the default cleaning.
 #'
@@ -65,7 +63,7 @@
 #'   Default \code{NULL}.
 #' @param remove_redirects Optional character vector of baseline redirect
 #'   sources. The proposed model drops all redirects from each matching
-#'   source, using \code{clean_redirect_urls} and \code{rurl_params} for
+#'   source, using \code{clean_urls} and \code{rurl_params} for
 #'   matching. Links and HTTP status stay unchanged. To replace a redirect
 #'   with a 404, also pass the source to \code{remove_urls}. This fails if
 #'   a canonical would send that page to another URL. To repoint a redirect,
@@ -80,16 +78,8 @@
 #'   \code{unknown_targets} list each unknown node once, using the first
 #'   spelling encountered in redirects, then added links.
 #' @param ... Additional arguments passed to both \code{pagerank()} calls
-#'   (e.g., \code{clean_edge_urls}, \code{damping}, \code{nofollow_col},
+#'   (e.g., \code{clean_urls}, \code{damping}, \code{nofollow_col},
 #'   \code{indexability_df}, etc.).
-#' @param edge_from_col Name of the from column in edge list data frames.
-#'   Default \code{"from"}.
-#' @param edge_to_col Name of the to column in edge list data frames.
-#'   Default \code{"to"}.
-#' @param redirect_from_col Name of the source column in \code{redirect_urls_df}
-#'   and \code{redirects_df}. Default \code{"from"}.
-#' @param redirect_to_col Name of the target column in \code{redirect_urls_df}
-#'   and \code{redirects_df}. Default \code{"to"}.
 #' @param label_baseline Label for the baseline model in the comparison output.
 #'   Default \code{"baseline"}.
 #' @param label_proposed Label for the proposed model in the comparison output.
@@ -141,22 +131,22 @@
 #' )
 #' result <- simulate_changes(edges,
 #'   add_links_df = new_links,
-#'   clean_edge_urls = FALSE
+#'   clean_urls = FALSE
 #' )
 #' print(result)
 #' attr(result, "summary")
 #'
 #' # Retire the About page behind a redirect to Home
 #' retire <- data.frame(from = "About", to = "Home")
-#' simulate_changes(edges, redirect_urls_df = retire, clean_edge_urls = FALSE)
+#' simulate_changes(edges, redirect_urls_df = retire, clean_urls = FALSE)
 #'
 #' # Stop redirecting About to Home and keep the original links
 #' simulate_changes(edges, redirects_df = retire, remove_redirects = "About",
-#'   clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+#'   clean_urls = FALSE
 #' )
 #'
 #' # Model the About page 404-ing: inbound authority flows in and evaporates
-#' simulate_changes(edges, remove_urls = "About", clean_edge_urls = FALSE)
+#' simulate_changes(edges, remove_urls = "About", clean_urls = FALSE)
 simulate_changes <- function(edge_list_df,
                              add_links_df = NULL,
                              remove_links_df = NULL,
@@ -165,10 +155,6 @@ simulate_changes <- function(edge_list_df,
                              redirects_df = NULL,
                              on_unknown_target = c("warn", "error", "allow"),
                              ...,
-                             edge_from_col = "from",
-                             edge_to_col = "to",
-                             redirect_from_col = "from",
-                             redirect_to_col = "to",
                              label_baseline = "baseline",
                              label_proposed = "proposed",
                              remove_redirects = NULL) {
@@ -185,21 +171,11 @@ simulate_changes <- function(edge_list_df,
   }
 
   .check_pagerank_args(
-    c(
-      "edge_list_df", "redirects_df", "edge_from_col", "edge_to_col",
-      "redirect_from_col", "redirect_to_col", ...names()
-    ),
+    c("edge_list_df", "redirects_df", ...names()),
     simulate_changes, c(add_redirects_df = "redirect_urls_df")
   )
   baseline_args <- c(
-    list(
-      edge_list_df = edge_list_df,
-      redirects_df = redirects_df,
-      edge_from_col = edge_from_col,
-      edge_to_col = edge_to_col,
-      redirect_from_col = redirect_from_col,
-      redirect_to_col = redirect_to_col
-    ),
+    list(edge_list_df = edge_list_df, redirects_df = redirects_df),
     list(...)
   )
 
@@ -211,10 +187,6 @@ simulate_changes <- function(edge_list_df,
     remove_redirects = remove_redirects,
     remove_urls = remove_urls,
     on_unknown_target = on_unknown_target,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
-    redirect_from_col = redirect_from_col,
-    redirect_to_col = redirect_to_col,
     label_baseline = label_baseline,
     label_proposed = label_proposed
   )
@@ -234,26 +206,15 @@ simulate_changes <- function(edge_list_df,
                                      add_links_df, remove_links_df,
                                      redirect_urls_df, remove_urls = NULL,
                                      on_unknown_target,
-                                     edge_from_col, edge_to_col,
-                                     redirect_from_col, redirect_to_col,
                                      label_baseline, label_proposed,
                                      remove_redirects = NULL) {
   edge_list_df <- baseline_args$edge_list_df
   baseline_redirects <- baseline_args$redirects_df
-  .assert_df_or_null(baseline_redirects, "redirects_df")
-  .validate_redirect_cols(
-    baseline_redirects, redirect_from_col, redirect_to_col
-  )
+  .require_columns(baseline_redirects, "redirects_df", c("from", "to"))
 
   # --- Validate the changeset ---
-  required_cols <- c(edge_from_col, edge_to_col)
-  .validate_link_df(
-    add_links_df, "add_links_df", required_cols, edge_from_col, edge_to_col
-  )
-  .validate_link_df(
-    remove_links_df, "remove_links_df", required_cols,
-    edge_from_col, edge_to_col
-  )
+  .require_columns(add_links_df, "add_links_df", c("from", "to"))
+  .require_columns(remove_links_df, "remove_links_df", c("from", "to"))
   remove_urls <- .validate_remove_urls(remove_urls)
 
   # --- Identity: match the changeset on the keys pagerank() scores ---
@@ -261,18 +222,13 @@ simulate_changes <- function(edge_list_df,
   # graph, so every changeset URL is compared through the same profile;
   # otherwise a spelling that cleaning folds would silently match nothing.
   keys <- .simulate_identity(baseline_args)
-  remove_keys <- keys$edge(remove_urls)
+  remove_keys <- keys$page(remove_urls)
 
-  redirect_urls_df <- .validate_redirect_urls_df(
-    redirect_urls_df, redirect_from_col, redirect_to_col, keys$redirect
-  )
-  redirect_sources <- .redirect_urls_sources(
-    redirect_urls_df, redirect_from_col
-  )
-  redirect_source_keys <- keys$redirect(redirect_sources)
+  redirect_urls_df <- .validate_redirect_urls_df(redirect_urls_df, keys$page)
+  redirect_sources <- as.character(redirect_urls_df[["from"]])
+  redirect_source_keys <- keys$page(redirect_sources)
   removal <- .remove_baseline_redirects(
-    baseline_redirects, remove_redirects, redirect_source_keys,
-    redirect_from_col, redirect_to_col, keys$redirect
+    baseline_redirects, remove_redirects, redirect_source_keys, keys$page
   )
 
   # A URL cannot be both a 301 (redirect_urls_df) and a 404 (remove_urls): a
@@ -287,19 +243,17 @@ simulate_changes <- function(edge_list_df,
 
   # --- Unknown-target handling (warn / error / allow) ---
   unknown_targets <- .simulate_unknown_targets(
-    edge_list_df, redirect_urls_df, add_links_df,
-    edge_from_col, edge_to_col, redirect_to_col, keys
+    edge_list_df, redirect_urls_df, add_links_df, keys
   )
   .handle_unknown_targets(unknown_targets, on_unknown_target)
 
   # --- Build the proposed graph (order: redirect -> remove -> add links) ---
   proposed_edges <- .build_proposed_edges(
     edge_list_df, add_links_df, remove_links_df, redirect_source_keys,
-    edge_from_col, edge_to_col, keys$edge
+    keys$page
   )
   proposed_redirects <- .build_proposed_redirects(
-    removal$remaining, redirect_urls_df, redirect_from_col, redirect_to_col,
-    keys$redirect
+    removal$remaining, redirect_urls_df, keys$page
   )
 
   # --- Recompute both models ---
@@ -316,7 +270,7 @@ simulate_changes <- function(edge_list_df,
   proposed_args$edge_list_df <- proposed_edges
   proposed_args$redirects_df <- proposed_redirects
   proposed_args <- .apply_removed_status(
-    proposed_args, remove_urls, remove_keys, keys$edge
+    proposed_args, remove_urls, remove_keys, keys$page
   )
   pr_proposed <- once(do.call(pagerank, proposed_args))
 
@@ -332,15 +286,13 @@ simulate_changes <- function(edge_list_df,
   attr(result, "proposed") <- pr_proposed
   manifest <- .build_change_manifest(
     redirect_urls_df, baseline_redirects, redirect_sources,
-    remove_urls, add_links_df, remove_links_df, unknown_targets,
-    redirect_from_col, keys$redirect
+    remove_urls, add_links_df, remove_links_df, unknown_targets, keys$page
   )
   manifest$redirects_removed <- removal$removed
   attr(result, "manifest") <- manifest
   .warn_missing_sources(
     result, remove_keys, redirect_sources, redirect_source_keys,
-    edge_list_df, add_links_df, proposed_redirects,
-    edge_from_col, edge_to_col, keys
+    edge_list_df, add_links_df, proposed_redirects, keys
   )
   result
 }
@@ -351,7 +303,7 @@ simulate_changes <- function(edge_list_df,
 # genuine endpoint. Only clean the inputs again for unresolved sources.
 .warn_missing_sources <- function(result, remove_keys, redirect_sources,
                                   redirect_keys, edges, added, redirects,
-                                  from_col, to_col, keys) {
+                                  keys) {
   manifest <- attr(result, "manifest")
   missing_remove <- !duplicated(remove_keys) &
     !remove_keys %in% result$node_name
@@ -361,9 +313,9 @@ simulate_changes <- function(edge_list_df,
   }
 
   endpoints <- function(df) {
-    c(as.character(df[[from_col]]), as.character(df[[to_col]]))
+    c(as.character(df[["from"]]), as.character(df[["to"]]))
   }
-  nodes <- keys$edge(unique(c(endpoints(edges), endpoints(added))))
+  nodes <- keys$page(unique(c(endpoints(edges), endpoints(added))))
   missing_remove <- missing_remove & !remove_keys %in% nodes
   missing_redirect <- missing_redirect & !redirect_keys %in% nodes
 
@@ -399,9 +351,8 @@ simulate_changes <- function(edge_list_df,
   if (!.df_has_rows(df)) {
     return(data.frame(from = character(), to = character()))
   }
-  prefix <- if (canonical) "canonical_" else "redirect_"
-  from <- key(df[[setting(paste0(prefix, "from_col"), "from")]])
-  to <- key(df[[setting(paste0(prefix, "to_col"), "to")]])
+  from <- key(df[["from"]])
+  to <- key(df[["to"]])
   keep <- !is.na(from) & !is.na(to) & from != to
   policy <- if (canonical) {
     "canonical_duplicate_from_policy"
@@ -417,14 +368,14 @@ simulate_changes <- function(edge_list_df,
 .simulate_fold_inputs <- function(nodes, redirects, keys) {
   setting <- keys$setting
   baseline <- .simulate_fold_pairs(
-    setting("redirects_df"), keys$redirect, setting
+    setting("redirects_df"), keys$page, setting
   )
-  proposed <- .simulate_fold_pairs(redirects, keys$redirect, setting)
+  proposed <- .simulate_fold_pairs(redirects, keys$page, setting)
   canon <- .simulate_fold_pairs(
-    setting("canonicals_df"), keys$canonical, setting, canonical = TRUE
+    setting("canonicals_df"), keys$page, setting, canonical = TRUE
   )
   prior <- setting("prior_df")
-  prior_urls <- keys$edge(prior[[setting("prior_url_col", "url")]])
+  prior_urls <- keys$page(prior[["url"]])
   conflict <- match.arg(
     setting("canonical_conflict_policy"),
     eval(formals(pagerank)$canonical_conflict_policy)
@@ -458,18 +409,17 @@ simulate_changes <- function(edge_list_df,
 }
 
 
-#' Identity key functions for matching a changeset against the graph
+#' Identity key function for matching a changeset against the graph
 #'
 #' Reads the effective cleaning settings from the baseline `pagerank()`
 #' arguments (an explicit argument, else a hand-rolled `preset` list entry,
-#' else `pagerank()`'s default `TRUE`) and returns two functions mapping raw
-#' URLs to the node keys `pagerank()` will score: `edge` (under
-#' `clean_edge_urls`) and `redirect` (under `clean_redirect_urls`), both
-#' through the same resolved `rurl_params` profile. The canonical key and
-#' setting lookup support the fold checks for missing sources. With cleaning
-#' off a key is the raw string. Arguments are bound to `pagerank()`'s formals
-#' with R's own matching, so an abbreviation `pagerank()` accepts
-#' (`clean_edge = FALSE`, `rurl = list(...)`) is read as that setting.
+#' else `pagerank()`'s default `TRUE`) and returns `page`, a function mapping
+#' raw URLs to the node keys `pagerank()` will score through the resolved
+#' `rurl_params` profile, and `setting`, the lookup behind it, for the fold
+#' checks for missing sources. With cleaning off a key is the raw string.
+#' Arguments are bound to `pagerank()`'s formals with R's own matching, so an
+#' abbreviation `pagerank()` accepts (`clean = FALSE`, `rurl = list(...)`) is
+#' read as that setting.
 #' @noRd
 .simulate_identity <- function(args) {
   args <- .simulate_bind_pagerank_args(args)
@@ -481,19 +431,11 @@ simulate_changes <- function(edge_list_df,
     }
     val
   }
-  flag <- function(name) {
-    val <- setting(name)
-    is.null(val) || isTRUE(val)
-  }
   profile <- .resolve_rurl_params(setting("rurl_params"))
-  key_fn <- function(clean) {
-    force(clean)
-    function(x) .simulate_key(x, clean, profile)
-  }
+  clean <- setting("clean_urls")
+  clean <- is.null(clean) || isTRUE(clean)
   list(
-    edge = key_fn(flag("clean_edge_urls")),
-    redirect = key_fn(flag("clean_redirect_urls")),
-    canonical = key_fn(flag("clean_canonical_urls")),
+    page = function(x) .simulate_key(x, clean, profile),
     # As in .pr_apply_preset(), an explicitly disabled table stays disabled.
     setting = function(name, default = NULL) {
       if (name %in% names(args)) return(args[[name]])
@@ -539,50 +481,20 @@ simulate_changes <- function(edge_list_df,
 }
 
 
-#' Validate a link data frame argument for simulate_changes()
-#' @noRd
-.validate_link_df <- function(df, arg_name, required_cols, from_col, to_col) {
-  if (is.null(df)) {
-    return(invisible(NULL))
-  }
-  if (!is.data.frame(df)) {
-    stop("`", arg_name, "` must be a data frame or NULL.", call. = FALSE)
-  }
-  if (nrow(df) > 0 && !all(required_cols %in% names(df))) {
-    stop("`", arg_name, "` must have '", from_col, "' and '",
-      to_col, "' columns.",
-      call. = FALSE
-    )
-  }
-  invisible(NULL)
-}
-
-
 #' Validate `redirect_urls_df` and return one row per redirect source
 #'
 #' Compare node keys, keeping the first raw row of each pair for both the
 #' proposed graph and the manifest. The changeset is always strict, even
 #' when the baseline allows conflicting redirects.
 #' @noRd
-.validate_redirect_urls_df <- function(df, from_col, to_col, redirect_key) {
-  if (is.null(df)) {
+.validate_redirect_urls_df <- function(df, page_key) {
+  .require_columns(df, "redirect_urls_df", c("from", "to"))
+  if (!.df_has_rows(df)) {
     return(df)
-  }
-  if (!is.data.frame(df)) {
-    stop("`redirect_urls_df` must be a data frame or NULL.", call. = FALSE)
-  }
-  if (nrow(df) == 0) {
-    return(df)
-  }
-  if (!all(c(from_col, to_col) %in% names(df))) {
-    stop("`redirect_urls_df` must have '", from_col, "' and '",
-      to_col, "' columns.",
-      call. = FALSE
-    )
   }
 
-  sources <- redirect_key(df[[from_col]])
-  targets <- redirect_key(df[[to_col]])
+  sources <- page_key(df[["from"]])
+  targets <- page_key(df[["to"]])
 
   # Match .build_terminal_map(): incomplete rows and self-references
   # neither retire the source nor compete with another destination for it.
@@ -590,7 +502,7 @@ simulate_changes <- function(edge_list_df,
   same <- valid & sources == targets
   if (any(same)) {
     rows <- unique(paste0(
-      "'", df[[from_col]][same], "' -> '", df[[to_col]][same], "'"
+      "'", df[["from"]][same], "' -> '", df[["to"]][same], "'"
     ))
     warning("Ignoring `redirect_urls_df` row(s) whose source and target are ",
       "the same node (no change): ", toString(rows), ".",
@@ -610,16 +522,6 @@ simulate_changes <- function(edge_list_df,
     )
   }
   df[keep, , drop = FALSE]
-}
-
-
-#' Unique redirect source URLs (the pages being retired)
-#' @noRd
-.redirect_urls_sources <- function(df, from_col) {
-  if (is.null(df) || nrow(df) == 0) {
-    return(character(0))
-  }
-  as.character(df[[from_col]])
 }
 
 
@@ -648,17 +550,14 @@ simulate_changes <- function(edge_list_df,
 #'
 #' Builds (or extends) the proposed model's `status_df` so every removed URL is
 #' marked `404`, overriding any real crawled status it carried. Rows for
-#' non-removed URLs are preserved. Uses the caller's resolved `status_url_col` /
-#' `status_col` (defaulting to `"url"` / `"status_code"`, matching `pagerank()`)
-#' so a supplied status table and the synthetic dead rows share a schema. A
-#' robots.txt or noindex row would outrank the 404, so the statuses of removed
-#' URLs in `indexability_df` are cleared. This mutates the proposed arguments
-#' only. Match on edge keys, but pass the raw
-#' URLs to `pagerank()` so it cleans them only once (decoding a path twice
+#' non-removed URLs are preserved. A robots.txt or noindex row would outrank
+#' the 404, so the statuses of removed URLs in `indexability_df` are cleared.
+#' This mutates the proposed arguments only. Match on page keys, but pass the
+#' raw URLs to `pagerank()` so it cleans them only once (decoding a path twice
 #' can identify a different page).
 #' @noRd
 .apply_removed_status <- function(proposed_args, remove_urls,
-                                  remove_keys, edge_key) {
+                                  remove_keys, page_key) {
   if (length(remove_urls) == 0) {
     return(proposed_args)
   }
@@ -672,82 +571,61 @@ simulate_changes <- function(edge_list_df,
     }
     preset[[name]]
   }
-  url_col <- setting("status_url_col")
-  code_col <- setting("status_col")
-  if (is.null(url_col)) {
-    url_col <- "url"
-  }
-  if (is.null(code_col)) {
-    code_col <- "status_code"
-  }
 
-  synth <- stats::setNames(
-    list(as.character(remove_urls), rep(404L, length(remove_urls))),
-    c(url_col, code_col)
+  proposed_args$status_df <- .with_dead_pages(
+    setting("status_df"), remove_urls, remove_keys, page_key
   )
-  synth <- data.frame(synth, check.names = FALSE)
-
-  existing <- setting("status_df")
-  if (is.null(existing) || nrow(existing) == 0) {
-    proposed_args$status_df <- synth
-  } else {
-    keep <- !(edge_key(existing[[url_col]]) %in% remove_keys)
-    retained <- existing[keep, , drop = FALSE]
-    # Binding an integer 404 to a factor without that level produces NA.
-    if (is.factor(retained[[code_col]])) {
-      retained[[code_col]] <- as.character(retained[[code_col]])
-    }
-    proposed_args$status_df <- .rbind_aligned(retained, synth)
-  }
-  proposed_args$status_url_col <- url_col
-  proposed_args$status_col <- code_col
-
   crawl <- setting("indexability_df")
-  if (is.data.frame(crawl) && nrow(crawl) > 0) {
-    column <- function(name) {
-      if (is.null(setting(name))) formals(pagerank)[[name]] else setting(name)
-    }
-    state_col <- column("indexability_status_col")
-    removed <- edge_key(crawl[[column("indexability_url_col")]]) %in%
-      remove_keys
+  if (.df_has_rows(crawl)) {
+    removed <- page_key(crawl[["url"]]) %in% remove_keys
     # The rows stay: they also tell which pages were crawled.
-    crawl[[state_col]] <- replace(as.character(crawl[[state_col]]), removed, "")
+    crawl[["indexability_status"]] <- replace(
+      as.character(crawl[["indexability_status"]]), removed, ""
+    )
     proposed_args$indexability_df <- crawl
   }
   proposed_args
 }
 
 
+# A status table with the removed pages at 404, one row for each.
+.with_dead_pages <- function(status_df, remove_urls, remove_keys, page_key) {
+  dead <- data.frame(
+    url = as.character(remove_urls),
+    status_code = rep(404L, length(remove_urls))
+  )
+  if (!.df_has_rows(status_df)) {
+    return(dead)
+  }
+  keep <- !(page_key(status_df[["url"]]) %in% remove_keys)
+  retained <- status_df[keep, , drop = FALSE]
+  # Binding an integer 404 to a factor without that level produces NA.
+  if (is.factor(retained[["status_code"]])) {
+    retained[["status_code"]] <- as.character(retained[["status_code"]])
+  }
+  .rbind_aligned(retained, dead)
+}
+
+
 #' Redirect / link targets that are not yet nodes in the current graph
 #'
-#' Compares node keys (`keys$redirect` for redirect targets, `keys$edge` for
-#' link targets and the graph's endpoints) and returns the first raw spelling
-#' of each unknown node.
+#' Compares node keys and returns the first raw spelling of each unknown node.
 #' @noRd
 .simulate_unknown_targets <- function(edge_list_df, redirect_urls_df,
-                                      add_links_df, edge_from_col,
-                                      edge_to_col, redirect_to_col, keys) {
-  targets <- character(0)
-  target_keys <- character(0)
-  if (!is.null(redirect_urls_df) && nrow(redirect_urls_df) > 0) {
-    raw <- as.character(redirect_urls_df[[redirect_to_col]])
-    targets <- c(targets, raw)
-    target_keys <- c(target_keys, keys$redirect(raw))
-  }
-  if (!is.null(add_links_df) && nrow(add_links_df) > 0) {
-    raw <- as.character(add_links_df[[edge_to_col]])
-    targets <- c(targets, raw)
-    target_keys <- c(target_keys, keys$edge(raw))
-  }
+                                      add_links_df, keys) {
+  targets <- c(
+    as.character(redirect_urls_df[["to"]]), as.character(add_links_df[["to"]])
+  )
+  target_keys <- keys$page(targets)
   present <- !is.na(targets)
   targets <- targets[present]
   target_keys <- target_keys[present]
   if (length(targets) == 0) {
     return(character(0))
   }
-  known_nodes <- unique(keys$edge(c(
-    as.character(edge_list_df[[edge_from_col]]),
-    as.character(edge_list_df[[edge_to_col]])
+  known_nodes <- unique(keys$page(c(
+    as.character(edge_list_df[["from"]]),
+    as.character(edge_list_df[["to"]])
   )))
   targets[!duplicated(target_keys) & !(target_keys %in% known_nodes)]
 }
@@ -776,28 +654,27 @@ simulate_changes <- function(edge_list_df,
 #' Applies, in order: strip retired redirect sources' outedges (retire, not
 #' move), remove exact from+to pairs, then append added links (aligned to the
 #' edge list's full schema so weighted / annotated columns survive). Matching is
-#' on node keys (`edge_key()`), so a source or pair spelled differently from
+#' on node keys (`page_key()`), so a source or pair spelled differently from
 #' its cleaned form still matches; the rows kept are the raw input rows.
 #' @noRd
 .build_proposed_edges <- function(edge_list_df, add_links_df, remove_links_df,
-                                  redirect_source_keys, from_col, to_col,
-                                  edge_key = as.character) {
+                                  redirect_source_keys, page_key) {
   proposed_edges <- edge_list_df
 
   if (length(redirect_source_keys) > 0) {
-    from_keys <- edge_key(proposed_edges[[from_col]])
+    from_keys <- page_key(proposed_edges[["from"]])
     keep <- !(from_keys %in% redirect_source_keys)
     proposed_edges <- proposed_edges[keep, , drop = FALSE]
   }
 
   if (!is.null(remove_links_df) && nrow(remove_links_df) > 0) {
     remove_key <- paste0(
-      edge_key(remove_links_df[[from_col]]), "\t",
-      edge_key(remove_links_df[[to_col]])
+      page_key(remove_links_df[["from"]]), "\t",
+      page_key(remove_links_df[["to"]])
     )
     current_key <- paste0(
-      edge_key(proposed_edges[[from_col]]), "\t",
-      edge_key(proposed_edges[[to_col]])
+      page_key(proposed_edges[["from"]]), "\t",
+      page_key(proposed_edges[["to"]])
     )
     proposed_edges <- proposed_edges[!(current_key %in% remove_key), ,
       drop = FALSE
@@ -805,9 +682,9 @@ simulate_changes <- function(edge_list_df,
   }
 
   if (!is.null(add_links_df) && nrow(add_links_df) > 0) {
-    add_links_df[[from_col]] <- .as_crawled(
-      as.character(add_links_df[[from_col]]),
-      as.character(proposed_edges[[from_col]]), edge_key
+    add_links_df[["from"]] <- .as_crawled(
+      as.character(add_links_df[["from"]]),
+      as.character(proposed_edges[["from"]]), page_key
     )
     proposed_edges <- .rbind_aligned(proposed_edges, add_links_df)
   }
@@ -824,17 +701,17 @@ simulate_changes <- function(edge_list_df,
 #' most links, the first in alphabetical order on a tie.
 #' @param crawled The source of every crawled link.
 #' @noRd
-.as_crawled <- function(urls, crawled, edge_key) {
+.as_crawled <- function(urls, crawled, page_key) {
   new <- which(!(urls %in% crawled))
   if (length(new) == 0L) {
     return(urls)
   }
   crawled <- crawled[!is.na(crawled)]
   spelling <- unique(crawled)
-  key <- edge_key(spelling)
+  key <- page_key(spelling)
   n_links <- tabulate(match(crawled, spelling), length(spelling))
   first <- order(spelling != key, -n_links, spelling, method = "radix")
-  at <- match(edge_key(urls[new]), key[first], incomparables = NA)
+  at <- match(page_key(urls[new]), key[first], incomparables = NA)
   urls[new] <- ifelse(is.na(at), urls[new], spelling[first][at])
   urls
 }
@@ -864,24 +741,23 @@ simulate_changes <- function(edge_list_df,
 #' Any baseline redirect whose source appears in `redirect_urls_df` is dropped,
 #' then the changeset rows are appended, so a changeset row for source A wins
 #' over a prior redirect for A (create-or-override). Only the from/to columns
-#' are carried forward. Sources are compared by node key (`redirect_key()`), so
+#' are carried forward. Sources are compared by node key (`page_key()`), so
 #' a changeset row overrides a baseline redirect spelled differently.
 #' @noRd
 .build_proposed_redirects <- function(baseline_redirects, redirect_urls_df,
-                                      from_col, to_col,
-                                      redirect_key = as.character) {
+                                      page_key) {
   if (is.null(redirect_urls_df) || nrow(redirect_urls_df) == 0) {
     return(baseline_redirects)
   }
 
-  ru <- redirect_urls_df[, c(from_col, to_col), drop = FALSE]
+  ru <- redirect_urls_df[, c("from", "to"), drop = FALSE]
   if (is.null(baseline_redirects) || nrow(baseline_redirects) == 0) {
     return(ru)
   }
 
-  sources <- redirect_key(ru[[from_col]])
-  base_keep <- !(redirect_key(baseline_redirects[[from_col]]) %in% sources)
-  base_kept <- baseline_redirects[base_keep, c(from_col, to_col), drop = FALSE]
+  sources <- page_key(ru[["from"]])
+  base_keep <- !(page_key(baseline_redirects[["from"]]) %in% sources)
+  base_kept <- baseline_redirects[base_keep, c("from", "to"), drop = FALSE]
   rbind(base_kept, ru)
 }
 
@@ -920,14 +796,11 @@ simulate_changes <- function(edge_list_df,
 .build_change_manifest <- function(redirect_urls_df, baseline_redirects,
                                    redirect_sources, remove_urls, add_links_df,
                                    remove_links_df, unknown_targets,
-                                   redirect_from_col,
-                                   redirect_key = as.character) {
+                                   page_key) {
   overrode <- character(0)
-  if (length(redirect_sources) > 0 && !is.null(baseline_redirects) &&
-    nrow(baseline_redirects) > 0 &&
-    redirect_from_col %in% names(baseline_redirects)) {
-    base_src <- redirect_key(baseline_redirects[[redirect_from_col]])
-    overrode <- redirect_sources[redirect_key(redirect_sources) %in% base_src]
+  if (length(redirect_sources) > 0 && .df_has_rows(baseline_redirects)) {
+    base_src <- page_key(baseline_redirects[["from"]])
+    overrode <- redirect_sources[page_key(redirect_sources) %in% base_src]
   }
   list(
     redirects_applied = redirect_urls_df,

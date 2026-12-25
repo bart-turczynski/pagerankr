@@ -145,7 +145,7 @@ describe("the explorer's graph", {
   })
 
   it("uses the current settings for the scores of a file", {
-    raw <- suppressWarnings(pagerank(crawled_links, clean_edge_urls = FALSE))
+    raw <- suppressWarnings(pagerank(crawled_links, clean_urls = FALSE))
     in_explorer(crawled_links, NULL, {
       session$setInputs(pr_file = explorer_csv(raw), clean_urls = FALSE)
       expect_graph_matches_table(graph_obj(), raw)

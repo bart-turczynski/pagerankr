@@ -64,7 +64,7 @@ describe("pagerank main wrapper basic functionality", {
       to = "Sub.example.NET"
     )
 
-    pr_clean <- pagerank(edges_dirty, clean_edge_urls = TRUE)
+    pr_clean <- pagerank(edges_dirty, clean_urls = TRUE)
     # rurl normalizes scheme, lowercases the host, strips the fragment and
     # tracking params (case_handling = "lower_host"); the path keeps its case.
     expect_true(
@@ -78,7 +78,7 @@ describe("pagerank main wrapper basic functionality", {
     expect_warning(
       pr_no_clean <- pagerank(
         edges_dirty,
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       ),
       regexp = "URLs in `edge_list_df` may contain"
     )
@@ -201,18 +201,10 @@ describe("pagerank main wrapper basic functionality", {
     )
   })
 
-  it("handles custom column names for edges and redirects", {
-    edges_cust <- data.frame(
-      source = "X.com", target = "Y.net"
-    )
-    redirects_cust <- data.frame(
-      orig = "Y.net", final = "Z.org"
-    )
+  it("cleans the URLs of links and redirects alike", {
     pr <- pagerank(
-      edges_cust,
-      redirects_df = redirects_cust,
-      edge_from_col = "source", edge_to_col = "target",
-      redirect_from_col = "orig", redirect_to_col = "final"
+      data.frame(from = "X.com", to = "Y.net"),
+      redirects_df = data.frame(from = "Y.net", to = "Z.org")
     )
     expect_equal(nrow(pr), 2)
     # rurl adds http:// and trailing slash for bare domains, lowercases host
@@ -233,12 +225,12 @@ describe("pagerank main wrapper basic functionality", {
 })
 
 describe("pagerank wrapper warnings and errors", {
-  it("warns if clean_edge_urls=FALSE and query params exist", {
+  it("warns if clean_urls = FALSE and query params exist", {
     edges_query <- data.frame(
       from = "example.com/page?q=1", to = "other.com"
     )
     expect_warning(
-      pagerank(edges_query, clean_edge_urls = FALSE),
+      pagerank(edges_query, clean_urls = FALSE),
       "URLs in `edge_list_df` may contain query parameters"
     )
     # No warning if no query params
@@ -247,7 +239,7 @@ describe("pagerank wrapper warnings and errors", {
     )
     # NA means no warning expected
     expect_warning(
-      pagerank(edges_no_query, clean_edge_urls = FALSE),
+      pagerank(edges_no_query, clean_urls = FALSE),
       regexp = NA
     )
   })
@@ -256,7 +248,7 @@ describe("pagerank wrapper warnings and errors", {
     bad_df <- data.frame(f = "a", t = "b")
     expect_error(pagerank(list()))
     expect_error(pagerank(bad_df, redirects_df = list()))
-    expect_error(pagerank(bad_df, clean_edge_urls = "true"))
+    expect_error(pagerank(bad_df, clean_urls = "true"))
     expect_error(pagerank(bad_df, rurl_params = "param=val"))
     expect_error(pagerank(bad_df, self_loops = "maybe"))
     expect_error(pagerank(bad_df, drop_isolates_flag = 0))
@@ -280,8 +272,7 @@ describe("pagerank shared memoization for cleaning (conceptual)", {
     )
     pr_shared <- pagerank(
       edges_df, redirects_df,
-      clean_edge_urls = TRUE,
-      clean_redirect_urls = TRUE
+      clean_urls = TRUE
     )
     expect_true(
       "http://sitea_resolved.com/" %in% pr_shared$node_name
@@ -301,8 +292,7 @@ describe("pagerank shared memoization for cleaning (conceptual)", {
     )
     pr_shared2 <- pagerank(
       edges_df2, redirects_df2,
-      clean_edge_urls = TRUE,
-      clean_redirect_urls = TRUE
+      clean_urls = TRUE
     )
     expect_true(
       "http://source.com/" %in% pr_shared2$node_name
@@ -322,7 +312,7 @@ describe("pagerank nofollow handling", {
     )
     pr_keep <- pagerank(edges,
       nofollow_col = "nf", nofollow_action = "keep",
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     # All 3 nodes, PR sums to 1
     expect_equal(nrow(pr_keep), 3)
@@ -337,7 +327,7 @@ describe("pagerank nofollow handling", {
     )
     pr_drop <- pagerank(edges,
       nofollow_col = "nf", nofollow_action = "drop",
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     # C should get no direct link, but still present if drop_isolates_flag=TRUE
     # After dropping A->C: edges are A->B, B->A. C has no edges.
@@ -359,7 +349,7 @@ describe("pagerank nofollow handling", {
       edges,
       nofollow_col = "nf",
       nofollow_action = "evaporate",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     # Sink node should NOT appear in results
     expect_false("__pr_waste_sink__" %in% pr_evap$node_name)
@@ -381,7 +371,7 @@ describe("pagerank nofollow handling", {
     )
     pr <- pagerank(edges,
       nofollow_col = "nf", nofollow_action = "evaporate",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     expect_true(all(c("A", "B") %in% pr$node_name))
     # Sum should be well below 1 since all link value goes to sink
@@ -396,7 +386,7 @@ describe("pagerank nofollow handling", {
     )
     pr <- pagerank(edges,
       nofollow_col = "nf", nofollow_action = "evaporate",
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     expect_equal(sum(pr$pagerank), 1, tolerance = 1e-9)
   })
@@ -404,7 +394,7 @@ describe("pagerank nofollow handling", {
   it("errors on invalid nofollow_col", {
     edges <- data.frame(from = "A", to = "B")
     expect_error(
-      pagerank(edges, nofollow_col = "missing_col", clean_edge_urls = FALSE),
+      pagerank(edges, nofollow_col = "missing_col", clean_urls = FALSE),
       "not found"
     )
   })
@@ -425,7 +415,7 @@ describe("pagerank indexability handling", {
     pr <- pagerank(edges,
       indexability_df = idx_df,
       nofollow_action = "evaporate",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     expect_false("__pr_waste_sink__" %in% pr$node_name)
     expect_equal(pr$page_state[pr$node_name == "A"], "noindex")
@@ -446,7 +436,7 @@ describe("pagerank indexability handling", {
     pr <- pagerank(edges,
       indexability_df = idx_df,
       nofollow_action = "drop",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     # nofollow_action = "drop" governs only real rel=nofollow edges; noindex
     # still routes to the sink rather than dropping A's edges, so mass
@@ -465,7 +455,7 @@ describe("pagerank indexability handling", {
       indexability_df = idx_df,
       nofollow_action = "drop",
       prior_exclude_waste = FALSE,
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     expect_gt(
       pr_uniform$pagerank[pr_uniform$node_name == "A"],
@@ -488,7 +478,7 @@ describe("pagerank indexability handling", {
     pr_show <- pagerank(edges,
       indexability_df = idx_df,
       robots_blocked_action = "show",
-      clean_edge_urls = FALSE, drop_isolates_flag = TRUE
+      clean_urls = FALSE, drop_isolates_flag = TRUE
     )
     # Blocked appears, showing the authority it collects.
     expect_true("Blocked" %in% pr_show$node_name)
@@ -516,7 +506,7 @@ describe("pagerank indexability handling", {
     pr_vanish <- pagerank(edges,
       indexability_df = idx_df,
       robots_blocked_action = "vanish",
-      clean_edge_urls = FALSE, drop_isolates_flag = TRUE
+      clean_urls = FALSE, drop_isolates_flag = TRUE
     )
     # Blocked should NOT appear in results
     expect_false("Blocked" %in% pr_vanish$node_name)
@@ -539,7 +529,7 @@ describe("pagerank indexability handling", {
     pr <- pagerank(edges,
       indexability_df = idx_df,
       robots_blocked_action = "show",
-      clean_edge_urls = FALSE, drop_isolates_flag = TRUE
+      clean_urls = FALSE, drop_isolates_flag = TRUE
     )
     # "Both" is shown as robots_blocked; C loses its only inbound edge.
     expect_true("Both" %in% pr$node_name)
@@ -564,7 +554,7 @@ describe("pagerank indexability handling", {
       indexability_df = idx_df,
       nofollow_action = "drop",
       robots_blocked_action = "show",
-      clean_edge_urls = FALSE, drop_isolates_flag = TRUE
+      clean_urls = FALSE, drop_isolates_flag = TRUE
     )
     # PageA is noindex: its outgoing edge is routed to the sink (noindex is
     #   decoupled from nofollow_action, so "drop" does not apply to it).
@@ -587,7 +577,7 @@ describe("pagerank weight_col passthrough", {
       to = c("B", "C", "A", "A"),
       w = c(1, 10, 1, 1)
     )
-    pr <- pagerank(edges, weight_col = "w", clean_edge_urls = FALSE)
+    pr <- pagerank(edges, weight_col = "w", clean_urls = FALSE)
     expect_equal(nrow(pr), 3)
     expect_equal(sum(pr$pagerank), 1, tolerance = 1e-9)
     # C should get more PR than B due to higher weight on A->C
@@ -601,7 +591,7 @@ describe("pagerank weight_col passthrough", {
       from = c("A", "B"),
       to = c("B", "A")
     )
-    pr <- pagerank(edges, weight_col = NULL, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, weight_col = NULL, clean_urls = FALSE)
     expect_equal(sum(pr$pagerank), 1, tolerance = 1e-9)
   })
 })
@@ -615,7 +605,7 @@ describe("pagerank isolate handling with partial rows", {
       to = c("B", "A", "Orphan", NA)
     )
     # Disable URL cleaning to keep URLs as-is for predictable results
-    pr <- pagerank(edges, clean_edge_urls = FALSE, drop_isolates_flag = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE, drop_isolates_flag = FALSE)
 
     expect_s3_class(pr, "data.frame")
     expect_true(all(c("node_name", "pagerank") %in% names(pr)))
@@ -635,7 +625,7 @@ describe("pagerank isolate handling with partial rows", {
       from = c("A", "B", NA, "Dead"),
       to = c("B", "A", "Orphan", NA)
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE, drop_isolates_flag = TRUE)
+    pr <- pagerank(edges, clean_urls = FALSE, drop_isolates_flag = TRUE)
 
     expect_s3_class(pr, "data.frame")
     # Only A, B should appear (connected via complete edges)
@@ -653,12 +643,12 @@ describe("pagerank isolate handling with partial rows", {
     )
     pr_keep <- pagerank(
       edges,
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       drop_isolates_flag = FALSE
     )
     pr_drop <- pagerank(
       edges,
-      clean_edge_urls = FALSE,
+      clean_urls = FALSE,
       drop_isolates_flag = TRUE
     )
 
@@ -670,10 +660,10 @@ describe("pagerank isolate handling with partial rows", {
 })
 
 describe("pagerank validation coverage", {
-  it("errors on invalid clean_redirect_urls", {
+  it("errors on invalid clean_urls", {
     edges <- data.frame(from = "A", to = "B")
     expect_error(
-      pagerank(edges, clean_redirect_urls = "yes"),
+      pagerank(edges, clean_urls = "yes"),
       "single logical"
     )
   })
@@ -694,7 +684,7 @@ describe("pagerank validation coverage", {
   it("errors on invalid weight_col type", {
     edges <- data.frame(from = "A", to = "B")
     expect_error(
-      pagerank(edges, weight_col = 123, clean_edge_urls = FALSE),
+      pagerank(edges, weight_col = 123, clean_urls = FALSE),
       "single character string"
     )
   })
@@ -704,7 +694,7 @@ describe("pagerank validation coverage", {
     expect_error(
       pagerank(edges,
         weight_col = "missing",
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       ),
       "not found"
     )
@@ -713,7 +703,7 @@ describe("pagerank validation coverage", {
   it("errors on invalid nofollow_col type", {
     edges <- data.frame(from = "A", to = "B")
     expect_error(
-      pagerank(edges, nofollow_col = TRUE, clean_edge_urls = FALSE),
+      pagerank(edges, nofollow_col = TRUE, clean_urls = FALSE),
       "single character string"
     )
   })
@@ -723,7 +713,7 @@ describe("pagerank validation coverage", {
     expect_error(
       pagerank(edges,
         nofollow_col = "missing",
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       ),
       "not found"
     )
@@ -734,13 +724,13 @@ describe("pagerank validation coverage", {
     expect_error(
       pagerank(edges,
         indexability_df = "bad",
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       ),
       "data frame or NULL"
     )
   })
 
-  it("errors when indexability_url_col not found", {
+  it("errors when indexability_df has no url column", {
     edges <- data.frame(from = "A", to = "B")
     idx <- data.frame(
       wrong = "A", indexability_status = "noindex"
@@ -748,13 +738,13 @@ describe("pagerank validation coverage", {
     expect_error(
       pagerank(edges,
         indexability_df = idx,
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       ),
-      "not found"
+      "It has `wrong`, `indexability_status`", fixed = TRUE
     )
   })
 
-  it("errors when indexability_status_col not found", {
+  it("errors when indexability_df has no status column", {
     edges <- data.frame(
       from = "A", to = "B"
     )
@@ -764,9 +754,9 @@ describe("pagerank validation coverage", {
     expect_error(
       pagerank(edges,
         indexability_df = idx,
-        clean_edge_urls = FALSE
+        clean_urls = FALSE
       ),
-      "not found"
+      "It has `url`, `wrong`", fixed = TRUE
     )
   })
 })
@@ -787,7 +777,7 @@ describe("pagerank robots-blocked with extra columns", {
     pr <- pagerank(edges,
       indexability_df = idx_df,
       robots_blocked_action = "show",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     # Blocked is shown; the synthetic Blocked -> sink edge rbinds cleanly even
     # though the edge list carries extra numeric / logical / character columns.
@@ -806,7 +796,7 @@ describe("pagerank nofollow evaporate with extra columns", {
     )
     pr <- pagerank(edges,
       nofollow_col = "nf", nofollow_action = "evaporate",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     expect_false("__pr_waste_sink__" %in% pr$node_name)
     expect_lt(sum(pr$pagerank), 1)
@@ -828,7 +818,7 @@ describe("pagerank noindex routes to the sink without a nofollow column", {
     pr <- pagerank(edges,
       indexability_df = idx_df,
       nofollow_action = "evaporate",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     expect_false("__pr_waste_sink__" %in% pr$node_name)
     expect_equal(pr$page_state[pr$node_name == "NI"], "noindex")
@@ -846,7 +836,7 @@ describe("pagerank numeric nofollow column coercion", {
     )
     pr <- pagerank(edges,
       nofollow_col = "nf", nofollow_action = "drop",
-      clean_edge_urls = FALSE, drop_isolates_flag = TRUE
+      clean_urls = FALSE, drop_isolates_flag = TRUE
     )
     # The nofollow edge (A->C) is dropped, only A->B remains
     expect_true("A" %in% pr$node_name)
@@ -1023,13 +1013,13 @@ test_that("damping is a first-class argument: validated and effective", {
   expect_error(pagerank(edges, damping = NA_real_), "single numeric")
 
   # The factor actually changes the scores.
-  low <- pagerank(edges, damping = 0.50, clean_edge_urls = FALSE)
-  high <- pagerank(edges, damping = 0.95, clean_edge_urls = FALSE)
+  low <- pagerank(edges, damping = 0.50, clean_urls = FALSE)
+  high <- pagerank(edges, damping = 0.95, clean_urls = FALSE)
   m <- merge(low, high, by = "node_name", suffixes = c("_lo", "_hi"))
   expect_false(isTRUE(all.equal(m$pagerank_lo, m$pagerank_hi)))
   # Default matches an explicit 0.85.
   expect_equal(
-    pagerank(edges, clean_edge_urls = FALSE)$pagerank,
-    pagerank(edges, damping = 0.85, clean_edge_urls = FALSE)$pagerank
+    pagerank(edges, clean_urls = FALSE)$pagerank,
+    pagerank(edges, damping = 0.85, clean_urls = FALSE)$pagerank
   )
 })

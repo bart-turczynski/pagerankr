@@ -101,8 +101,6 @@
 #' @noRd
 .pr_apply_boilerplate <- function(edge_list_df,
                                   container_col,
-                                  from_col,
-                                  to_col,
                                   boilerplate_threshold,
                                   min_container_pages,
                                   boilerplate_weight,
@@ -126,8 +124,8 @@
   }
 
   container <- as.character(edge_list_df[[container_col]])
-  source_page <- as.character(edge_list_df[[from_col]])
-  target <- as.character(edge_list_df[[to_col]])
+  source_page <- as.character(edge_list_df[["from"]])
+  target <- as.character(edge_list_df[["to"]])
   scorable <- !is.na(container) & nzchar(container) &
     !is.na(source_page) & !is.na(target)
 

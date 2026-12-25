@@ -5,7 +5,7 @@ edges <- data.frame(
 
 test_that("returns tidy frame keyed by (url, alpha) with documented cols", {
   alphas <- c(0.80, 0.85, 0.90)
-  sens <- damping_sensitivity(edges, alphas = alphas, clean_edge_urls = FALSE)
+  sens <- damping_sensitivity(edges, alphas = alphas, clean_urls = FALSE)
 
   expect_named(sens, c(
     "url", "alpha", "score", "iters", "iters_estimate", "residual", "converged"
@@ -25,7 +25,7 @@ test_that("sorted by alpha ascending then score descending", {
   sens <- damping_sensitivity(
     edges,
     alphas = c(0.90, 0.75),
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   expect_identical(sens$alpha, sort(sens$alpha))
   for (a in unique(sens$alpha)) {
@@ -38,7 +38,7 @@ test_that("default solver leaves iters NA but populates iters_estimate", {
   sens <- damping_sensitivity(
     edges,
     alphas = c(0.85, 0.95),
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   expect_true(all(is.na(sens$iters))) # PRPACK exposes no iteration count
   expect_true(all(is.finite(sens$iters_estimate)))
@@ -53,14 +53,14 @@ test_that("ARPACK solver populates the empirical iteration count", {
     edges,
     alphas = c(0.85, 0.95),
     algo = "arpack",
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   ))
   expect_false(anyNA(sens$iters))
   expect_true(all(sens$iters >= 1L))
   expect_true(all(sens$converged))
   for (a in unique(sens$alpha)) {
     ref <- pagerank(
-      edges, damping = a, algo = "arpack", clean_edge_urls = FALSE
+      edges, damping = a, algo = "arpack", clean_urls = FALSE
     )
     block <- sens[sens$alpha == a, ]
     expect_equal(block$score[match(ref$node_name, block$url)], ref$pagerank,
@@ -73,7 +73,7 @@ test_that("ARPACK solver populates the empirical iteration count", {
 
 test_that("convergence summary attribute has one row per alpha", {
   alphas <- c(0.75, 0.85, 0.95)
-  sens <- damping_sensitivity(edges, alphas = alphas, clean_edge_urls = FALSE)
+  sens <- damping_sensitivity(edges, alphas = alphas, clean_urls = FALSE)
   summ <- attr(sens, "convergence")
 
   expect_s3_class(summ, "data.frame")
@@ -90,13 +90,13 @@ test_that("forwards pagerank() arguments (e.g. reverse) through ...", {
     edges,
     alphas = 0.85,
     reverse = TRUE,
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   ref <- pagerank(
     edges,
     damping = 0.85,
     reverse = TRUE,
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   m <- merge(
     fwd[, c("url", "score")],
@@ -110,7 +110,7 @@ test_that("duplicate alphas are dropped", {
   sens <- damping_sensitivity(
     edges,
     alphas = c(0.85, 0.85, 0.90),
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   expect_identical(sort(unique(sens$alpha)), c(0.85, 0.90))
   expect_identical(nrow(attr(sens, "convergence")), 2L)
@@ -170,23 +170,23 @@ test_that("a sweep prepares once and diagnoses each distinct alpha", {
     }
   )
 
-  damping_sensitivity(edges, c(0.99, 0.6, 0.6), clean_edge_urls = FALSE)
+  damping_sensitivity(edges, c(0.99, 0.6, 0.6), clean_urls = FALSE)
   expect_identical(count$preparations, 1L)
   expect_identical(count$diagnostics, 2L)
-  pagerank_stability(edges, c(0.99, 0.6), clean_edge_urls = FALSE)
+  pagerank_stability(edges, c(0.99, 0.6), clean_urls = FALSE)
   expect_identical(count$preparations, 2L)
   expect_identical(count$diagnostics, 5L)
 
   # Options outside the supported set still reach the public wrapper.
   damping_sensitivity(
-    edges, c(0.6, 0.8), clean_edge_urls = FALSE, pr_value_col = "value"
+    edges, c(0.6, 0.8), clean_urls = FALSE, pr_value_col = "value"
   )
   expect_identical(count$preparations, 4L)
 })
 
 test_that("projected sweeps retain full diagnostics and scores by name", {
   opts <- list(
-    clean_edge_urls = FALSE, vids = c("C", "A"),
+    clean_urls = FALSE, vids = c("C", "A"),
     status_df = data.frame(url = "B", status_code = 404),
     prior_df = data.frame(url = c("C", "A"), weight = c(1, 3)),
     prior_verbose = FALSE
@@ -231,8 +231,8 @@ test_that("preparation and solver warnings repeat in standalone order", {
     list(value = value, warnings = seen$warnings)
   }
   for (args in list(
-    list(edges, clean_edge_urls = FALSE, vids = "Z"),
-    list(query, clean_edge_urls = FALSE, vids = "Z")
+    list(edges, clean_urls = FALSE, vids = "Z"),
+    list(query, clean_urls = FALSE, vids = "Z")
   )) {
     refs <- capture(lapply(alphas, function(a) {
       do.call(pagerank, c(args, list(damping = a)))

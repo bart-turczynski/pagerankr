@@ -1,13 +1,13 @@
 # Remove rules before resolving chains. Keep the surviving rows raw so
 # pagerank() cleans them exactly once, in their original order.
 .remove_baseline_redirects <- function(baseline, sources, replacement_keys,
-                                       from_col, to_col, redirect_key) {
+                                       page_key) {
   sources <- .validate_remove_urls(sources, "remove_redirects")
   if (!length(sources)) {
     return(list(remaining = baseline, removed = NULL))
   }
 
-  keys <- redirect_key(sources)
+  keys <- page_key(sources)
   sources <- sources[!duplicated(keys)]
   keys <- unique(keys)
   both <- sources[keys %in% replacement_keys]
@@ -20,8 +20,8 @@
   .assert_df_or_null(baseline, "redirects_df")
   matched <- rep(FALSE, length(keys))
   if (.df_has_rows(baseline)) {
-    from <- redirect_key(baseline[[from_col]])
-    to <- redirect_key(baseline[[to_col]])
+    from <- page_key(baseline[["from"]])
+    to <- page_key(baseline[["to"]])
     # As in .build_terminal_map(), incomplete and self rows do not redirect.
     valid <- !is.na(from) & !is.na(to) & from != to
     matched <- keys %in% from[valid]
@@ -38,10 +38,10 @@
 
 # Dropping a redirect can expose a canonical previously hidden by it.
 .check_redirect_removal_404 <- function(removed, remove_keys, keys) {
-  dead <- intersect(keys$redirect(removed), remove_keys)
+  dead <- intersect(keys$page(removed), remove_keys)
   if (!length(dead)) return(invisible(NULL))
   canon <- .simulate_fold_pairs(
-    keys$setting("canonicals_df"), keys$canonical, keys$setting,
+    keys$setting("canonicals_df"), keys$page, keys$setting,
     canonical = TRUE
   )
   conflict <- intersect(dead, canon$from)

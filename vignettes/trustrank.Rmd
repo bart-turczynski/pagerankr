@@ -72,14 +72,14 @@ Equal weights reproduce TrustRank's uniform distribution over the trusted set.
 Run it through `pagerank()` like any other prior:
 
 ```{r}
-pr_manual <- pagerank(edges, prior_df = prior, clean_edge_urls = FALSE)
+pr_manual <- pagerank(edges, prior_df = prior, clean_urls = FALSE)
 pr_manual[order(-pr_manual$pagerank), c("node_name", "pagerank")]
 ```
 
 ### Or use the convenience wrapper
 
 ```{r}
-tr <- trustrank(edges, c("/", "/hub"), clean_edge_urls = FALSE)
+tr <- trustrank(edges, c("/", "/hub"), clean_urls = FALSE)
 tr[order(-tr$pagerank), c("node_name", "pagerank", "prior_weight")]
 ```
 
@@ -95,7 +95,7 @@ you. Two things to read in the output:
 ### Compare against uniform PageRank
 
 ```{r}
-uni <- pagerank(edges, clean_edge_urls = FALSE)
+uni <- pagerank(edges, clean_urls = FALSE)
 compare_pagerank(uni, tr)[, c("node_name", "pagerank_a", "pagerank_b", "delta")]
 ```
 
@@ -110,7 +110,7 @@ Trust need not be all-or-nothing. Give some seeds more weight than others:
 trustrank(
   edges,
   data.frame(url = c("/", "/hub"), weight = c(3, 1)),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )[, c("node_name", "pagerank", "prior_weight")]
 ```
 
@@ -121,7 +121,7 @@ teleport), pass `prior_alpha`:
 ```{r}
 trustrank(
   edges, c("/", "/hub"),
-  prior_alpha = 0.15, clean_edge_urls = FALSE
+  prior_alpha = 0.15, clean_urls = FALSE
 )[, c("node_name", "pagerank", "prior_weight")]
 ```
 

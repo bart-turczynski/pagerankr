@@ -110,8 +110,12 @@ build_fold_map <- function(redirects_df = NULL,
   canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
   canonical_loop_handling <- match.arg(canonical_loop_handling)
   canonical_conflict_policy <- match.arg(canonical_conflict_policy)
-  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
-  .validate_canonical_cols(canonicals_df, canonical_from_col, canonical_to_col)
+  .require_fold_columns(
+    redirects_df, "redirect", redirect_from_col, redirect_to_col
+  )
+  .require_fold_columns(
+    canonicals_df, "canonical", canonical_from_col, canonical_to_col
+  )
 
   fold <- .compose_fold_map(
     redirects_df = redirects_df,
@@ -425,4 +429,18 @@ build_fold_map <- function(redirects_df = NULL,
   }
 
   list(conflicts = conflicts, ignored_canonicals = ignored_canonicals)
+}
+
+#' Error unless a non-empty fold table has the two columns the caller named.
+#'
+#' For the low-level functions, whose callers name the columns themselves.
+#' Without them, every redirect or canonical would be ignored.
+#' @param kind `"redirect"` or `"canonical"`, as the argument names begin.
+#' @keywords internal
+#' @noRd
+.require_fold_columns <- function(df, kind, from_col, to_col) {
+  .require_columns(
+    df, paste0(kind, "s_df"), list(from_col, to_col),
+    sprintf("Name yours in `%s_from_col` and `%s_to_col`.", kind, kind)
+  )
 }

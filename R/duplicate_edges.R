@@ -41,42 +41,35 @@
 #' @keywords internal
 #' @noRd
 .apply_duplicate_edge_policy <- function(edge_list_df, policy, self_loops,
-                                         from_col, to_col, weight_col = NULL,
+                                         weight_col = NULL,
                                          nofollow_col = NULL) {
   keyed <- nrow(edge_list_df) > 0 &&
-    all(c(from_col, to_col) %in% names(edge_list_df))
+    all(c("from", "to") %in% names(edge_list_df))
   nofollow <- if (keyed) .nofollow_flag(edge_list_df, nofollow_col)
 
   if (policy == "collapse") {
     if (keyed) {
       edge_list_df <- .strongest_links_first(
-        edge_list_df, from_col, to_col, weight_col, nofollow
+        edge_list_df, weight_col, nofollow
       )
     }
-    return(get_unique_edges(
-      edge_list_df = edge_list_df, self_loops = self_loops,
-      from_col = from_col, to_col = to_col
-    ))
+    return(get_unique_edges(edge_list_df, self_loops = self_loops))
   }
 
   if (!keyed) {
-    return(aggregate_edges(
-      edge_list_df = edge_list_df, self_loops = self_loops,
-      from_col = from_col, to_col = to_col
-    ))
+    return(aggregate_edges(edge_list_df, self_loops = self_loops))
   }
   edge_list_df[["__pr_instance_count__"]] <- 1L
   # A nofollow link next to a followed one of the same pair is summed apart.
   apart <- rep(FALSE, nrow(edge_list_df))
   if (!is.null(nofollow)) {
     edge_list_df[[nofollow_col]] <- nofollow
-    pair <- .edge_pair_id(edge_list_df, from_col, to_col)
+    pair <- .edge_pair_id(edge_list_df)
     apart <- nofollow & !is.na(pair) & pair %in% pair[!nofollow]
   }
   sum_rows <- function(rows) {
     aggregate_edges(
-      edge_list_df = edge_list_df[rows, , drop = FALSE],
-      self_loops = self_loops, from_col = from_col, to_col = to_col
+      edge_list_df[rows, , drop = FALSE], self_loops = self_loops
     )
   }
   if (!any(apart)) {
@@ -95,13 +88,12 @@
 #' @return `edge_list_df` with its rows permuted.
 #' @keywords internal
 #' @noRd
-.strongest_links_first <- function(edge_list_df, from_col, to_col,
-                                   weight_col, nofollow) {
+.strongest_links_first <- function(edge_list_df, weight_col, nofollow) {
   if (is.null(weight_col) && is.null(nofollow)) {
     return(edge_list_df)
   }
   n <- nrow(edge_list_df)
-  pair <- .edge_pair_id(edge_list_df, from_col, to_col)
+  pair <- .edge_pair_id(edge_list_df)
   if (anyDuplicated(pair[!is.na(pair)]) == 0L) {
     return(edge_list_df)
   }
@@ -121,9 +113,9 @@
 #'   is missing.
 #' @keywords internal
 #' @noRd
-.edge_pair_id <- function(edge_list_df, from_col, to_col) {
-  from <- as.character(edge_list_df[[from_col]])
-  to <- as.character(edge_list_df[[to_col]])
+.edge_pair_id <- function(edge_list_df) {
+  from <- as.character(edge_list_df[["from"]])
+  to <- as.character(edge_list_df[["to"]])
   # Doubles: the product can pass the integer range.
   id <- as.numeric(match(from, from)) * (length(to) + 1) + match(to, to)
   id[is.na(from) | is.na(to)] <- NA

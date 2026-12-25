@@ -216,6 +216,12 @@ pr_preset <- function(name) {
   }
   unknown <- setdiff(nms, names(formals(pagerank)))
   if (length(unknown) > 0L) {
+    renamed <- .old_arg_messages(
+      unknown, names(formals(pagerank)), " in `preset`"
+    )
+    if (!all(is.na(renamed))) {
+      stop(paste(stats::na.omit(renamed), collapse = "\n"), call. = FALSE)
+    }
     stop(
       "`preset` contains argument(s) `pagerank()` does not have: ",
       toString(unknown),

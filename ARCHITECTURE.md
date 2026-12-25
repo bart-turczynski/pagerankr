@@ -58,6 +58,7 @@ Start with the failing observable. The paths below describe the current code.
 | Wrong transition or retained mass | `.pagerank_apply_edge_policies()` in `R/pagerank.R`, then `.pagerank_report()` in `R/pagerank_score.R`, which calls `.strip_internal_nodes()` and `.build_transition_audit()` (helpers in `R/pagerank.R`) | `test-mass-accounting.R`, `test-transition_audit.R` |
 | Wrong score or prior | `.pagerank_solve()` in `R/pagerank_score.R`, then `R/compute_pagerank.R` at `.build_pagerank_input()`, `.compute_personalization()`, `.run_page_rank()` | `test-compute_pagerank.R`, `test-pagerank-prior.R` |
 | Unexpected convergence flag | `.build_convergence_attr()` in that core, then `R/pagerank_convergence.R` | `test-pagerank-convergence.R` |
+| Argument refused or explained | `R/unknown_args.R`; `R/old_arguments.R` for a renamed argument | `test-unknown-args.R`, `test-old-arguments.R` |
 | Different results across models | `R/pagerank_grid.R`, `R/damping_sensitivity.R` | `test-pagerank_grid.R`, `test-damping_sensitivity.R` |
 | A refactor changed an output | `test-pagerank-pipeline.R`, whose goldens `data-raw/pagerank-pipeline-goldens.R` writes | `test-pagerank-pipeline.R` |
 
@@ -70,7 +71,7 @@ calls two stages:
    runs the crawl policies in order. It returns the edge list with the
    synthetic sink rows, the ordered vertex set, the folded prior with the
    teleport exclusions, the sinks, the page-state inputs and the audit
-   counts. The prior column names and `prior_verbose` stay unevaluated until
+   counts. The prior weight column and `prior_verbose` stay unevaluated until
    the solver reads them, as promises in `pagerank()`'s frame, so the
    prepared object holds none of the preparation's intermediates.
 2. **Score**: `.pagerank_score()` runs `.pagerank_solve()`, then

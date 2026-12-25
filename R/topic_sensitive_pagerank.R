@@ -40,7 +40,7 @@
 #' @param ... Additional arguments forwarded to [pagerank()] and onward to
 #'   `igraph::page_rank` (e.g. `redirects_df`, `canonicals_df`, `rurl_params`,
 #'   `weight_col`, `prior_transform`, `prior_alpha`, `damping`). Because this
-#'   function owns the teleport prior, passing `prior_df`, `prior_url_col`, or
+#'   function owns the teleport prior, passing `prior_df` or
 #'   `prior_weight_col` here is an error — supply `topics` instead. Inner
 #'   per-topic alignment diagnostics are silenced by default
 #'   (`prior_verbose = FALSE`); pass `prior_verbose = TRUE` to re-enable them.
@@ -92,7 +92,7 @@
 #'     ai_agent = c("/ai", "/ai-demo"),
 #'     pricing = "/pricing"
 #'   ),
-#'   clean_edge_urls = FALSE
+#'   clean_urls = FALSE
 #' )
 #' print(res)
 #'
@@ -104,7 +104,7 @@
 #'     pricing = "/pricing"
 #'   ),
 #'   topic_weights = c(ai_agent = 0.7, pricing = 0.3),
-#'   clean_edge_urls = FALSE
+#'   clean_urls = FALSE
 #' )
 #' attr(res2, "topic_weights")
 topic_sensitive_pagerank <- function(edge_list_df,
@@ -164,7 +164,7 @@ topic_sensitive_pagerank <- function(edge_list_df,
 .check_topic_dots <- function(dot_names) {
   .reject_owned_args(
     dot_names,
-    c("prior_df", "prior_url_col", "prior_weight_col"),
+    c("prior_df", "prior_weight_col"),
     "topic_sensitive_pagerank",
     "the teleport prior is built from `topics`."
   )

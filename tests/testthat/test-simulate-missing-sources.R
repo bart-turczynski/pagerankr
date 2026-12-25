@@ -42,17 +42,15 @@ describe("simulate_changes missing sources", {
     expect_equal(result$node_status[dead], "removed-dead")
   })
 
-  it("matches custom columns before folding, even for an intermediate URL", {
+  it("matches a source before folding, even for an intermediate URL", {
     expect_no_warning(
       simulate_changes(
-        data.frame(src = edges$from, dst = edges$to),
-        edge_from_col = "src", edge_to_col = "dst",
-        redirect_from_col = "old", redirect_to_col = "new",
+        edges,
         redirects_df = data.frame(
-          old = url(c("b", "mid")), new = url(c("mid", "a"))
+          from = url(c("b", "mid")), to = url(c("mid", "a"))
         ),
         redirect_urls_df = data.frame(
-          old = "https://EXAMPLE.com/mid", new = url("c")
+          from = "https://EXAMPLE.com/mid", to = url("c")
         )
       )
     )
@@ -62,8 +60,8 @@ describe("simulate_changes missing sources", {
     expect_no_warning(
       simulate_changes(
         edges,
-        prior_df = data.frame(page = url(c("a", "old")), weight = c(1, 2)),
-        prior_url_col = "page", prior_verbose = FALSE,
+        prior_df = data.frame(url = url(c("a", "old")), weight = c(1, 2)),
+        prior_verbose = FALSE,
         canonicals_df = data.frame(from = url("b"), to = url("mid")),
         redirect_urls_df = data.frame(
           from = url(c("mid", "old")), to = url(c("c", "a"))

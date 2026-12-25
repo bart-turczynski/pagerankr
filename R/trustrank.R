@@ -32,8 +32,8 @@
 #' `prior_alpha` mixes a uniform teleport baseline back in: `prior_alpha = 0`
 #' (the default) is pure trust teleport (untrusted, unreachable pages get no
 #' teleport mass), while a small positive value gives every page a floor.
-#' Because this owns the prior, passing `prior_df`, `prior_url_col`, or
-#' `prior_weight_col` to `trustrank()` is an error — supply `seeds`.
+#' Because this owns the prior, passing `prior_df` or `prior_weight_col` to
+#' `trustrank()` is an error — supply `seeds`.
 #'
 #' @inheritParams pagerank
 #' @inheritParams seed_prior
@@ -48,8 +48,7 @@
 #'   TrustRank).
 #' @param ... Additional arguments forwarded to [pagerank()] (e.g.
 #'   `redirects_df`, `rurl_params`, `prior_transform`, `prior_alpha`,
-#'   `damping`). Passing `prior_df`, `prior_url_col`, or `prior_weight_col` is
-#'   an error.
+#'   `damping`). Passing `prior_df` or `prior_weight_col` is an error.
 #'
 #' @return The [pagerank()] result data frame (`node_name`, `pagerank`, and the
 #'   `prior_weight` column the prior path adds), carrying the usual
@@ -65,10 +64,10 @@
 #'
 #' # Build a trusted-seed prior, then run it through pagerank() manually.
 #' prior <- seed_prior(c("/", "/hub"))
-#' pr <- pagerank(edges, prior_df = prior, clean_edge_urls = FALSE)
+#' pr <- pagerank(edges, prior_df = prior, clean_urls = FALSE)
 #'
 #' # ...or in one call with the convenience wrapper.
-#' tr <- trustrank(edges, c("/", "/hub"), clean_edge_urls = FALSE)
+#' tr <- trustrank(edges, c("/", "/hub"), clean_urls = FALSE)
 #' print(tr)
 #' @export
 trustrank <- function(edge_list_df,
@@ -82,7 +81,7 @@ trustrank <- function(edge_list_df,
   }
   .reject_owned_args(
     ...names(),
-    c("prior_df", "prior_url_col", "prior_weight_col"),
+    c("prior_df", "prior_weight_col"),
     "trustrank",
     "the teleport prior is built from `seeds`."
   )

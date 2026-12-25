@@ -14,12 +14,10 @@
 #' @param redirects_df An optional redirect data frame (passed to every call).
 #'   Default `NULL`.
 #' @param ... Common parameters shared across all models (e.g.,
-#'   `clean_edge_urls`, `rurl_params`, `damping`). These are passed to every
+#'   `clean_urls`, `rurl_params`, `damping`). These are passed to every
 #'   [pagerank()] call and can be overridden by entries in `params_grid`.
 #'   An argument [pagerank()] does not know stops the grid before any model
 #'   runs, here or in `params_grid`.
-#' @param edge_from_col,edge_to_col Names of from/to columns in
-#'   `edge_list_df`. Default `"from"` / `"to"`.
 #'
 #' @return A data frame with `model_id` first, followed by all columns
 #'   returned by [pagerank()] in order of first appearance. Rows are stacked
@@ -36,7 +34,7 @@
 #'   high_damp = list(damping = 0.95, self_loops = "drop"),
 #'   keep_loops = list(damping = 0.85, self_loops = "keep")
 #' )
-#' grid <- pagerank_grid(edges, params, clean_edge_urls = FALSE)
+#' grid <- pagerank_grid(edges, params, clean_urls = FALSE)
 #' print(grid)
 #'
 #' # Compare two models from the grid
@@ -46,9 +44,7 @@
 pagerank_grid <- function(edge_list_df,
                           params_grid,
                           redirects_df = NULL,
-                          ...,
-                          edge_from_col = "from",
-                          edge_to_col = "to") {
+                          ...) {
   .validate_pagerank_grid(edge_list_df, params_grid)
   .check_grid_args(params_grid, ...names(), ...length())
   common_args <- list(...)
@@ -58,9 +54,7 @@ pagerank_grid <- function(edge_list_df,
     edge_list_df = edge_list_df,
     params_grid = params_grid,
     redirects_df = redirects_df,
-    common_args = common_args,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col
+    common_args = common_args
   ))
 
   .combine_pagerank_grid(results_list)
@@ -118,9 +112,9 @@ pagerank_grid <- function(edge_list_df,
   common <- rep(list(TRUE), n_dots)
   names(common) <- dot_names
   call_args <- lapply(params_grid, function(model_params) {
-    names(.build_grid_call_args(model_params, TRUE, TRUE, TRUE, TRUE, common))
+    names(.build_grid_call_args(model_params, TRUE, TRUE, common))
   })
-  fixed <- c("edge_list_df", "redirects_df", "edge_from_col", "edge_to_col")
+  fixed <- c("edge_list_df", "redirects_df")
   shared <- Reduce(intersect, call_args, c(fixed, dot_names))
   .check_pagerank_args(shared, pagerank_grid)
   for (i in seq_along(call_args)) {
@@ -137,16 +131,9 @@ pagerank_grid <- function(edge_list_df,
 .build_grid_call_args <- function(model_params,
                                   edge_list_df,
                                   redirects_df,
-                                  edge_from_col,
-                                  edge_to_col,
                                   common_args) {
   call_args <- c(
-    list(
-      edge_list_df = edge_list_df,
-      redirects_df = redirects_df,
-      edge_from_col = edge_from_col,
-      edge_to_col = edge_to_col
-    ),
+    list(edge_list_df = edge_list_df, redirects_df = redirects_df),
     common_args
   )
   # Override with model-specific params
@@ -184,10 +171,9 @@ pagerank_grid <- function(edge_list_df,
 # One preparation can serve the whole grid only if no argument has to be
 # evaluated anew for each model.
 .grid_can_share_preparation <- function(params_grid, redirects_df,
-                                        common_args, edge_from_col,
-                                        edge_to_col) {
+                                        common_args) {
   length(params_grid) > 1L &&
-    !.has_language(list(redirects_df, edge_from_col, edge_to_col)) &&
+    !is.language(redirects_df) &&
     .grid_static_args(common_args) &&
     all(vapply(params_grid, .grid_static_args, logical(1)))
 }
@@ -238,15 +224,12 @@ pagerank_grid <- function(edge_list_df,
 .run_pagerank_grid <- function(edge_list_df,
                                params_grid,
                                redirects_df,
-                               common_args,
-                               edge_from_col,
-                               edge_to_col) {
+                               common_args) {
   results_list <- vector("list", length(params_grid))
   model_names <- names(params_grid)
   # Quoted values in do.call() look up names in this frame. Keep the
   # original bindings intact for grids that need independent calls.
-  if (.grid_can_share_preparation(params_grid, redirects_df, common_args,
-                                  edge_from_col, edge_to_col)) {
+  if (.grid_can_share_preparation(params_grid, redirects_df, common_args)) {
     pagerank <- .grid_pagerank()
   }
 
@@ -255,8 +238,6 @@ pagerank_grid <- function(edge_list_df,
       model_params = params_grid[[i]],
       edge_list_df = edge_list_df,
       redirects_df = redirects_df,
-      edge_from_col = edge_from_col,
-      edge_to_col = edge_to_col,
       common_args = common_args
     )
 

@@ -41,7 +41,7 @@ describe("a mistyped argument", {
     # A query string would warn if the edges were looked at first.
     q <- rbind(e, data.frame(from = "A", to = "D?x=1"))
     expect_identical(
-      ua_error(pagerank(q, dampng = 0.5, clean_edge_urls = FALSE)), damping
+      ua_error(pagerank(q, dampng = 0.5, clean_urls = FALSE)), damping
     )
     expect_identical(ua_error(compute_pagerank(e, dampng = 0.5)), damping)
     expect_identical(ua_error(cheirank(e, dampng = 0.5)), damping)
@@ -193,8 +193,8 @@ describe("a mistyped argument", {
       )
     )
     expect_match(
-      ua_error(pagerank(ua_edges, from_col = "from")),
-      "Did you mean `edge_from_col`?",
+      ua_error(pagerank(ua_edges, isolates_flag = FALSE)),
+      "Did you mean `drop_isolates_flag`?",
       fixed = TRUE
     )
   })
@@ -255,7 +255,7 @@ describe("a mistyped argument", {
 
 describe("the names `...` accepts", {
   it("keep working, in full and abbreviated", {
-    score <- function(...) pagerank(ua_edges, clean_edge_urls = FALSE, ...)
+    score <- function(...) pagerank(ua_edges, clean_urls = FALSE, ...)
     options <- list(
       list(algo = "arpack"), list(al = "arpack"),
       list(algo = "arpack", eps = 1e-8, niter = 500L),
@@ -288,7 +288,7 @@ describe("the names `...` accepts", {
 
   it("leave R's own error for an ambiguous one", {
     expect_error(
-      pagerank_grid(ua_edges, list(a = list(clean = FALSE))),
+      pagerank_grid(ua_edges, list(a = list(nofollow = "drop"))),
       "matches multiple formal arguments"
     )
   })

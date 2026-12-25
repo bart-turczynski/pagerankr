@@ -24,7 +24,7 @@ test_that("URL variants join before redirects and duplicate weighting", {
     )
     control$weight <- case$weights
     reference <- pagerank(
-      control, clean_edge_urls = FALSE, weight_col = "weight"
+      control, clean_urls = FALSE, weight_col = "weight"
     )
     expect_identical(actual$node_name, reference$node_name)
     expect_equal(actual$pagerank, reference$pagerank, tolerance = 1e-10)
