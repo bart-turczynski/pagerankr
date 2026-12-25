@@ -115,7 +115,7 @@ build_fold_map <- function(redirects_df = NULL,
 #'       only sources whose URL actually changes. Idempotent: applying it to its
 #'       own values is a no-op. Use `.apply_fold_map()` to fold URLs with it.}
 #'     \item{signal}{Named character vector (source -> "redirect"|"canonical")
-#'       over the same keys as `map`.}
+#'       over the same keys as `map`, in the same order.}
 #'     \item{conflicts}{Data frame of same-source redirect-vs-canonical cases:
 #'       source, redirect_to, canonical_to, disagrees, resolution.}
 #'     \item{ignored_canonicals}{Data frame of canonicals dropped because their
@@ -157,11 +157,12 @@ build_fold_map <- function(redirects_df = NULL,
     open <- c(open, joint$from[!is.na(joint$loop)])
   }
   end <- .leave_open(.follow_hops(joint)$page, open)
-  changed <- names(end)[is.na(end) | end != names(end)]
+  end <- end[is.na(end) | end != names(end)]
+  changed <- names(end)
   signal <- start$signal[match(changed, start$from)]
   signal[changed %in% cases$open] <- NA_character_
   list(
-    map = end[changed],
+    map = end,
     signal = stats::setNames(signal, changed),
     conflicts = cases$conflicts,
     ignored_canonicals = cases$ignored,

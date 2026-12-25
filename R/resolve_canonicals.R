@@ -191,7 +191,7 @@ resolve_folded_urls <- function(urls,
   out <- data.frame(
     from = names(fold$map),
     to = unname(fold$map),
-    signal = unname(fold$signal[names(fold$map)])
+    signal = unname(fold$signal)
   )
   attr(out, "conflicts") <- fold$conflicts
   attr(out, "ignored_canonicals") <- fold$ignored_canonicals

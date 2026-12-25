@@ -67,6 +67,11 @@ print.canonical_audit <- function(x, ...) {
 #'   Disagreements are never silently resolved -- they are always reported here,
 #'   regardless of which rule decides the winner.
 #'
+#'   The audit compares URLs as they are written, while [pagerank()] cleans them
+#'   first. Clean raw crawl tables with [clean_url_columns()] and the same
+#'   settings before you audit them. Otherwise it can miss a problem, or name
+#'   one that cleaning removes.
+#'
 #' @inheritParams build_fold_map
 #' @param edge_list_df Optional edge list, passed to the per-signal audits for
 #'   orphan detection.
@@ -80,7 +85,8 @@ print.canonical_audit <- function(x, ...) {
 #' `problems` and reports the rest as usual. A page has `NA` as its final page
 #' when a problem names it, or when its way ends at such a page. A problem can
 #' hide another: whether `a` is on a loop can depend on which of its two targets
-#' you keep. So run the audit again once the listed ones are fixed.
+#' you keep. With `"break_arrow"`, so can the page where another loop ends. So
+#' run the audit again once the listed ones are fixed.
 #'
 #' [audit_redirects()] and [audit_canonicals()] take no rules. They describe the
 #' file: the first target of each page counts there, and loops are cut.
@@ -93,7 +99,8 @@ print.canonical_audit <- function(x, ...) {
 #'     \item{canonicals}{The same for [audit_canonicals()].}
 #'     \item{conflicts}{Data frame of same-source redirect-vs-canonical cases:
 #'       `source`, `redirect_to`, `canonical_to`, `disagrees`, `resolution`.
-#'       `disagrees` is `NA` when a problem leaves one of the two open.}
+#'       `disagrees` is `NA` when a problem leaves one of the two open, and
+#'       under `"error"` so is `resolution`.}
 #'     \item{ignored_canonicals}{Data frame of canonicals dropped because their
 #'       source also redirects (populated under `"redirect_wins"`).}
 #'     \item{conflict_policy}{The rule for `conflicts` in effect.}
@@ -102,7 +109,9 @@ print.canonical_audit <- function(x, ...) {
 #'       `redirects_df`." Empty when it would not.}
 #'     \item{fold_map}{Data frame of every page that folds, with `from`, its
 #'       final page `to` and the `signal` that folds it, as from
-#'       [build_fold_map()]. `to` is `NA` for a page that a problem affects.}
+#'       [build_fold_map()]. `to` is `NA` for a page that a problem affects.
+#'       `signal` is `NA` too for a page whose redirect and canonical don't
+#'       agree under `"error"`.}
 #'   }
 #' @seealso [audit_redirects()], [audit_canonicals()], [build_fold_map()]
 #' @export

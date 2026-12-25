@@ -64,7 +64,7 @@
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` stop when `edge_list_df` lacks its two link columns. They listed redirects as orphaned that links did use (#59).
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` no longer report one orphaned rule, a row of `NA`, when links use every rule (#61).
 * `audit_fold()` follows the `fold_rules` it is given and names every problem that would stop scoring. It showed the first target of a page and no disagreements then (#43).
-* A host filter no longer empties `pagerank()`, `hits()` or `salsa()` when, with `protocol_handling = "strip"`, a page folds through another that has both a redirect and a canonical (#43).
+* With `scheme_policy = "require"` and `protocol_handling = "strip"`, host and domain filters no longer drop pages that fold through one with both a redirect and a canonical (#43).
 * `simulate_changes()` no longer warns of a missing node for a page that is in the graph but hidden by `vids` (#43).
 * When `simulate_changes()` retires every link and also removes one, the proposed graph's audit no longer counts a link that does not exist (#64).
 * `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).

@@ -1788,10 +1788,10 @@ pagerank <- function(
 #' truth for TIPR prior folding.
 #'
 #' @return A list with the folded `edge_list_df`, the applied `fold_map`, the
-#'   `fold` it comes from (see `.compose_fold_map()`), the
-#'   `audit_has_redirects` / `audit_has_canonicals` flags, the out-of-scope
-#'   `audit_oos_sources` / `_targets` / `_signals`, `audit_collisions_df`, and
-#'   `leak_sources` / `used_leak_sink`.
+#'   `fold` it comes from (see `.compose_fold_map()`; its `signal` has only the
+#'   applied folds), the `audit_has_redirects` / `audit_has_canonicals` flags,
+#'   the out-of-scope `audit_oos_sources` / `_targets` / `_signals`,
+#'   `audit_collisions_df`, and `leak_sources` / `used_leak_sink`.
 #' @keywords internal
 #' @noRd
 .resolve_fold_and_apply <- function(
@@ -1836,6 +1836,8 @@ pagerank <- function(
       indexability_df = indexability_df,
       naming = naming
     )
+    # Folds that `out_of_scope` left undone lead nowhere.
+    out$fold$signal <- fold$signal[names(fold_map) %in% names(out$fold_map)]
   }
   out
 }
@@ -1956,7 +1958,7 @@ pagerank <- function(
   }
   out$oos_sources <- names(fold_map)[oos_mask]
   out$oos_targets <- unname(fold_map)[oos_mask]
-  out$oos_signals <- unname(fold_signal[out$oos_sources])
+  out$oos_signals <- unname(fold_signal)[oos_mask]
 
   if (identical(out_of_scope, "keep")) {
     out$fold_map <- fold_map[!oos_mask]

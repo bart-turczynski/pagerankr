@@ -50,7 +50,8 @@ only.}
 \item{canonicals}{The same for \code{\link[=audit_canonicals]{audit_canonicals()}}.}
 \item{conflicts}{Data frame of same-source redirect-vs-canonical cases:
 \code{source}, \code{redirect_to}, \code{canonical_to}, \code{disagrees}, \code{resolution}.
-\code{disagrees} is \code{NA} when a problem leaves one of the two open.}
+\code{disagrees} is \code{NA} when a problem leaves one of the two open, and
+under \code{"error"} so is \code{resolution}.}
 \item{ignored_canonicals}{Data frame of canonicals dropped because their
 source also redirects (populated under \code{"redirect_wins"}).}
 \item{conflict_policy}{The rule for \code{conflicts} in effect.}
@@ -59,7 +60,9 @@ such as "Scoring would stop: \code{a} maps to \code{b} and \code{c} in
 \code{redirects_df}." Empty when it would not.}
 \item{fold_map}{Data frame of every page that folds, with \code{from}, its
 final page \code{to} and the \code{signal} that folds it, as from
-\code{\link[=build_fold_map]{build_fold_map()}}. \code{to} is \code{NA} for a page that a problem affects.}
+\code{\link[=build_fold_map]{build_fold_map()}}. \code{to} is \code{NA} for a page that a problem affects.
+\code{signal} is \code{NA} too for a page whose redirect and canonical don't
+agree under \code{"error"}.}
 }
 }
 \description{
@@ -71,6 +74,11 @@ source also redirects, and every reason why scoring would stop.
 
 Disagreements are never silently resolved -- they are always reported here,
 regardless of which rule decides the winner.
+
+The audit compares URLs as they are written, while \code{\link[=pagerank]{pagerank()}} cleans them
+first. Clean raw crawl tables with \code{\link[=clean_url_columns]{clean_url_columns()}} and the same
+settings before you audit them. Otherwise it can miss a problem, or name
+one that cleaning removes.
 }
 \details{
 \subsection{Where scoring would stop}{
@@ -80,7 +88,8 @@ and at the first loop. The audit goes on. It names every such problem in
 \code{problems} and reports the rest as usual. A page has \code{NA} as its final page
 when a problem names it, or when its way ends at such a page. A problem can
 hide another: whether \code{a} is on a loop can depend on which of its two targets
-you keep. So run the audit again once the listed ones are fixed.
+you keep. With \code{"break_arrow"}, so can the page where another loop ends. So
+run the audit again once the listed ones are fixed.
 
 \code{\link[=audit_redirects]{audit_redirects()}} and \code{\link[=audit_canonicals]{audit_canonicals()}} take no rules. They describe the
 file: the first target of each page counts there, and loops are cut.

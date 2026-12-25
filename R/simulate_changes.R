@@ -361,8 +361,8 @@ simulate_changes <- function(edge_list_df,
 
 #' The pages that folding adds to the graph of either model
 #'
-#' Only folds reachable from a real endpoint create graph nodes. Priors can
-#' also feed redirects, even when unmatched priors are not injected.
+#' A page on the way of a fold is no node, only the last one is. But a redirect
+#' can start from any of them, also on the way of a prior that is not injected.
 #' @param crawled,nodes The pages on links before and after the change.
 #' @param redirects The redirects after the change.
 #' @param keys From `.simulate_identity()`.
@@ -380,14 +380,18 @@ simulate_changes <- function(edge_list_df,
   prior <- keys$setting("prior_df")
   prior_urls <- keys$page(prior[["url"]])
 
-  folded <- c(.hops_taken(before, crawled)$to, .hops_taken(after, nodes)$to)
-  weighted <- c(
-    prior_urls, .hops_taken(before, prior_urls)$to,
-    .hops_taken(after, prior_urls)$to
-  )
+  injected <- if (keys$prior_rules()$inject_unmatched) prior_urls
   list(
-    nodes = c(folded, if (keys$prior_rules()$inject_unmatched) weighted),
-    sources = c(before$redirects$hops$from, folded, weighted)
+    nodes = c(
+      injected,
+      .apply_fold_map(c(crawled, injected), before$map),
+      .apply_fold_map(c(nodes, injected), after$map)
+    ),
+    sources = c(
+      before$redirects$hops$from, prior_urls,
+      .hops_taken(before, c(crawled, prior_urls))$to,
+      .hops_taken(after, c(nodes, prior_urls))$to
+    )
   )
 }
 

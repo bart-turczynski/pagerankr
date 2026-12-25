@@ -280,9 +280,10 @@ resolve_redirects <- function(edge_list_df,
 #' @noRd
 .loop_path <- function(hops, loop) {
   hops <- hops[hops$loop %in% loop, , drop = FALSE]
-  at <- 1L
-  while (length(at) < nrow(hops)) {
-    at <- c(at, match(hops$to[at[length(at)]], hops$from))
+  ahead <- match(hops$to, hops$from)
+  at <- rep(1L, nrow(hops))
+  for (i in seq_along(at)[-1L]) {
+    at[i] <- ahead[at[i - 1L]]
   }
   paste(hops$from[c(at, 1L)], collapse = " -> ")
 }

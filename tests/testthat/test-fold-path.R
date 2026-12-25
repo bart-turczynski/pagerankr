@@ -210,6 +210,15 @@ describe("audit_fold() where scoring would stop (#43)", {
   })
 })
 
+describe("the fold map", {
+  it("folds a page whose name is empty like any other", {
+    redirects <- data.frame(from = c("", "x"), to = c("q", "z"))
+    expected <- cbind(redirects, signal = "redirect")
+    expect_equal(build_fold_map(redirects), expected, ignore_attr = TRUE)
+    expect_identical(audit_fold(redirects)$fold_map, expected)
+  })
+})
+
 describe(".hops_taken()", {
   hops <- function(redirects, canonicals, pages, ...) {
     rules <- .fill_fold_rules(list(...))
@@ -282,6 +291,30 @@ describe("those who read the way of a fold (#43)", {
     }
   })
 
+  it("a host filter reads no host from a fold that wasn't applied", {
+    # Without its scheme, the link to y is a token. The redirect from x to y
+    # would give it a host, but `"keep"` leaves x alone.
+    links <- data.frame(
+      from = url("a"), to = c(url("x"), "example.com/y", url("b"))
+    )
+    redirects <- data.frame(
+      from = url(c("x", "y")), to = c(url("y"), "https://other.org/w")
+    )
+    kept <- function(...) {
+      result <- pagerank(
+        links, ..., keep_hosts = "https://example.com",
+        rurl_params = list(
+          scheme_policy = "require", protocol_handling = "strip"
+        )
+      )
+      result[order(result$node_name), ]
+    }
+    expect_equal(
+      kept(redirects, fold_rules = fold_rules(out_of_scope = "keep")), kept(),
+      ignore_attr = TRUE
+    )
+  })
+
   it("simulate_changes() finds the page that a fold leads to", {
     links <- urls("p>q", "q>x")
     for (rule in names(cases)) {
@@ -301,6 +334,19 @@ describe("those who read the way of a fold (#43)", {
         fixed = TRUE
       )
     }
+  })
+
+  it("simulate_changes() misses a page that is only on the way", {
+    run <- function(...) {
+      simulate_changes(
+        urls("p>q", "q>x"), redirects_df = urls("x>y", "y>z"),
+        remove_urls = url("y"), ...
+      )
+    }
+    missing <- "Found no matching node for `remove_urls`: https://example.com/y"
+    expect_warning(run(), missing, fixed = TRUE)
+    expect_warning(run(redirect_urls_df = urls("x>p")), missing, fixed = TRUE)
+    expect_warning(run(remove_redirects = url("x")), missing, fixed = TRUE)
   })
 
   it("simulate_changes() knows a page that only the old graph has", {
