@@ -211,6 +211,53 @@ describe("filters that repeat or contradict each other", {
     )
   })
 
+  it("stops on a domain or host that is both kept and excluded", {
+    expect_filter_error(
+      list(keep_domains = "example.com", exclude_domains = "example.com"),
+      "`keep_domains = \"example.com\"` does nothing",
+      "`exclude_domains = \"example.com\"` excludes it"
+    )
+    # Also beside other values, and in two spellings of one value.
+    expect_filter_error(
+      list(
+        keep_domains = c("example.net", "EXAMPLE.com"),
+        exclude_domains = c("b\u00fccher.de", "https://example.com/a"),
+        keep_hosts = "xn--bcher-kva.at", exclude_hosts = "B\u00fccher.at"
+      ),
+      paste(
+        "`keep_domains = \"EXAMPLE.com\"` does nothing:",
+        "`exclude_domains = \"https://example.com/a\"` excludes it"
+      ),
+      paste(
+        "`keep_hosts = \"xn--bcher-kva.at\"` does nothing:",
+        "`exclude_hosts = \"B\u00fccher.at\"` excludes it"
+      )
+    )
+    expect_filter_error(
+      list(keep_hosts = "www.example.com", exclude_hosts = "example.com"),
+      "`exclude_hosts = \"example.com\"` excludes it",
+      rurl_params = list(www_handling = "strip")
+    )
+  })
+
+  it("takes a kept domain with an excluded host, and two different hosts", {
+    for (name in names(filtering)) {
+      expect_equal(
+        pages_left(
+          name, keep_domains = "example.com", exclude_hosts = "blog.example.com"
+        ),
+        c("example.com/", "www.example.com/a")
+      )
+      expect_equal(
+        pages_left(
+          name, keep_hosts = c("example.com", "www.example.com"),
+          exclude_hosts = "blog.example.com"
+        ),
+        c("example.com/", "www.example.com/a")
+      )
+    }
+  })
+
   it("does not tie together hosts that have no domain", {
     for (name in names(filtering)) {
       expect_equal(
