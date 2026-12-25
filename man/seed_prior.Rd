@@ -46,9 +46,9 @@ of this builder. \code{\link[=trustrank]{trustrank()}} runs the prior on the for
 (\code{pagerank(reverse = TRUE)}). That is precisely why one builder serves
 both: the direction lives in the wrapper, not in the prior.
 
-For the multi-topic case (\code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}}) the prior is built
-internally per topic from a named list; \code{seed_prior()} covers the
-single-seed-set case that the two convenience wrappers share.
+\code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}} reads the seeds of each topic by the same
+rules, from a named list; \code{seed_prior()} covers the single-seed-set case
+that the two convenience wrappers share.
 }
 \details{
 Seed weights are an \strong{additive teleport budget}: when two seed URLs fold

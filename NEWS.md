@@ -42,6 +42,7 @@
 * New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
 * A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `fold_rules(out_of_scope = "keep")` keeps the crawled URLs (#53).
 * With `prior_df` and no `uniform_share` in `prior_rules()`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
+* `topic_sensitive_pagerank()` counts the seeds of each topic that are not in the link graph, in one message. `prior_rules(verbose = FALSE)` turns it off (#42).
 
 ## Bug fixes
 
@@ -80,6 +81,7 @@
 * `compare_pagerank()` errors on a duplicate node instead of multiplying rows, and gives a `NA` score a `NA` rank without counting its node as gained or lost (`PAGE-dzqelsjv`).
 * `topic_sensitive_pagerank()` warns, naming the topic, when a topic's seeds match no vertex; such a topic scored as uniform PageRank without notice (`PAGE-sxggigma`).
 * `topic_sensitive_pagerank()` now rejects negative seed weights and names the affected topic (#20).
+* `topic_sensitive_pagerank()` scores each topic once. With a `uniform_share`, it scored a topic without usable seeds twice to find out (#42).
 * Scoring with a `weight_col` is much faster on graphs with many pages. `validate_edge_weights()`, which took most of the time, returns the same report (#32).
 * `pagerank()` with several domain or host filters is much faster: the check for values that redirects or canonicals moved away reads each page once (#38).
 * `pagerank()` with `indexability_df` is much faster when many canonicals or redirects point to URLs that were not crawled (#33).

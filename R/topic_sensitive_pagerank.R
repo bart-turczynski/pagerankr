@@ -41,12 +41,24 @@
 #'   `igraph::page_rank` (e.g. `redirects_df`, `canonicals_df`, `rurl_params`,
 #'   `weight_col`, `prior_rules`, `damping`). Because this function owns the
 #'   teleport prior, passing `prior_df` here is an error — supply `topics`
-#'   instead. Messages about each topic's prior are off by default; turn them
-#'   on with `verbose = TRUE` in [prior_rules()]. Whatever the rules say, a
-#'   topic whose seeds match no graph vertex warns, naming the topic: its column
-#'   then falls back to uniform teleport, that is plain PageRank.
+#'   instead.
 #'
 #' @details
+#' ## Seeds that are not in the graph
+#'
+#' A topic of which no seed counts gives a warning with its name, and its column
+#' is plain PageRank. A seed counts when its page is in the link graph, has a
+#' weight above 0 and can be a start: by default `exclude_waste` in
+#' [prior_rules()] rules out noindex, blocked and dead pages.
+#'
+#' When only some seeds of a topic are in the graph, one message for the whole
+#' call says how many are not, such as "Seeds not found: shoes 2 of 3, boots 1
+#' of 8." Turn it off with `verbose = FALSE` in [prior_rules()]. With
+#' `verbose = TRUE` each topic also gives the messages of [pagerank()] on its
+#' prior.
+#'
+#' ## One graph for all topics
+#'
 #' All topics are scored on the **same** prepared graph: graph construction
 #' (URL cleaning, redirect/canonical folding, domain/host filtering, duplicate
 #' and isolate handling) depends only on `edge_list_df` and the forwarded
@@ -115,11 +127,12 @@ topic_sensitive_pagerank <- function(edge_list_df,
   topic_names <- .validate_topics(edge_list_df, topics)
   w <- .resolve_topic_weights(topic_weights, topic_names)
   .check_topic_dots(...names())
-  dots <- .prepare_topic_dots(list(...), edge_list_df)
+  given <- .prepare_topic_dots(list(...), edge_list_df)
   runs <- .run_topic_pageranks(
     edge_list_df, topics, topic_names,
-    topic_url_col, topic_weight_col, dots
+    topic_url_col, topic_weight_col, given$args
   )
+  if (given$show_missing) .note_missing_seeds(runs$seeds)
   .assemble_topic_result(runs$score_dfs, runs$audits, topic_names, w)
 }
 
@@ -184,6 +197,9 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #' name (`prior_r` becomes `prior_rules`), so the wrapper reads and
 #' sets the value pagerank() would use. `edge_list_df` and `prior_df` are
 #' bound by name first, so no positional value can take their place.
+#' @return A list: `args` for pagerank(), and `show_missing`, whether to count
+#'   the seeds that are not in the graph. Only a `verbose` of `FALSE` from the
+#'   caller or a preset turns that off.
 #' @keywords internal
 #' @noRd
 .prepare_topic_dots <- function(dots, edge_list_df) {
@@ -196,23 +212,28 @@ topic_sensitive_pagerank <- function(edge_list_df,
   dots$prior_rules <- .merge_settings(
     .as_prior_rules(rules), prior_rules(verbose = FALSE)
   )
-  dots
+  list(args = dots, show_missing = !isFALSE(rules$verbose))
 }
 
-#' Run one personalized PageRank per topic; return per-topic scores + audits.
+#' Run one personalized PageRank per topic.
+#' @return A list with one element per topic in each of `score_dfs`, `audits`
+#'   and `seeds` (from `.count_missing_seeds()`).
 #' @keywords internal
 #' @noRd
 .run_topic_pageranks <- function(edge_list_df, topics, topic_names,
-                                 topic_url_col, topic_weight_col, dots) {
+                                 topic_url_col, topic_weight_col, args) {
   score_dfs <- vector("list", length(topics))
-  audits <- vector("list", length(topics))
+  audits <- stats::setNames(score_dfs, topic_names)
+  seeds <- audits
   once <- .show_notes_once()
   for (i in seq_along(topics)) {
     nm <- topic_names[[i]]
-    prior <- .normalize_topic_prior(
-      topics[[i]], nm, topic_url_col, topic_weight_col
+    prior <- .read_seeds(
+      topics[[i]], NULL, topic_url_col, topic_weight_col,
+      topic = nm
     )
-    res <- once(.run_one_topic(edge_list_df, prior, nm, dots))
+    run <- once(.run_one_topic(edge_list_df, prior, nm, args))
+    res <- run$result
     if (!all(c("node_name", "pagerank") %in% names(res))) {
       stop("Internal: pagerank() did not return expected columns for topic '",
         nm, "'.",
@@ -222,95 +243,76 @@ topic_sensitive_pagerank <- function(edge_list_df,
     df <- res[, c("node_name", "pagerank"), drop = FALSE]
     names(df) <- c("node_name", nm)
     score_dfs[[i]] <- df
-    audits[[i]] <- attr(res, "transition_audit")
+    audits[i] <- list(attr(res, "transition_audit"))
+    seeds[i] <- list(run$seeds)
   }
-  names(audits) <- topic_names
-  list(score_dfs = score_dfs, audits = audits)
+  list(score_dfs = score_dfs, audits = audits, seeds = seeds)
 }
 
-#' Run one topic's pagerank(); warn, naming the topic, when its prior falls
-#' back to uniform teleport.
+#' Score one topic; warn, naming it, when none of its seeds counts.
 #'
-#' The fallback warning of [align_prior_to_vertices()] fires only under
-#' `verbose = TRUE`, which the wrapper turns off by default, and only
-#' when `uniform_share` is 0: a uniform floor hides an empty authority part. So
-#' the run always aligns verbosely, catches that warning to re-raise it with
-#' the topic name, and drops the coverage message unless the caller asked for
-#' it. Under `uniform_share > 0`, a topic's teleport (`prior_weight`) is flat
-#' when its authority part is empty, and otherwise only when equal seeds cover
-#' every vertex; a flat teleport gets a quiet probe at `uniform_share = 0`,
-#' where the core's warning settles whether any seed carried weight.
+#' [align_prior_to_vertices()] reports what the seeds found. Its own warning
+#' does not know the topic and is shown under `verbose = TRUE` only, so the
+#' one here takes its place.
+#' @param prior The topic's seeds, from `.read_seeds()`.
+#' @return A list: `result`, the pagerank() data frame, and `seeds`, from
+#'   `.count_missing_seeds()`.
 #' @keywords internal
 #' @noRd
-.run_one_topic <- function(edge_list_df, prior, nm, dots) {
-  run <- .run_topic_walk(edge_list_df, prior, dots)
-  fell_back <- run$fell_back
-  floored <- isTRUE(dots$prior_rules$uniform_share > 0)
-  if (floored && !fell_back && .flat_teleport(run$result$prior_weight)) {
-    dots$prior_rules$uniform_share <- 0
-    probe <- .run_topic_walk(edge_list_df, prior, dots, probe = TRUE)
-    fell_back <- probe$fell_back
-  }
-  res <- run$result
-  if (fell_back) {
+.run_one_topic <- function(edge_list_df, prior, nm, args) {
+  seen <- new.env(parent = emptyenv())
+  res <- withCallingHandlers(
+    do.call(
+      pagerank,
+      c(list(edge_list_df = edge_list_df, prior_df = prior), args)
+    ),
+    pagerankr_prior_match = function(report) seen$report <- report,
+    pagerankr_prior_fallback = function(w) invokeRestart("muffleWarning")
+  )
+  if (isFALSE(seen$report$has_weight)) {
     warning("Topic '", nm, "': no seed matched a graph vertex with positive ",
       "weight; its scores fall back to uniform teleport (plain PageRank).",
       call. = FALSE
     )
   }
-  res
+  list(result = res, seeds = .count_missing_seeds(prior$url, seen$report))
 }
 
-#' One verbose pagerank() run for a topic; report whether the prior fell back.
+#' Count the seeds of a topic that are not in the graph.
 #'
-#' Catches the core's uniform-fallback warning. Outside a probe, it drops the
-#' coverage message and the note on starting shares unless the caller set
-#' `verbose = TRUE`; a probe repeats a run already made, so it drops
-#' every warning and message.
-#' @return A list: `result` (the pagerank() data frame) and `fell_back`.
+#' Each spelling the caller listed counts once. A page that leaves the graph
+#' through the leak sink is not in it.
+#' @param url The seeds as given.
+#' @param report What `.report_prior_match()` signaled, one page per seed;
+#'   `NULL` when there was no graph to score.
+#' @return `c(missing = , given = )`, or `NULL` when no seed counts: the topic
+#'   has its own warning then.
 #' @keywords internal
 #' @noRd
-.run_topic_walk <- function(edge_list_df, prior, dots, probe = FALSE) {
-  show_messages <- !probe && dots$prior_rules$verbose
-  dots$prior_rules$verbose <- TRUE
-  seen <- new.env(parent = emptyenv())
-  seen$fell_back <- FALSE
-  res <- withCallingHandlers(
-    do.call(
-      pagerank,
-      c(list(edge_list_df = edge_list_df, prior_df = prior), dots)
-    ),
-    warning = function(w) {
-      fell_back <- startsWith(conditionMessage(w), "Prior matched no vertices")
-      if (fell_back) seen$fell_back <- TRUE
-      if (fell_back || probe) invokeRestart("muffleWarning")
-    },
-    message = function(m) {
-      about_prior <- inherits(m, "pagerankr_note_prior_share") ||
-        startsWith(conditionMessage(m), "TIPR prior aligned")
-      if (probe || (!show_messages && about_prior)) {
-        invokeRestart("muffleMessage")
-      }
-    }
+.count_missing_seeds <- function(url, report) {
+  if (!isTRUE(report$has_weight)) {
+    return(NULL)
+  }
+  found <- report$in_graph & !(report$page %in% .leak_sink)
+  c(missing = length(unique(url[!found])), given = length(unique(url)))
+}
+
+#' Say how many seeds of each topic are not in the graph.
+#' @param seeds Named list of `.count_missing_seeds()` results.
+#' @keywords internal
+#' @noRd
+.note_missing_seeds <- function(seeds) {
+  some <- Filter(function(n) isTRUE(n[["missing"]] > 0L), seeds)
+  if (length(some) == 0L) {
+    return(invisible(NULL))
+  }
+  counts <- vapply(some, function(n) {
+    paste(n[["missing"]], "of", n[["given"]])
+  }, "")
+  .pr_note(
+    "missing_seeds", "Seeds not found: ", toString(paste(names(some), counts)),
+    "."
   )
-  list(result = res, fell_back = seen$fell_back)
-}
-
-#' Is a teleport vector flat (every positive share equal)?
-#'
-#' An empty authority part leaves the uniform floor alone, which is flat. A
-#' missing `prior_weight` column counts as flat, so the caller probes.
-#' @keywords internal
-#' @noRd
-.flat_teleport <- function(prior_weight) {
-  if (is.null(prior_weight)) {
-    return(TRUE)
-  }
-  pos <- prior_weight[!is.na(prior_weight) & prior_weight > 0]
-  if (length(pos) == 0) {
-    return(TRUE)
-  }
-  max(pos) - min(pos) <= 1e-12 * max(pos)
 }
 
 #' Merge, blend, order and annotate the per-topic score frames.
@@ -341,44 +343,6 @@ topic_sensitive_pagerank <- function(edge_list_df,
   attr(merged, "topic_weights") <- w
   attr(merged, "topic_audits") <- audits
   merged
-}
-
-#' Normalize one topic specification into a `prior_df` for pagerank().
-#' @keywords internal
-#' @noRd
-.normalize_topic_prior <- function(topic, name, url_col, weight_col) {
-  if (is.data.frame(topic)) {
-    if (!all(c(url_col, weight_col) %in% names(topic))) {
-      stop("Topic '", name, "' (a data frame) must have '", url_col,
-        "' and '", weight_col, "' columns.",
-        call. = FALSE
-      )
-    }
-    urls <- as.character(topic[[url_col]])
-    wts <- suppressWarnings(as.numeric(topic[[weight_col]]))
-  } else if (is.character(topic) || is.factor(topic)) {
-    urls <- as.character(topic)
-    wts <- rep(1, length(urls))
-  } else {
-    stop("Topic '", name, "' must be a character vector of seed URLs or a ",
-      "data frame with URL and weight columns.",
-      call. = FALSE
-    )
-  }
-
-  keep <- !is.na(urls) & nzchar(urls)
-  urls <- urls[keep]
-  wts <- wts[keep]
-  if (length(urls) == 0) {
-    stop("Topic '", name, "' has no usable seed URLs.", call. = FALSE)
-  }
-  if (any(!is.na(wts) & wts < 0)) {
-    stop("Topic '", name, "': seed weights must be non-negative.",
-      call. = FALSE
-    )
-  }
-
-  data.frame(url = urls, weight = wts)
 }
 
 #' Resolve and normalize topic blend weights to sum to 1.

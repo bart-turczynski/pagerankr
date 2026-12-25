@@ -1,3 +1,6 @@
+# The node that takes the score of pages folded out of the crawl.
+.leak_sink <- "__pr_leak_sink__"
+
 #' Prepare the graph `pagerank()` scores: every crawl policy, no solving.
 #'
 #' The first of the two stages behind [pagerank()] (the second is
@@ -132,7 +135,7 @@
   # TIPR prior folding (step 2.8). The leak sink is a synthetic node, distinct
   # from the nofollow sink, that later absorbs equity flowing into
   # out-of-scope-folded sources under `out_of_scope = "leak"`.
-  leak_sink_name <- "__pr_leak_sink__"
+  leak_sink_name <- .leak_sink
   .fold <- .resolve_fold_and_apply(
     edge_list_df = current_edge_list,
     redirects_df = .prep$redirects_df,

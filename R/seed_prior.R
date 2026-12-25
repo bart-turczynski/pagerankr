@@ -15,9 +15,9 @@
 #'   (`pagerank(reverse = TRUE)`). That is precisely why one builder serves
 #'   both: the direction lives in the wrapper, not in the prior.
 #'
-#'   For the multi-topic case ([topic_sensitive_pagerank()]) the prior is built
-#'   internally per topic from a named list; `seed_prior()` covers the
-#'   single-seed-set case that the two convenience wrappers share.
+#'   [topic_sensitive_pagerank()] reads the seeds of each topic by the same
+#'   rules, from a named list; `seed_prior()` covers the single-seed-set case
+#'   that the two convenience wrappers share.
 #'
 #' @param seeds The seed set. Either a character vector of seed URLs (each gets
 #'   equal weight unless `seed_weight` is given), or a data frame with a URL
@@ -67,26 +67,40 @@ seed_prior <- function(seeds,
                        seed_weight = NULL,
                        seed_url_col = "url",
                        seed_weight_col = "weight") {
+  .read_seeds(seeds, seed_weight, seed_url_col, seed_weight_col)
+}
+
+#' Read a seed set into a `url`/`weight` table, for `seed_prior()` and topics.
+#'
+#' Rows without a URL go before the weights are checked.
+#' @param topic The topic these seeds belong to, which errors then name, or
+#'   `NULL` for the `seeds` argument of `seed_prior()`.
+#' @inheritParams seed_prior
+#' @keywords internal
+#' @noRd
+.read_seeds <- function(seeds, seed_weight, url_col, weight_col,
+                        topic = NULL) {
+  what <- if (is.null(topic)) "`seeds`" else paste0("Topic '", topic, "'")
   if (is.data.frame(seeds)) {
-    if (!all(c(seed_url_col, seed_weight_col) %in% names(seeds))) {
-      stop("`seeds` (a data frame) must have '", seed_url_col,
-        "' and '", seed_weight_col, "' columns.",
+    if (!all(c(url_col, weight_col) %in% names(seeds))) {
+      stop(what, " (a data frame) must have '", url_col, "' and '",
+        weight_col, "' columns.",
         call. = FALSE
       )
     }
     if (!is.null(seed_weight)) {
       stop("`seed_weight` applies only when `seeds` is a character vector; ",
-        "put per-seed weights in the '", seed_weight_col, "' column instead.",
+        "put per-seed weights in the '", weight_col, "' column instead.",
         call. = FALSE
       )
     }
-    urls <- as.character(seeds[[seed_url_col]])
-    wts <- suppressWarnings(as.numeric(seeds[[seed_weight_col]]))
+    urls <- as.character(seeds[[url_col]])
+    wts <- suppressWarnings(as.numeric(seeds[[weight_col]]))
   } else if (is.character(seeds) || is.factor(seeds)) {
     urls <- as.character(seeds)
     wts <- .resolve_seed_weights(seed_weight, urls)
   } else {
-    stop("`seeds` must be a character vector of URLs or a data frame with URL ",
+    stop(what, " must be a character vector of URLs or a data frame with URL ",
       "and weight columns.",
       call. = FALSE
     )
@@ -96,10 +110,13 @@ seed_prior <- function(seeds,
   urls <- urls[keep]
   wts <- wts[keep]
   if (length(urls) == 0) {
-    stop("`seeds` has no usable seed URLs.", call. = FALSE)
+    stop(what, " has no usable seed URLs.", call. = FALSE)
   }
   if (any(!is.na(wts) & wts < 0)) {
-    stop("Seed weights must be non-negative.", call. = FALSE)
+    stop(if (is.null(topic)) "Seed" else paste0(what, ": seed"),
+      " weights must be non-negative.",
+      call. = FALSE
+    )
   }
 
   data.frame(url = urls, weight = wts)
@@ -107,7 +124,7 @@ seed_prior <- function(seeds,
 
 #' Resolve per-seed weights for a character vector of seeds.
 #'
-#' Shared by [seed_prior()]; expands a scalar or per-seed `seed_weight` (or the
+#' For `.read_seeds()`; expands a scalar or per-seed `seed_weight` (or the
 #' `NULL` default of uniform weight `1`) to one weight per seed URL.
 #' @keywords internal
 #' @noRd

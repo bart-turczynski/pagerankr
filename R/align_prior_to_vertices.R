@@ -135,6 +135,10 @@ align_prior_to_vertices <- function(vertex_names,
   auth <- .align_compute_authority(
     vertex_names, agg$urls, agg$w, real, transform
   )
+  .report_prior_match(
+    page = as.character(prior_df[[prior_url_col]]), vertex_names = vertex_names,
+    has_weight = auth$auth_sum > 0
+  )
 
   # --- Uniform component over real (non-excluded) vertices ---
   uniform <- rep(0, n)
@@ -207,6 +211,28 @@ align_prior_to_vertices <- function(vertex_names,
   list(urls = prior_urls, w = prior_w)
 }
 
+#' Report, to a caller that listens, what the prior found in the graph.
+#'
+#' A silent condition of class `pagerankr_prior_match`, so a function that
+#' calls [pagerank()] learns how its prior fared without changing the result.
+#' @param page The page each row of the prior names, after the fold.
+#' @param has_weight Whether any page that can have a share got weight. If not,
+#'   the prior has no effect.
+#' @return `NULL`, invisibly. The condition holds `page`, `in_graph` (whether
+#'   each is a vertex) and `has_weight`.
+#' @keywords internal
+#' @noRd
+.report_prior_match <- function(page, vertex_names, has_weight) {
+  signalCondition(structure(
+    class = c("pagerankr_prior_match", "condition"),
+    list(
+      message = "", call = NULL, page = page,
+      in_graph = page %in% vertex_names, has_weight = has_weight
+    )
+  ))
+  invisible(NULL)
+}
+
 #' Match prior onto vertices and build the normalized authority share
 #' @noRd
 .align_compute_authority <- function(vertex_names, prior_urls, prior_w, real,
@@ -242,10 +268,14 @@ align_prior_to_vertices <- function(vertex_names,
   # No uniform share and nothing matched: uniform over real vertices.
   if (n_real > 0) {
     if (verbose) {
-      warning("Prior matched no vertices; falling back to uniform teleport ",
-        "over the ", n_real, " non-excluded vertices.",
-        call. = FALSE
-      )
+      # The class lets a function with a better message drop this one.
+      warning(structure(
+        class = c("pagerankr_prior_fallback", "warning", "condition"),
+        list(message = paste0(
+          "Prior matched no vertices; falling back to uniform teleport ",
+          "over the ", n_real, " non-excluded vertices."
+        ), call = NULL)
+      ))
     }
     return(uniform)
   }

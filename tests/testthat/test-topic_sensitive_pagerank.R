@@ -172,14 +172,26 @@ test_that("a negative seed weight identifies the topic before alignment", {
   )
 })
 
-test_that("topic and seed priors drop unusable URLs before checking weights", {
-  seeds <- data.frame(
+test_that("a topic hands pagerank() what seed_prior() makes of its seeds", {
+  seen <- new.env()
+  local_mocked_bindings(pagerank = function(edge_list_df, prior_df, ...) {
+    seen$prior <- prior_df
+    data.frame(node_name = "/ai", pagerank = 1)
+  })
+  # Rows without a URL go before the weights are checked.
+  table <- data.frame(
     url = c("/ai", "/ai-demo", "", NA), weight = c(0, NA, -1, -2)
   )
-  expect_identical(
-    .normalize_topic_prior(seeds, "ai", "url", "weight"),
-    seed_prior(seeds)
+  for (seeds in list(table, c("/ai", NA, "/ai-demo"), factor("/ai"))) {
+    topic_sensitive_pagerank(make_site(), list(ai = seeds))
+    expect_identical(seen$prior, seed_prior(seeds))
+  }
+  own <- stats::setNames(table, c("page", "w"))
+  topic_sensitive_pagerank(
+    make_site(), list(ai = own),
+    topic_url_col = "page", topic_weight_col = "w"
   )
+  expect_identical(seen$prior, seed_prior(table))
 })
 
 test_that("topic_weights are validated", {
@@ -296,7 +308,7 @@ test_that("a topic that is neither character nor data frame errors", {
     topic_sensitive_pagerank(
       make_site(), topics = list(ai = 123), clean_urls = FALSE
     ),
-    "must be a character vector of seed URLs or a"
+    "Topic 'ai' must be a character vector of URLs or a data frame"
   )
 })
 
@@ -531,9 +543,9 @@ describe("topic_sensitive_pagerank against explicit walks", {
     expect_identical(got$warnings, fallback_warning("none"))
   })
 
-  it("keeps the probe's messages and warnings out of a verbose run", {
+  it("shows each message and warning of a verbose run once", {
     # `eps` adds a solver message to every walk, and the `?` URL with
-    # clean_urls = FALSE a core warning, so a leak from the probe shows.
+    # clean_urls = FALSE a core warning, so a second run would show.
     q_edges <- rbind(edges, data.frame(from = "/b", to = "/q?x=1", w = 1))
     got <- conditions_of(
       run_ts(
@@ -582,5 +594,157 @@ describe("topic_sensitive_pagerank against explicit walks", {
       run_ts(tp = list(ok = "/a"), vids = "/missing"),
       "igraph::page_rank computation failed: Invalid vertex names"
     )
+  })
+})
+
+describe("seeds that do not count (#42)", {
+  edges <- data.frame(
+    from = c("/a", "/a", "/b", "/c", "/c", "/d"),
+    to = c("/b", "/c", "/c", "/a", "/d", "/a")
+  )
+  run <- function(topics, ...) {
+    conditions_of(
+      topic_sensitive_pagerank(edges, topics, ..., clean_urls = FALSE)
+    )
+  }
+  url <- function(x) paste0("https://example.com", x)
+  run_urls <- function(topics, ...) {
+    links <- data.frame(from = url(edges$from), to = url(edges$to))
+    conditions_of(topic_sensitive_pagerank(links, topics, ...))
+  }
+  # Each way a prior rule can reach the topics.
+  with_rules <- function(topics, ...) {
+    rules <- prior_rules(...)
+    list(
+      argument = run(topics, prior_rules = rules),
+      preset = run(topics, preset = list(prior_rules = rules))
+    )
+  }
+
+  it("prepares and solves once per topic, whatever the rules", {
+    count <- new.env()
+    prepare <- .pagerank_prepare
+    solve <- .pagerank_solve
+    local_mocked_bindings(
+      .pagerank_prepare = function(...) {
+        count$prepare <- count$prepare + 1L
+        prepare(...)
+      },
+      .pagerank_solve = function(...) {
+        count$solve <- count$solve + 1L
+        solve(...)
+      }
+    )
+    topics <- list(
+      none = "/zzz", zero = data.frame(url = "/a", weight = 0),
+      all = c("/a", "/b", "/c", "/d"), some = c("/a", "/zzz")
+    )
+    for (share in c(0, 0.1, 1)) {
+      for (verbose in c(TRUE, FALSE)) {
+        count$prepare <- count$solve <- 0L
+        with_rules(topics, uniform_share = share, verbose = verbose)
+        expect_identical(count$prepare, 2L * length(topics))
+        expect_identical(count$solve, 2L * length(topics))
+      }
+    }
+  })
+
+  it("warns, naming the topic, wherever the uniform share comes from", {
+    for (share in c(0, 0.1, 1)) {
+      got <- with_rules(list(ok = "/a", none = "/zzz"), uniform_share = share)
+      expect_identical(got$argument$warnings, fallback_warning("none"))
+      expect_identical(got$argument$messages, character(0))
+      expect_identical(got$preset$warnings, got$argument$warnings)
+      expect_identical(got$preset$messages, got$argument$messages)
+      expect_identical(got$preset$value$none, got$argument$value$none)
+    }
+  })
+
+  it("warns when the seeds in the graph carry no weight", {
+    noindex <- data.frame(url = "/b", indexability_status = "noindex")
+    dead <- data.frame(url = "/c", status_code = 404L)
+    topics <- list(
+      zero = data.frame(url = c("/a", "/zzz"), weight = c(0, 1)),
+      hidden = c("/b", "/c")
+    )
+    for (share in c(0, 0.1)) {
+      rules <- prior_rules(uniform_share = share)
+      got <- run(
+        topics, indexability_df = noindex, status_df = dead,
+        prior_rules = rules
+      )
+      expect_identical(
+        got$warnings, vapply(names(topics), fallback_warning, "",
+          USE.NAMES = FALSE
+        )
+      )
+      # The warning says it all: `zero` has a missing seed as well.
+      expect_identical(got$messages, character(0))
+    }
+    counted <- run(
+      topics["hidden"], indexability_df = noindex, status_df = dead,
+      prior_rules = prior_rules(exclude_waste = FALSE)
+    )
+    expect_identical(counted$warnings, character(0))
+  })
+
+  it("counts the missing seeds of every topic in one message", {
+    topics <- list(
+      shoes = c("/a", "/x", "/y"), all = c("/b", "/c"),
+      boots = data.frame(url = c("/x", "/d"), weight = 2:1), none = "/zzz"
+    )
+    text <- "Seeds not found: shoes 2 of 3, boots 1 of 2.\n"
+    got <- run(topics)
+    expect_identical(got$messages, text)
+    expect_identical(got$warnings, fallback_warning("none"))
+    expect_no_message(run(topics["all"])$value)
+
+    # `verbose` turns it off from anywhere, and any other rule leaves it on.
+    for (quiet in with_rules(topics, verbose = FALSE)) {
+      expect_identical(quiet$messages, character(0))
+      expect_identical(quiet$value$blended, got$value$blended)
+      expect_identical(quiet$warnings, got$warnings)
+    }
+    for (other in with_rules(topics, transform = "log")) {
+      expect_identical(other$messages, text)
+    }
+    for (loud in with_rules(topics, verbose = TRUE)) {
+      expect_identical(utils::tail(loud$messages, 1L), text)
+      expect_identical(
+        sum(startsWith(loud$messages, "TIPR prior aligned")), length(topics)
+      )
+      expect_identical(loud$warnings, got$warnings)
+    }
+  })
+
+  it("counts a seed by the page it stands for", {
+    redirects <- data.frame(from = url("/old"), to = url("/a"))
+    seeds <- c(url("/old"), "HTTPS://Example.com:443/b", url(c("/x", "/x")))
+    got <- run_urls(list(t = seeds), redirects_df = redirects)
+    expect_identical(got$messages, "Seeds not found: t 1 of 3.\n")
+
+    # Added as pages without links, the missing seeds are in the graph.
+    got <- run_urls(
+      list(t = seeds), redirects_df = redirects,
+      prior_rules = prior_rules(inject_unmatched = TRUE)
+    )
+    expect_identical(got$messages, character(0))
+
+    # A page that leaves through the leak sink is not.
+    away <- data.frame(from = url("/b"), to = "https://example.org/b")
+    got <- run_urls(
+      list(t = url(c("/a", "/b"))), redirects_df = away,
+      fold_rules = fold_rules(out_of_scope = "leak")
+    )
+    expect_identical(got$messages, "Seeds not found: t 1 of 2.\n")
+  })
+
+  it("says nothing about seeds when no link is left to score", {
+    got <- run_urls(
+      list(t = url(c("/a", "/zzz"))), keep_domains = "example.org"
+    )
+    expect_identical(nrow(got$value), 0L)
+    expect_identical(got$warnings, character(0))
+    expect_identical(got$messages, character(0))
   })
 })
