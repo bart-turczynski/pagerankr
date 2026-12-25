@@ -520,81 +520,17 @@ pagerank <- function(
   # .pr_apply_preset() in R/presets.R.
   .pr_apply_preset(preset, match.call(), environment())
 
-  # --- Argument Matching and Basic Validation ---
-  self_loops <- match.arg(self_loops)
-  nofollow_action <- match.arg(nofollow_action)
-  robots_blocked_action <- match.arg(robots_blocked_action)
-  link_weights <- .resolve_link_weights(link_weights, weight_col, preset)
-  duplicate_edge_policy <- .match_duplicate_edge_policy(
-    duplicate_edge_policy,
-    weighted = !is.null(weight_col) || .weighs_links(link_weights)
-  )
-  fold_rules <- .resolve_fold_rules(
-    fold_rules,
-    redirects_df = redirects_df, canonicals_df = canonicals_df
-  )
-  prior_rules <- .resolve_prior_rules(prior_rules, prior_df)
-  algo <- match.arg(algo)
-
-  # Validate all arguments up front (see .validate_pagerank_args below). Kept in
-  # a dedicated helper so this orchestrator stays readable; error messages and
-  # `call. = FALSE` behavior are unchanged.
-  .validate_pagerank_args(
-    edge_list_df = edge_list_df,
-    redirects_df = redirects_df,
-    canonicals_df = canonicals_df,
-    clean_urls = clean_urls,
-    rurl_params = rurl_params,
-    drop_isolates_flag = drop_isolates_flag,
-    reverse = reverse,
-    damping = damping,
-    weight_col = weight_col,
-    nofollow_col = nofollow_col,
-    nofollow_action = nofollow_action,
-    indexability_df = indexability_df,
-    status_df = status_df,
-    prior_df = prior_df,
-    prior_rules = prior_rules
-  )
-
-  # --- Prepare: every crawl policy, in order (R/pagerank_prepare.R) ---
-  # Placement, URL cleaning, boilerplate, position, the composed fold, scope
-  # and prior folding, the edge policies with the synthetic sinks, the vertex
-  # set and the teleport exclusions.
-  .prepared <- .pagerank_prepare(
-    edge_list_df = edge_list_df,
-    redirects_df = redirects_df,
-    canonicals_df = canonicals_df,
-    clean_urls = clean_urls,
-    rurl_params = rurl_params,
-    self_loops = self_loops,
-    drop_isolates_flag = drop_isolates_flag,
-    reverse = reverse,
-    weight_col = weight_col,
-    link_weights = link_weights,
-    duplicate_edge_policy = duplicate_edge_policy,
-    nofollow_col = nofollow_col,
-    nofollow_action = nofollow_action,
-    indexability_df = indexability_df,
-    status_df = status_df,
-    robots_blocked_action = robots_blocked_action,
-    fold_rules = fold_rules,
-    keep_domains = keep_domains,
-    exclude_domains = exclude_domains,
-    keep_hosts = keep_hosts,
-    exclude_hosts = exclude_hosts,
-    prior_df = prior_df,
-    prior_rules = prior_rules,
-    damping = damping,
-    preset = preset
-  )
-
-  # --- Score: solve the full graph, then report (R/pagerank_score.R) ---
-  # The solver sees every vertex, the synthetic sinks included, and `...`
-  # reaches igraph::page_rank() unchanged. The report removes the internal
-  # nodes, booking their mass, adds page_state and attaches the transition
-  # audit and the full solution's convergence diagnostic.
-  .pagerank_score(.prepared)(..., algo = algo, eps = eps, niter = niter)
+  # --- Settle, prepare, score (R/pagerank_run.R) ---
+  # Settle: match and validate every argument. Prepare: every crawl policy, in
+  # order (R/pagerank_prepare.R). Score: solve the full graph, the synthetic
+  # sinks included, then report (R/pagerank_score.R); `...` reaches
+  # igraph::page_rank() unchanged.
+  .run_pagerank(list(
+    frame = environment(),
+    score = function(prepared, algo) {
+      .pagerank_score(prepared)(..., algo = algo, eps = eps, niter = niter)
+    }
+  ))
 }
 
 #' Clean pagerank() inputs and snapshot the pre-fold namespace.
@@ -650,17 +586,16 @@ pagerank <- function(
   )
 }
 
-#' Scope the post-fold namespace and fold the TIPR prior into it.
+#' Scope the post-fold namespace.
 #'
 #' Applies domain/host filtering (which runs AFTER the fold, and warns when an
 #' out-of-scope fold rewrote a crawled filter value away), snapshots the full
 #' vertex universe before NA rows are stripped, routes out-of-scope-folded
 #' sources onto the leak sink (retargeting their inbound equity and dropping
-#' their outbound edges), and canonicalizes + folds the prior into the same
-#' namespace. Returns the scoped edge list, vertex universe, and folded prior.
+#' their outbound edges). Returns the scoped edge list and vertex universe.
 #' @keywords internal
 #' @noRd
-.pagerank_scope_and_prior <- function(
+.pagerank_scope <- function(
   edge_list_df,
   sf_prefold_nodes,
   filters,
@@ -669,10 +604,7 @@ pagerank <- function(
   naming,
   used_leak_sink,
   leak_sources,
-  leak_sink_name,
-  prior_df,
-  prior_weight_col,
-  fold_map
+  leak_sink_name
 ) {
   edge_list_df <- .apply_domain_host_filter(
     edge_list_df = edge_list_df,
@@ -687,27 +619,13 @@ pagerank <- function(
   )))
   # Route in walk direction. The solver transposes the stored edges
   # later, so a reverse walk enters the sink via the from column.
-  leaked <- .route_leak_sources(
+  .route_leak_sources(
     edge_list_df = edge_list_df,
     all_vertex_universe = all_vertex_universe,
     used_leak_sink = used_leak_sink,
     leak_sources = leak_sources,
     leak_sink_name = leak_sink_name,
     reverse = reverse
-  )
-  folded_prior_df <- .prepare_prior(
-    prior_df = prior_df,
-    prior_weight_col = prior_weight_col,
-    naming = naming,
-    fold_map = fold_map,
-    used_leak_sink = used_leak_sink,
-    leak_sources = leak_sources,
-    leak_sink_name = leak_sink_name
-  )
-  list(
-    edge_list_df = leaked$edge_list_df,
-    all_vertex_universe = leaked$all_vertex_universe,
-    folded_prior_df = folded_prior_df
   )
 }
 
@@ -2080,41 +1998,43 @@ pagerank <- function(
 
 #' Prepare the TIPR authority prior in the final vertex namespace.
 #'
-#' Canonicalizes prior URLs with the SAME rurl profile as the edges (only when
-#' edges were cleaned), folds them through the SAME composed map so they land on
-#' the same representatives as the vertices, and under `leak` routes the prior
-#' of a leaking source onto the leak sink. Summing of coalesced weights happens
-#' later in [align_prior_to_vertices()].
+#' Summing of coalesced weights happens later in [align_prior_to_vertices()].
 #'
+#' @param folding From `.prepare_graph()`; see `.fold_prior_urls()`.
+#' @param pages The page of each prior URL if the graph was made with them, or
+#'   `NULL` to find it now.
 #' @return The folded prior data frame, or `NULL` when no prior was supplied.
 #' @keywords internal
 #' @noRd
-.prepare_prior <- function(
-  prior_df,
-  prior_weight_col,
-  naming,
-  fold_map,
-  used_leak_sink,
-  leak_sources,
-  leak_sink_name
-) {
-  if (is.null(prior_df) || nrow(prior_df) == 0) {
+.prepare_prior <- function(prior_df, prior_weight_col, folding,
+                           pages = NULL) {
+  if (!.df_has_rows(prior_df)) {
     return(NULL)
   }
-
-  folded_prior_df <- prior_df[,
-    c("url", prior_weight_col),
-    drop = FALSE
-  ]
-  folded_prior_df[["url"]] <-
-    .name_pages(folded_prior_df[["url"]], naming, fold_map)$page
-
-  if (used_leak_sink && length(leak_sources) > 0) {
-    prior_leak_mask <- folded_prior_df[["url"]] %in% leak_sources
-    folded_prior_df[["url"]][prior_leak_mask] <- leak_sink_name
+  folded_prior_df <- prior_df[, c("url", prior_weight_col), drop = FALSE]
+  if (is.null(pages)) {
+    pages <- .fold_prior_urls(prior_df[["url"]], folding)
   }
-
+  folded_prior_df[["url"]] <- pages
   folded_prior_df
+}
+
+#' The page each prior URL stands for.
+#'
+#' Canonicalizes prior URLs with the SAME rurl profile as the edges (only when
+#' edges were cleaned), folds them through the SAME composed map so they land on
+#' the same representatives as the vertices, and under `leak` routes a leaking
+#' source onto the leak sink.
+#' @param folding A list: `naming`, `fold_map`, `used_leak_sink`,
+#'   `leak_sources` and `leak_sink_name`.
+#' @keywords internal
+#' @noRd
+.fold_prior_urls <- function(urls, folding) {
+  page <- .name_pages(urls, folding$naming, folding$fold_map)$page
+  if (folding$used_leak_sink) {
+    page[page %in% folding$leak_sources] <- folding$leak_sink_name
+  }
+  page
 }
 
 #' Count edge rows dropped at deduplication (NA endpoints / self-loops / dups).
@@ -2165,9 +2085,9 @@ pagerank <- function(
 #'
 #' With `drop_isolates_flag = TRUE` only nodes on a complete edge survive;
 #' otherwise the full known universe (original vertices plus any synthetic
-#' sink / robots self-loop nodes introduced upstream) is kept. When
-#' `prior_inject_unmatched` is TRUE, authoritative prior URLs that fold onto no
-#' vertex are surfaced as edge-less isolates carrying their teleport prior.
+#' sink / robots self-loop nodes introduced upstream) is kept. Those of
+#' `inject_pages` that are no vertex yet are added without edges, to carry their
+#' teleport prior.
 #'
 #' @return A one-column data frame of vertex names, or `NULL` when there are no
 #'   vertices.
@@ -2177,8 +2097,7 @@ pagerank <- function(
   edge_list_df,
   all_vertex_universe,
   drop_isolates_flag,
-  folded_prior_df,
-  prior_inject_unmatched,
+  inject_pages,
   node_col_name
 ) {
   current_edge_nodes <- unique(c(
@@ -2207,13 +2126,9 @@ pagerank <- function(
     }
   }
 
-  if (
-    !is.null(folded_prior_df) &&
-      prior_inject_unmatched &&
-      !is.null(vertices_for_pagerank_df)
-  ) {
+  if (length(inject_pages) > 0 && !is.null(vertices_for_pagerank_df)) {
     existing_nodes <- vertices_for_pagerank_df[[node_col_name]]
-    prior_dests <- unique(stats::na.omit(folded_prior_df[["url"]]))
+    prior_dests <- unique(stats::na.omit(inject_pages))
     to_add <- setdiff(prior_dests, existing_nodes)
     if (length(to_add) > 0) {
       vertices_for_pagerank_df <- stats::setNames(

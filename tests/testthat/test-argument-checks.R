@@ -186,22 +186,6 @@ test_that("ratios and weights must be one number in (0, 1]", {
   expect_null(.pr_assert_unit_scalar(1e-300, "share"))
 })
 
-test_that("only fully named, evaluated grid arguments share a preparation", {
-  static <- .grid_static_args
-  expect_true(static(list()))
-  expect_true(static(list(damping = 0.5, preset = list(damping = NULL))))
-  expect_true(static(list(rurl_params = list(case = "keep"))))
-  for (dynamic in list(
-    list(0.5), list(damp = 0.5),
-    stats::setNames(list(1, 2), c("damping", "damping")),
-    list(damping = quote(x)), list(preset = list(unknown = 1)),
-    list(preset = list(damping = quote(f()))),
-    list(rurl_params = list(case = quote(f())))
-  )) {
-    expect_false(static(dynamic))
-  }
-})
-
 describe("the cleaning switch and the link columns", {
   links <- data.frame(source = "A", target = "B")
 

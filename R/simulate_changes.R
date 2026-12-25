@@ -203,9 +203,9 @@ simulate_changes <- function(edge_list_df,
 #' edge-list path or the Screaming Frog bundle adapter), applies the URL- and
 #' edge-level verbs to produce the proposed graph, recomputes both models, and
 #' assembles the comparison output. `baseline_args` must contain at least
-#' `edge_list_df`; everything else rides along unchanged into both `pagerank()`
-#' calls so the two models differ only by the changeset. Both get their
-#' redirects by name, even `NULL`, so a `preset` can't fill in its own.
+#' `edge_list_df`; everything else is bound unchanged in both models (see
+#' `.bind_pagerank()`), so they differ only by the changeset, which is written
+#' into the bound proposed model.
 #' @noRd
 .simulate_changes_engine <- function(baseline_args,
                                      add_links_df, remove_links_df,
@@ -216,7 +216,8 @@ simulate_changes <- function(edge_list_df,
   edge_list_df <- baseline_args$edge_list_df
   .require_columns(edge_list_df, "edge_list_df", c("from", "to"))
   # The settings of the baseline, and the keys pagerank() scores.
-  keys <- .simulate_identity(baseline_args)
+  baseline <- do.call(.bind_pagerank, baseline_args)
+  keys <- .simulate_identity(baseline$frame)
   baseline_redirects <- keys$setting("redirects_df")
   .require_columns(baseline_redirects, "redirects_df", c("from", "to"))
   if (is.null(baseline_redirects) && !is.null(redirect_urls_df)) {
@@ -224,7 +225,7 @@ simulate_changes <- function(edge_list_df,
     # `fold_rules`, which need a table.
     baseline_redirects <- .no_folds
   }
-  baseline_args["redirects_df"] <- list(baseline_redirects)
+  baseline$frame$redirects_df <- baseline_redirects
 
   # --- Validate the changeset ---
   .require_columns(add_links_df, "add_links_df", c("from", "to"))
@@ -275,17 +276,15 @@ simulate_changes <- function(edge_list_df,
   # outedges and evaporates their inbound authority (the first consumer of the
   # PAGE-qzskzcfd dead-class mechanism). Removal affects the proposed model.
   once <- .show_notes_once()
-  pr_baseline <- once(do.call(pagerank, baseline_args))
+  pr_baseline <- once(.run_pagerank(baseline))
   if (length(removal$removed) && length(remove_keys)) {
     .check_redirect_removal_404(removal$removed, remove_keys, keys)
   }
-  proposed_args <- baseline_args
-  proposed_args$edge_list_df <- proposed_edges
-  proposed_args["redirects_df"] <- list(proposed_redirects)
-  proposed_args <- .apply_removed_status(
-    proposed_args, remove_urls, remove_keys, keys$page
-  )
-  pr_proposed <- once(do.call(pagerank, proposed_args))
+  proposed <- do.call(.bind_pagerank, baseline_args)
+  proposed$frame$edge_list_df <- proposed_edges
+  proposed$frame$redirects_df <- proposed_redirects
+  .apply_removed_status(proposed$frame, remove_urls, remove_keys, keys$page)
+  pr_proposed <- once(.run_pagerank(proposed))
 
   # --- Assemble output ---
   result <- compare_pagerank(
@@ -406,73 +405,35 @@ simulate_changes <- function(edge_list_df,
 
 #' Identity key function for matching a changeset against the graph
 #'
-#' Reads the effective cleaning settings from the baseline `pagerank()`
-#' arguments (an explicit argument, else a hand-rolled `preset` list entry,
-#' else `pagerank()`'s default `TRUE`) and returns `page`, a function mapping
-#' raw URLs to the node keys `pagerank()` will score through the resolved
-#' `rurl_params` profile, and for the fold checks for missing sources `pairs`,
-#' which gives a table of redirects or canonicals as node keys, the lookup
-#' behind both (`setting`), the rules for folding (`fold_rules`) and those
-#' for the prior (`prior_rules`). With cleaning off a key is the raw string.
-#' Arguments are bound to `pagerank()`'s formals with R's own matching, so an
-#' abbreviation `pagerank()` accepts (`clean = FALSE`, `rurl = list(...)`) is
-#' read as that setting.
+#' Reads the settings of the bound baseline call and returns `page`, a function
+#' mapping raw URLs to the node keys `pagerank()` will score through the
+#' resolved `rurl_params` profile, and for the fold checks for missing sources
+#' `pairs`, which gives a table of redirects or canonicals as node keys, the
+#' lookup of any argument (`setting`), the rules for folding (`fold_rules`) and
+#' those for the prior (`prior_rules`). With cleaning off a key is the raw
+#' string.
+#' @param frame From `.bind_pagerank()`, so names, short names and the preset
+#'   count as they do in `pagerank()`.
 #' @noRd
-.simulate_identity <- function(args) {
-  args <- .simulate_bind_pagerank_args(args)
-  preset <- args[["preset"]]
-  setting <- function(name) {
-    val <- args[[name]]
-    if (is.null(val) && is.list(preset)) {
-      val <- preset[[name]]
-    }
-    val
-  }
-  clean <- setting("clean_urls")
+.simulate_identity <- function(frame) {
+  setting <- function(name) get(name, envir = frame, inherits = FALSE)
   naming <- .page_naming(
-    is.null(clean) || isTRUE(clean), setting("rurl_params")
+    isTRUE(setting("clean_urls")), setting("rurl_params")
   )
-  settings <- function(arg) {
-    .settings_with_preset(
-      arg, args[[arg]], if (is.list(preset)) preset[[arg]]
-    )
-  }
   page <- function(x) .name_pages(x, naming)$page
   list(
     page = page,
     pairs = function(df) {
       data.frame(from = page(df[["from"]]), to = page(df[["to"]]))
     },
-    # As in .pr_apply_preset(), an explicitly disabled table stays disabled.
-    setting = function(name, default = NULL) {
-      if (name %in% names(args)) return(args[[name]])
-      if (is.list(preset) && name %in% names(preset)) return(preset[[name]])
-      default
-    },
+    setting = setting,
     fold_rules = function() {
-      rules <- settings("fold_rules")
-      .fill_fold_rules(if (!is.null(rules)) unclass(.as_fold_rules(rules)))
+      .fill_fold_rules(unclass(.as_fold_rules(setting("fold_rules"))))
     },
     prior_rules = function() {
-      rules <- .as_prior_rules(settings("prior_rules"))
+      rules <- .as_prior_rules(setting("prior_rules"))
       .fill_settings("prior_rules", unclass(rules))
     }
-  )
-}
-
-
-#' Bind `pagerank()` arguments to their full formal names
-#'
-#' Matches the list against `pagerank()`'s formals as a call would (exact,
-#' then partial before `...`), so every spelling `pagerank()` accepts gives
-#' the full name. A list `pagerank()` would itself reject is returned as is;
-#' the `pagerank()` call then reports it.
-#' @noRd
-.simulate_bind_pagerank_args <- function(args) {
-  call <- as.call(c(list(as.name("pagerank")), args))
-  tryCatch(
-    as.list(match.call(pagerank, call))[-1],
-    error = function(e) args
   )
 }
 
@@ -542,45 +503,33 @@ simulate_changes <- function(edge_list_df,
 }
 
 
-#' Force removed URLs to HTTP 404 in the proposed pagerank() arguments
+#' Force removed URLs to HTTP 404 in the proposed model
 #'
 #' Builds (or extends) the proposed model's `status_df` so every removed URL is
 #' marked `404`, overriding any real crawled status it carried. Rows for
 #' non-removed URLs are preserved. A robots.txt or noindex row would outrank
 #' the 404, so the statuses of removed URLs in `indexability_df` are cleared.
-#' This mutates the proposed arguments only. Match on page keys, but pass the
-#' raw URLs to `pagerank()` so it cleans them only once (decoding a path twice
-#' can identify a different page).
+#' This changes the proposed model's `frame` only. Match on page keys, but pass
+#' the raw URLs to `pagerank()` so it cleans them only once (decoding a path
+#' twice can identify a different page).
 #' @noRd
-.apply_removed_status <- function(proposed_args, remove_urls,
-                                  remove_keys, page_key) {
+.apply_removed_status <- function(frame, remove_urls, remove_keys, page_key) {
   if (length(remove_urls) == 0) {
-    return(proposed_args)
+    return(invisible(NULL))
   }
-  # Resolve abbreviations before writing full names so the original
-  # arguments cannot fall through pagerank()'s ... to the solver.
-  proposed_args <- .simulate_bind_pagerank_args(proposed_args)
-  preset <- .pr_resolve_preset(proposed_args[["preset"]])
-  setting <- function(name) {
-    if (name %in% names(proposed_args)) {
-      return(proposed_args[[name]])
-    }
-    preset[[name]]
-  }
-
-  proposed_args$status_df <- .with_dead_pages(
-    setting("status_df"), remove_urls, remove_keys, page_key
+  frame$status_df <- .with_dead_pages(
+    frame$status_df, remove_urls, remove_keys, page_key
   )
-  crawl <- setting("indexability_df")
+  crawl <- frame$indexability_df
   if (.df_has_rows(crawl)) {
     removed <- page_key(crawl[["url"]]) %in% remove_keys
     # The rows stay: they also tell which pages were crawled.
     crawl[["indexability_status"]] <- replace(
       as.character(crawl[["indexability_status"]]), removed, ""
     )
-    proposed_args$indexability_df <- crawl
+    frame$indexability_df <- crawl
   }
-  proposed_args
+  invisible(NULL)
 }
 
 

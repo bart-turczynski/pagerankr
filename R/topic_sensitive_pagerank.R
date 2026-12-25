@@ -130,10 +130,11 @@ topic_sensitive_pagerank <- function(edge_list_df,
   topic_names <- .validate_topics(edge_list_df, topics)
   w <- .resolve_topic_weights(topic_weights, topic_names)
   .check_topic_dots(...names())
-  given <- .prepare_topic_dots(list(...), edge_list_df)
+  dots <- list(...)
+  given <- .topic_prior_rules(dots)
   runs <- .run_topic_pageranks(
     edge_list_df, topics, topic_names,
-    topic_url_col, topic_weight_col, given$args
+    topic_url_col, topic_weight_col, dots, given$rules
   )
   if (given$show_missing) .note_missing_seeds(runs$seeds)
   .assemble_topic_result(runs$score_dfs, runs$audits, topic_names, w)
@@ -193,29 +194,22 @@ topic_sensitive_pagerank <- function(edge_list_df,
   )
 }
 
-#' Bind the caller's args as pagerank() binds them, join `prior_rules` with
-#' the preset's, and default its `verbose` to FALSE.
-#'
-#' Binding gives an abbreviated or positional argument its full pagerank()
-#' name (`prior_r` becomes `prior_rules`), so the wrapper reads and
-#' sets the value pagerank() would use. `edge_list_df` and `prior_df` are
-#' bound by name first, so no positional value can take their place.
-#' @return A list: `args` for pagerank(), and `show_missing`, whether to count
-#'   the seeds that are not in the graph. Only a `verbose` of `FALSE` from the
-#'   caller or a preset turns that off.
+#' The prior rules of every topic: the caller's, joined with the preset's, and
+#' `verbose` off unless one of them turns it on.
+#' @return A list: `rules`, and `show_missing`, whether to count the seeds that
+#'   are not in the graph. Only a `verbose` of `FALSE` from the caller or a
+#'   preset turns that off.
 #' @keywords internal
 #' @noRd
-.prepare_topic_dots <- function(dots, edge_list_df) {
-  bound <- .simulate_bind_pagerank_args(
-    c(list(edge_list_df = edge_list_df, prior_df = NULL), dots)
-  )
-  dots <- bound[!(names(bound) %in% c("edge_list_df", "prior_df"))]
+.topic_prior_rules <- function(dots) {
   rules <- .seed_rules(dots, "topic_sensitive_pagerank", "topic_weight_col")
-  # Silence per-topic TIPR alignment messages unless the caller opts in.
-  dots$prior_rules <- .merge_settings(
-    .as_prior_rules(rules), prior_rules(verbose = FALSE)
+  list(
+    # Silence per-topic TIPR alignment messages unless the caller opts in.
+    rules = .merge_settings(
+      .as_prior_rules(rules), prior_rules(verbose = FALSE)
+    ),
+    show_missing = !isFALSE(rules$verbose)
   )
-  list(args = dots, show_missing = !isFALSE(rules$verbose))
 }
 
 #' Run one personalized PageRank per topic.
@@ -224,18 +218,20 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #' @keywords internal
 #' @noRd
 .run_topic_pageranks <- function(edge_list_df, topics, topic_names,
-                                 topic_url_col, topic_weight_col, args) {
+                                 topic_url_col, topic_weight_col, args,
+                                 rules) {
   score_dfs <- vector("list", length(topics))
   audits <- stats::setNames(score_dfs, topic_names)
   seeds <- audits
   once <- .show_notes_once()
+  shared <- .new_shared_graph()
   for (i in seq_along(topics)) {
     nm <- topic_names[[i]]
     prior <- .read_seeds(
       topics[[i]], NULL, topic_url_col, topic_weight_col,
       topic = nm
     )
-    run <- once(.run_one_topic(edge_list_df, prior, nm, args))
+    run <- once(.run_one_topic(edge_list_df, prior, nm, args, rules, shared))
     res <- run$result
     if (!all(c("node_name", "pagerank") %in% names(res))) {
       stop("Internal: pagerank() did not return expected columns for topic '",
@@ -258,18 +254,25 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #' does not know the topic and is shown under `verbose = TRUE` only, so the
 #' one here takes its place.
 #' @param prior The topic's seeds, from `.read_seeds()`.
+#' @param args,rules The caller's arguments for `pagerank()`, and the prior
+#'   rules that take the place of theirs.
+#' @param shared From `.new_shared_graph()`.
 #' @return A list: `result`, the pagerank() data frame, and `seeds`, from
 #'   `.count_missing_seeds()`.
 #' @keywords internal
 #' @noRd
-.run_one_topic <- function(edge_list_df, prior, nm, args) {
+.run_one_topic <- function(edge_list_df, prior, nm, args, rules, shared) {
+  # Both tables are bound by name first, so no value without a name can take
+  # their place.
+  topic <- do.call(
+    .bind_pagerank,
+    c(list(edge_list_df = edge_list_df, prior_df = prior), args)
+  )
+  topic$frame$prior_rules <- rules
   heard <- new.env(parent = emptyenv())
   res <- withCallingHandlers(
     .hear_prior(
-      do.call(
-        pagerank,
-        c(list(edge_list_df = edge_list_df, prior_df = prior), args)
-      ),
+      .run_pagerank(topic, shared),
       tell = function(report) heard$report <- report
     ),
     pagerankr_prior_fallback = function(w) invokeRestart("muffleWarning")

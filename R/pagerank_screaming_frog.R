@@ -347,7 +347,7 @@ pagerank_screaming_frog <- function(bundle,
   # Every control is named while `...` is matched, set or not, so a positional
   # value in `...` fills the same argument whichever controls the caller sets.
   held <- list(weight_col = NULL, link_weights = NULL)
-  args <- .simulate_bind_pagerank_args(c(
+  args <- .sf_name_args(c(
     list(
       edge_list_df = edges,
       redirects_df = redirects_df,
@@ -361,6 +361,20 @@ pagerank_screaming_frog <- function(bundle,
     dots
   ))
   c(args[!(names(args) %in% names(held))], controls)
+}
+
+#' Give every value the full name of the `pagerank()` argument it fills.
+#'
+#' `pagerank()` itself reports a list it cannot match, so that one is returned
+#' as it is.
+#' @keywords internal
+#' @noRd
+.sf_name_args <- function(args) {
+  call <- as.call(c(list(as.name("pagerank")), args))
+  tryCatch(
+    as.list(match.call(pagerank, call))[-1],
+    error = function(e) args
+  )
 }
 
 #' Build a `status_df` (url + status_code) from a bundle's node table.

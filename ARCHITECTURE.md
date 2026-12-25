@@ -60,25 +60,28 @@ Start with the failing observable. The paths below describe the current code.
 
 | Symptom | Start here | Focused tests under `tests/testthat/` |
 | --- | --- | --- |
-| Missing node or unexpected sink | `.pagerank_prepare()` in `R/pagerank_prepare.R`, from `.pagerank_clean_inputs()` through `.build_vertex_set()` (helpers in `R/pagerank.R`) | `test-pagerank-scope.R`, `test-waste-sink.R`, `test-pagerank-pipeline.R` |
+| Missing node or unexpected sink | `.prepare_graph()` in `R/pagerank_prepare.R`, from `.pagerank_clean_inputs()` through `.build_vertex_set()` (helpers in `R/pagerank.R`) | `test-pagerank-scope.R`, `test-waste-sink.R`, `test-pagerank-pipeline.R` |
 | Wrong transition or retained mass | `.pagerank_apply_edge_policies()` in `R/pagerank.R`, then `.pagerank_report()` in `R/pagerank_score.R`, which calls `.strip_internal_nodes()` and `.build_transition_audit()` (helpers in `R/pagerank.R`) | `test-mass-accounting.R`, `test-transition_audit.R` |
 | Wrong score or prior | `.pagerank_solve()` in `R/pagerank_score.R`, then `R/compute_pagerank.R` at `.build_pagerank_input()`, `.compute_personalization()`, `.run_page_rank()` | `test-compute_pagerank.R`, `test-pagerank-prior.R` |
 | Unexpected convergence flag | `.build_convergence_attr()` in that core, then `R/pagerank_convergence.R` | `test-pagerank-convergence.R` |
 | Argument refused or explained | `R/unknown_args.R`; `R/old_arguments.R` for a renamed argument | `test-unknown-args.R`, `test-old-arguments.R` |
-| Different results across models | `R/pagerank_grid.R`, `R/damping_sensitivity.R` | `test-pagerank_grid.R`, `test-damping_sensitivity.R` |
+| Different results across models or topics | `.prepare_graph_once()` in `R/pagerank_run.R`, then the function itself | `test-shared-graph.R`, `test-pagerank_grid.R`, `test-damping_sensitivity.R` |
 | A refactor changed an output | `test-pagerank-pipeline.R`, whose goldens `data-raw/pagerank-pipeline-goldens.R` writes | `test-pagerank-pipeline.R` |
 
 ### Internal boundaries
 
-`pagerank()` expands the preset, matches and validates its arguments, then
-calls two stages:
+`pagerank()` expands the preset, then takes the three steps of
+`.run_pagerank()` in `R/pagerank_run.R`:
 
-1. **Prepare**: `.pagerank_prepare()` takes every policy argument by name and
-   runs the crawl policies in order. It returns the edge list with the
-   synthetic sink rows, the ordered vertex set, the folded prior with the
-   teleport exclusions, the sinks, the page-state inputs and the audit
-   counts, and none of the preparation's intermediates.
-2. **Score**: `.pagerank_score()` runs `.pagerank_solve()`, then
+1. **Settle**: `.settle_pagerank()` matches and validates the arguments and
+   gives every setting its final value.
+2. **Prepare**: `.pagerank_prepare()` has two parts. `.prepare_graph()` runs
+   the crawl policies in order and gives the edge list with the synthetic
+   sink rows, the ordered vertex set, the sinks, the page-state inputs and
+   the audit counts. It gets the settings a graph is made from and no others.
+   Then the settings of the single run join: the folded prior, the teleport
+   exclusions, the damping and the preset's name.
+3. **Score**: `.pagerank_score()` runs `.pagerank_solve()`, then
    `.pagerank_report()`. The solve calls `compute_pagerank()` on the full
    vertex set, synthetic sinks included. The report removes the internal
    nodes and books their mass, then adds `page_state` and the transition
@@ -101,5 +104,15 @@ the split. Keep the [compatibility checks](design/invariants.md) alongside
 any further extraction. HITS and SALSA share `R/prepare_link_graph.R`. Their
 preparation omits PageRank-specific leak, prior and reverse handling.
 
-The grid stacks models by `model_id` and currently calls `pagerank()` per
-model. [Measure](design/performance.md) before introducing within-call reuse.
+### Several runs in one call
+
+`pagerank_grid()`, `damping_sensitivity()` and `topic_sensitive_pagerank()`
+bind each run as its own `pagerank()` call would (`.bind_pagerank()`) and pass
+all of them one `.new_shared_graph()`. A run whose graph has exactly the
+arguments of the last one takes that graph, and repeats the warnings and
+messages of its preparation. Any other run prepares its own, such as one whose
+prior adds pages, and so does every run with a quoted call in `rurl_params`.
+Nothing outlives the call. `simulate_changes()` binds its two models the same way, but their
+graphs differ. A new argument of `pagerank()` counts as a setting of the graph
+unless `.pagerank_prepare()` names it as one of the run;
+`test-shared-graph.R` then asks for a value to test it with.

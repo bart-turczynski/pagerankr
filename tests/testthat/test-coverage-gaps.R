@@ -372,11 +372,13 @@ describe("pagerank internal defensive helpers", {
     out <- .prepare_prior(
       prior_df = data.frame(url = "A", weight = 1),
       prior_weight_col = "weight",
-      naming = .page_naming(FALSE),
-      fold_map = character(0),
-      used_leak_sink = TRUE,
-      leak_sources = "A",
-      leak_sink_name = "__sink__"
+      folding = list(
+        naming = .page_naming(FALSE),
+        fold_map = character(0),
+        used_leak_sink = TRUE,
+        leak_sources = "A",
+        leak_sink_name = "__sink__"
+      )
     )
     expect_equal(out$url, "__sink__")
   })

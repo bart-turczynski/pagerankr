@@ -184,81 +184,9 @@ pagerank_grid <- function(edge_list_df,
   call_args
 }
 
-# Leave positional, abbreviated, forwarded and unevaluated arguments on the
-# ordinary path. URL cleaning uses do.call() again, so even identical calls
-# inside rurl_params could select different node identities on each run.
-.grid_static_args <- function(args) {
-  if (!.has_exact_pagerank_names(args) || .has_language(args)) {
-    return(FALSE)
-  }
-  preset <- args[["preset"]]
-  if (is.list(preset) && !.grid_static_args(preset)) {
-    return(FALSE)
-  }
-  params <- args[["rurl_params"]]
-  !is.list(params) || !.has_language(params)
-}
-
-.has_exact_pagerank_names <- function(args) {
-  known <- setdiff(names(formals(pagerank)), "...")
-  length(names(args)) == length(args) && !anyDuplicated(names(args)) &&
-    all(names(args) %in% known)
-}
-
-.has_language <- function(args) {
-  any(vapply(args, is.language, logical(1)))
-}
-
-# One preparation can serve the whole grid only if no argument has to be
-# evaluated anew for each model.
-.grid_can_share_preparation <- function(params_grid, common_args) {
-  length(params_grid) > 1L &&
-    .grid_static_args(common_args) &&
-    all(vapply(params_grid, .grid_static_args, logical(1)))
-}
-
-# Keep pagerank() in charge of preset expansion, argument matching, validation
-# and scoring. Only this grid's local copy sees the memoized preparation
-# stage. Neither the package namespace nor a subsequent grid shares its state.
-.grid_pagerank <- function() {
-  cache <- new.env(parent = emptyenv())
-  cache$conditions <- list()
-  remember <- function(cnd) {
-    cache$conditions <- c(cache$conditions, list(cnd))
-  }
-  prepare <- function(damping, ...) {
-    # Compare the actual matched policy inputs, including provenance. Stop
-    # reusing on the first change, even if a later model switches back.
-    inputs <- list(...)
-    args <- c(inputs, list(damping = damping))
-    if (is.null(cache$inputs)) {
-      cache$inputs <- inputs
-      cache$prepared <- withCallingHandlers(
-        do.call(.pagerank_prepare, args, quote = TRUE),
-        warning = remember, message = remember
-      )
-      return(cache$prepared)
-    }
-    if (is.null(cache$prepared) || !identical(inputs, cache$inputs)) {
-      cache$prepared <- NULL
-      return(do.call(.pagerank_prepare, args, quote = TRUE))
-    }
-    for (cnd in cache$conditions) {
-      if (inherits(cnd, "warning")) warning(cnd) else message(cnd)
-    }
-    prepared <- cache$prepared
-    prepared$damping <- damping
-    prepared
-  }
-
-  model <- pagerank
-  environment(model) <- list2env(
-    list(.pagerank_prepare = prepare), parent = environment(pagerank)
-  )
-  model
-}
-
-#' Run [pagerank()] for every parameter set in the grid
+#' Score every parameter set in the grid as its own [pagerank()] call would.
+#'
+#' Models that follow each other with the same graph prepare it once.
 #' @noRd
 .run_pagerank_grid <- function(edge_list_df,
                                params_grid,
@@ -266,11 +194,7 @@ pagerank_grid <- function(edge_list_df,
                                common_args) {
   results_list <- vector("list", length(params_grid))
   model_names <- names(params_grid)
-  # Quoted values in do.call() look up names in this frame. Keep the
-  # original bindings intact for grids that need independent calls.
-  if (.grid_can_share_preparation(params_grid, common_args)) {
-    pagerank <- .grid_pagerank()
-  }
+  .shared_graph <- .new_shared_graph()
 
   for (i in seq_along(params_grid)) {
     call_args <- .build_grid_call_args(
@@ -279,7 +203,11 @@ pagerank_grid <- function(edge_list_df,
       common_args = common_args
     )
 
-    pr_result <- do.call(pagerank, call_args)
+    # do.call() looks up the names in a quoted value in this frame, so a new
+    # variable here has a name that no caller uses.
+    pr_result <- .run_pagerank(
+      do.call(.bind_pagerank, call_args), .shared_graph
+    )
 
     if ("model_id" %in% names(pr_result)) {
       stop(
