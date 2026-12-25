@@ -6,7 +6,8 @@
 #'   interpretation is left to the caller. This is a faithful recompute
 #'   primitive, not a ranking or target-optimization engine.
 #'
-#' @param edge_list_df A data frame representing the current link edge list.
+#' @param edge_list_df A data frame with the current links, one row per link,
+#'   in the columns \code{from} and \code{to}.
 #' @param add_links_df Optional data frame of links to add, with columns
 #'   \code{from} and \code{to}. Columns present in
 #'   \code{edge_list_df} but absent here are padded with \code{NA} on the added
@@ -59,8 +60,8 @@
 #'   error (a page cannot be both a 301 and a 404). To also model cleaning up
 #'   the inbound links, compose with \code{remove_links_df}. Default
 #'   \code{NULL}.
-#' @param redirects_df Optional data frame of existing redirects (baseline).
-#'   Default \code{NULL}.
+#' @param redirects_df Optional data frame of existing redirects (baseline),
+#'   with the columns \code{from} and \code{to}. Default \code{NULL}.
 #' @param remove_redirects Optional character vector of baseline redirect
 #'   sources. The proposed model drops all redirects from each matching
 #'   source, using \code{clean_urls} and \code{rurl_params} for
@@ -210,6 +211,7 @@ simulate_changes <- function(edge_list_df,
                                      remove_redirects = NULL) {
   edge_list_df <- baseline_args$edge_list_df
   baseline_redirects <- baseline_args$redirects_df
+  .require_columns(edge_list_df, "edge_list_df", c("from", "to"))
   .require_columns(baseline_redirects, "redirects_df", c("from", "to"))
   if (is.null(baseline_redirects) && !is.null(redirect_urls_df)) {
     # The changeset brings the first redirects. The baseline takes the same

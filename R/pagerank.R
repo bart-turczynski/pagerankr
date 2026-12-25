@@ -17,8 +17,10 @@
 #' @param redirects_df An optional data frame of redirects, with the columns
 #'   `from` and `to`. `NULL` (default) or no rows means no redirects.
 #' @param clean_urls Logical, whether to clean the URLs of every table given.
-#'   Default `TRUE`. To clean only some tables, run [clean_url_columns()] on
-#'   those and set `clean_urls = FALSE`.
+#'   Default `TRUE`. To clean only some of the links, redirects and canonicals,
+#'   set it to `FALSE` and run [clean_url_columns()] on those, with the same
+#'   `rurl_params`. A table with a `url` column then needs one row per page,
+#'   named as in the links.
 #' @param rurl_params A list of parameters to pass to `rurl::clean_url`.
 #'   Defaults to an empty list. `protocol_handling` defaults to `"keep"` and
 #'   `case_handling` to `"lower_host"` for cross-project canonicalization
@@ -2042,9 +2044,9 @@ pagerank <- function(
   ) {
     warning(
       "URLs in `edge_list_df` may contain query parameters ",
-      "(e.g. '?' or '&'). Consider setting `clean_urls = TRUE` ",
-      "for consistent PageRank calculation, using `rurl_params` to ",
-      "control `rurl::clean_url` behavior if needed.",
+      "(e.g. '?' or '&'). Unless you cleaned them yourself, set ",
+      "`clean_urls = TRUE` so that one page is one node. `rurl_params` ",
+      "says how `rurl::clean_url()` cleans them.",
       call. = FALSE
     )
   }

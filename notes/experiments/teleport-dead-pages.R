@@ -28,7 +28,7 @@ dead_urls <- function(k) {
 run <- function(k, exclude_teleport = FALSE) {
   e <- make_edges(k)
   d <- dead_urls(k)
-  args <- list(edge_list_df = e, clean_edge_urls = FALSE)
+  args <- list(edge_list_df = e, clean_urls = FALSE)
   if (exclude_teleport && k > 0) {
     # Teleport only to live pages: weight 1 for real, 0 for dead.
     live <- setdiff(unique(c(e$from, e$to)), d)

@@ -220,18 +220,28 @@ pagerank_screaming_frog <- function(bundle,
 #'
 #' `own` is the public wrapper. A name close to a reserved argument gets no
 #' suggestion, as the wrapper would refuse that argument too. `instead` adds
-#' replacements for arguments the wrapper does not have.
+#' replacements for arguments the wrapper does not have. The old names for the
+#' columns of the tables the wrapper fills are left to
+#' `.sf_check_reserved_dots()` as well.
 #' @noRd
 .sf_check_unknown_args <- function(nms, own, instead = character(0)) {
   fed <- c(.sf_reserved_args, "placement_col")
   .check_pagerank_args(
-    c(fed, "preset", setdiff(nms, .sf_reserved_args)), own,
+    c(fed, "preset", setdiff(nms, .sf_reserved_names())), own,
     instead = c(stats::setNames(rep(NA_character_, length(fed)), fed), instead)
   )
 }
 
+# The reserved arguments, and the old ones that named columns of their tables.
+.sf_reserved_names <- function() {
+  columns <- .old_args[!is.na(.old_args$column), ]
+  c(
+    .sf_reserved_args, columns$old[columns$arg %in% .sf_reserved_args]
+  )
+}
+
 .sf_check_reserved_dots <- function(dots) {
-  reserved <- intersect(names(dots), .sf_reserved_args)
+  reserved <- intersect(names(dots), .sf_reserved_names())
   if (length(reserved) > 0L) {
     stop(
       "`pagerank_screaming_frog()` maps bundle component columns itself; ",

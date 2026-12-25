@@ -7,8 +7,8 @@
 pagerank_grid(edge_list_df, params_grid, redirects_df = NULL, ...)
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list (passed to every
-\code{\link[=pagerank]{pagerank()}} call).}
+\item{edge_list_df}{A data frame with one row per link, in the columns
+\code{from} and \code{to} (passed to every \code{\link[=pagerank]{pagerank()}} call).}
 
 \item{params_grid}{A named list of named lists. Each inner list contains
 parameter overrides for \code{\link[=pagerank]{pagerank()}}. The top-level names become the
@@ -17,8 +17,8 @@ the grid and cannot be used for \code{pr_node_col} or \code{pr_value_col}.
 Use the same \code{pr_value_col} for every model so \code{\link[=analyze_pagerank_grid]{analyze_pagerank_grid()}}
 can summarize the scores. Shared columns must have compatible types.}
 
-\item{redirects_df}{An optional redirect data frame (passed to every call).
-Default \code{NULL}.}
+\item{redirects_df}{An optional data frame of redirects, with the columns
+\code{from} and \code{to} (passed to every call). Default \code{NULL}.}
 
 \item{...}{Common parameters shared across all models (e.g.,
 \code{clean_urls}, \code{rurl_params}, \code{damping}). These are passed to every

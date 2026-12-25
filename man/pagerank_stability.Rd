@@ -13,9 +13,8 @@ pagerank_stability(
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, passed to every
-\code{\link[=pagerank]{pagerank()}} call. (Named for consistency with the rest of the package;
-it is an edge list, not a constructed graph object.)}
+\item{edge_list_df}{A data frame with one row per link, in the columns
+\code{from} and \code{to}, passed to every \code{\link[=pagerank]{pagerank()}} call.}
 
 \item{alphas}{Numeric vector of damping factors to sweep, each strictly
 between 0 and 1. Default \code{c(0.75, 0.80, 0.85, 0.90, 0.95)}. Duplicate

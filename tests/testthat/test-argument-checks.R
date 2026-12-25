@@ -201,3 +201,21 @@ test_that("only fully named, evaluated grid arguments share a preparation", {
     expect_false(static(dynamic))
   }
 })
+
+describe("the cleaning switch and the link columns", {
+  links <- data.frame(source = "A", target = "B")
+
+  it("are checked before any work", {
+    edges <- data.frame(from = "A", to = "B")
+    for (fn in list(pagerank, hits, salsa)) {
+      expect_error(fn(edges, clean_urls = NA), "`clean_urls` must be")
+    }
+    expect_error(
+      simulate_changes(
+        links, add_links_df = data.frame(from = "A", to = "C"),
+        on_unknown_target = "error"
+      ),
+      "`edge_list_df` must have the columns `from` and `to`", fixed = TRUE
+    )
+  })
+})

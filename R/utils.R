@@ -71,7 +71,7 @@
   .require_columns(edge_list_df, "edge_list_df", c("from", "to"))
   .require_columns(redirects_df, "redirects_df", c("from", "to"))
   .require_columns(canonicals_df, "canonicals_df", c("from", "to"))
-  .assert_flag(clean_urls, "clean_urls")
+  .assert_flag(clean_urls, "clean_urls", allow_na = FALSE)
   if (!is.list(rurl_params)) {
     stop("`rurl_params` must be a list.", call. = FALSE)
   }

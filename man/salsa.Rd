@@ -45,8 +45,10 @@ Canonicals are a \strong{distinct, advisory} signal from enforced 3xx
 map as redirects (see \code{\link[=build_fold_map]{build_fold_map()}}). Self-canonicals drop as no-ops.}
 
 \item{clean_urls}{Logical, whether to clean the URLs of every table given.
-Default \code{TRUE}. To clean only some tables, run \code{\link[=clean_url_columns]{clean_url_columns()}} on
-those and set \code{clean_urls = FALSE}.}
+Default \code{TRUE}. To clean only some of the links, redirects and canonicals,
+set it to \code{FALSE} and run \code{\link[=clean_url_columns]{clean_url_columns()}} on those, with the same
+\code{rurl_params}. A table with a \code{url} column then needs one row per page,
+named as in the links.}
 
 \item{rurl_params}{A list of parameters to pass to \code{rurl::clean_url}.
 Defaults to an empty list. \code{protocol_handling} defaults to \code{"keep"} and

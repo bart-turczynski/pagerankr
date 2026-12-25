@@ -124,6 +124,29 @@ describe("an old argument name", {
     )
   })
 
+  it("names every table it was for", {
+    expect_error(
+      simulate_changes(oa_edges, redirect_to_col = "new"),
+      "Rename the column to `to` in `redirects_df` and `redirect_urls_df`.",
+      fixed = TRUE
+    )
+    expect_error(
+      simulate_changes(oa_edges, edge_from_col = "old"),
+      "in `edge_list_df`, `add_links_df` and `remove_links_df`.", fixed = TRUE
+    )
+  })
+
+  it("may come from a low-level function", {
+    for (fn in list(pagerank, hits, salsa)) {
+      expect_error(
+        fn(oa_edges, to_col = "target"), paste(
+          "^`to_col` is not an argument here.",
+          "Rename the column to `to` in `edge_list_df`.$"
+        )
+      )
+    }
+  })
+
   it("may be shortened, and stands beside other errors", {
     expect_error(
       pagerank(oa_edges, clean_edge = FALSE, foo = 1),

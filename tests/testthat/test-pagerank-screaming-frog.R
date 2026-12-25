@@ -224,6 +224,11 @@ describe("pagerank_screaming_frog()", {
       pagerank_screaming_frog(bundle, nofollow_col = "source"),
       "reserved pagerank argument"
     )
+    # The names of 0.1 for columns of the tables the bundle fills.
+    expect_error(
+      pagerank_screaming_frog(bundle, canonical_to_col = "target"),
+      "maps bundle component columns itself.*: canonical_to_col"
+    )
     expect_error(
       pagerank_screaming_frog(bundle, placement_weights = c(nav = 2),
         weight_col = "weight"

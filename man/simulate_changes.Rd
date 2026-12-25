@@ -19,7 +19,8 @@ simulate_changes(
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the current link edge list.}
+\item{edge_list_df}{A data frame with the current links, one row per link,
+in the columns \code{from} and \code{to}.}
 
 \item{add_links_df}{Optional data frame of links to add, with columns
 \code{from} and \code{to}. Columns present in
@@ -77,8 +78,8 @@ error (a page cannot be both a 301 and a 404). To also model cleaning up
 the inbound links, compose with \code{remove_links_df}. Default
 \code{NULL}.}
 
-\item{redirects_df}{Optional data frame of existing redirects (baseline).
-Default \code{NULL}.}
+\item{redirects_df}{Optional data frame of existing redirects (baseline),
+with the columns \code{from} and \code{to}. Default \code{NULL}.}
 
 \item{on_unknown_target}{How to treat a redirect or link \emph{target} that
 is not a node in the current graph (it may be a legitimate new page,

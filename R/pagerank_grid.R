@@ -3,16 +3,16 @@
 #'   returning a single combined data frame with a `model_id` column
 #'   identifying which configuration produced each row.
 #'
-#' @param edge_list_df A data frame representing the edge list (passed to every
-#'   [pagerank()] call).
+#' @param edge_list_df A data frame with one row per link, in the columns
+#'   `from` and `to` (passed to every [pagerank()] call).
 #' @param params_grid A named list of named lists. Each inner list contains
 #'   parameter overrides for [pagerank()]. The top-level names become the
 #'   `model_id` values in the output. The name `model_id` is reserved for
 #'   the grid and cannot be used for `pr_node_col` or `pr_value_col`.
 #'   Use the same `pr_value_col` for every model so [analyze_pagerank_grid()]
 #'   can summarize the scores. Shared columns must have compatible types.
-#' @param redirects_df An optional redirect data frame (passed to every call).
-#'   Default `NULL`.
+#' @param redirects_df An optional data frame of redirects, with the columns
+#'   `from` and `to` (passed to every call). Default `NULL`.
 #' @param ... Common parameters shared across all models (e.g.,
 #'   `clean_urls`, `rurl_params`, `damping`). These are passed to every
 #'   [pagerank()] call and can be overridden by entries in `params_grid`.

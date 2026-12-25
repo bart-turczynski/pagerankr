@@ -63,7 +63,8 @@
 #' advice.
 #'
 #' An abbreviation counts when it fits one old name, as R would have matched
-#' it.
+#' it. The names the low-level functions use for the link columns count as
+#' old too.
 #' @param nms Names no argument takes.
 #' @param args The arguments of the function the user called. An old name is
 #'   only explained where its replacement exists. The low-level functions still
@@ -82,19 +83,40 @@
   now <- sprintf("is now `%s`, one switch for all tables.", known$arg)
   column <- !is.na(known$column)
   now[column] <- sprintf(
-    "is gone. Rename the column to `%s` in `%s`.", known$column, known$arg
+    "is gone. Rename the column to `%s` in %s.", known$column,
+    vapply(known$arg, .tables_with_columns_of, "", args)
   )[column]
   setting <- !is.na(known$setting)
   now[setting] <- sprintf(
     "is now `%s = %s(%s = )`.", known$arg, known$arg, known$setting
   )[setting]
-  at <- match(nms, known$old)
+  low_level <- c(from_col = "edge_from_col", to_col = "edge_to_col")
+  is_low <- nms %in% names(low_level)
+  at <- match(ifelse(is_low, low_level[nms], nms), known$old)
+  now <- c(now, sub("^is gone[.]", "is not an argument here.", now))
   # The name of a setting, given to the function instead of the settings object.
   loose <- is.na(at) & nms %in% known$setting
   at[loose] <- match(nms[loose], known$setting)
   short <- is.na(at)
   at[short] <- pmatch(nms[short], known$old, duplicates.ok = TRUE)
-  text <- now[at]
+  text <- now[at + ifelse(is_low, nrow(known), 0L)]
   text[loose] <- sub("^is now", "belongs in", text[loose])
   ifelse(is.na(at), NA_character_, paste0("`", nms, "`", where, " ", text))
+}
+
+#' The tables one old column argument was for, as text.
+#'
+#' In the what-if functions it also named the columns of the changes.
+#' @keywords internal
+#' @noRd
+.tables_with_columns_of <- function(table, args) {
+  changes <- list(
+    edge_list_df = c("add_links_df", "remove_links_df"),
+    redirects_df = "redirect_urls_df"
+  )
+  tables <- paste0("`", c(table, intersect(changes[[table]], args)), "`")
+  n <- length(tables)
+  paste(
+    c(toString(tables[-n]), tables[n])[c(n > 1L, TRUE)], collapse = " and "
+  )
 }

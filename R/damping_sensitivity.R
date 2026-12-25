@@ -26,9 +26,8 @@
 #' 2004) at the convergence tolerance \eqn{\tau}, and shows how the required
 #' iteration count climbs as \eqn{\alpha} approaches 1 regardless of solver.
 #'
-#' @param edge_list_df A data frame representing the edge list, passed to every
-#'   [pagerank()] call. (Named for consistency with the rest of the package;
-#'   it is an edge list, not a constructed graph object.)
+#' @param edge_list_df A data frame with one row per link, in the columns
+#'   `from` and `to`, passed to every [pagerank()] call.
 #' @param alphas Numeric vector of damping factors to sweep, each strictly
 #'   between 0 and 1. Default `c(0.75, 0.80, 0.85, 0.90, 0.95)`. Duplicate
 #'   values are dropped.
