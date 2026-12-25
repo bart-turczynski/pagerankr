@@ -121,7 +121,7 @@ tables <- list(
   },
   "redirect_urls_df, over a redirect of the crawl" = function(s) {
     change(
-      redirects_df = data.frame(from = url("old"), to = url("b")),
+      redirects_df = data.frame(from = s("old"), to = url("b")),
       redirect_urls_df = data.frame(from = s("old"), to = url("c"))
     )
   },
@@ -200,12 +200,12 @@ describe("a URL in any table names its page however it is spelled (#44)", {
 
   it("and simulate_changes() finds a removed page behind a redirect", {
     for (way in names(spellings)) {
+      old <- sprintf(spellings[[way]], "old")
       new <- sprintf(spellings[[way]], "new")
       run <- change(
-        redirects_df = data.frame(
-          from = sprintf(spellings[[way]], "old"), to = new
-        ),
-        remove_urls = new, vids = url("a")
+        redirects_df = data.frame(from = url("old"), to = new),
+        remove_urls = new, vids = url("a"),
+        edges = data.frame(from = url("a"), to = old)
       )
       expect_no_warning(run$simulate())
     }
