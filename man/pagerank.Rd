@@ -85,7 +85,7 @@ set it to \code{FALSE} and run \code{\link[=clean_url_columns]{clean_url_columns
 \code{rurl_params}. A table with a \code{url} column then needs one row per page,
 named as in the links.}
 
-\item{rurl_params}{A list of parameters to pass to \code{rurl::clean_url}.
+\item{rurl_params}{A list of parameters to pass to \code{rurl::get_clean_url()}.
 Defaults to an empty list. \code{protocol_handling} defaults to \code{"keep"} and
 \code{case_handling} to \code{"lower_host"} for cross-project canonicalization
 consistency. \code{host_encoding} defaults to \code{"idna"}, which folds the two

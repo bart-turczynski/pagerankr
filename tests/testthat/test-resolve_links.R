@@ -166,7 +166,7 @@ describe("resolve_links custom column names", {
 
 describe("resolve_links with URL cleaning", {
   it("cleans edge URLs when clean_urls = TRUE", {
-    # Use real-looking URLs so rurl::clean_url can process them
+    # Use real-looking URLs so rurl::get_clean_url() can process them
     edges <- data.frame(
       from = c("http://example.com/a/", "http://example.com/b/"),
       to = c("http://example.com/b/", "http://example.com/c/")

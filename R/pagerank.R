@@ -25,7 +25,7 @@
 #'   set it to `FALSE` and run [clean_url_columns()] on those, with the same
 #'   `rurl_params`. A table with a `url` column then needs one row per page,
 #'   named as in the links.
-#' @param rurl_params A list of parameters to pass to `rurl::clean_url`.
+#' @param rurl_params A list of parameters to pass to `rurl::get_clean_url()`.
 #'   Defaults to an empty list. `protocol_handling` defaults to `"keep"` and
 #'   `case_handling` to `"lower_host"` for cross-project canonicalization
 #'   consistency. `host_encoding` defaults to `"idna"`, which folds the two
@@ -1768,7 +1768,7 @@ pagerank <- function(
       "URLs in `edge_list_df` may contain query parameters ",
       "(e.g. '?' or '&'). Unless you cleaned them yourself, set ",
       "`clean_urls = TRUE` so that one page is one node. `rurl_params` ",
-      "says how `rurl::clean_url()` cleans them.",
+      "says how `rurl::get_clean_url()` cleans them.",
       call. = FALSE
     )
   }

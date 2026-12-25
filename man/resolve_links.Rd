@@ -27,7 +27,7 @@ two columns for source and target URLs.}
 If \code{NULL}, no redirects are applied.}
 
 \item{clean_urls}{Logical, whether to clean/normalize URLs using
-\code{rurl::clean_url} before resolving. Default \code{TRUE}.}
+\code{rurl::get_clean_url()} before resolving. Default \code{TRUE}.}
 
 \item{self_loops}{Character, how to handle self-loops created after
 redirect resolution. One of \code{"drop"} (default) or \code{"keep"}.}
@@ -42,7 +42,7 @@ redirect resolution. One of \code{"drop"} (default) or \code{"keep"}.}
 loops: \code{"strict"} (default), \code{"lenient"} or the result of \code{\link[=fold_rules]{fold_rules()}}.}
 
 \item{rurl_params}{Named list of additional arguments passed to
-\code{rurl::clean_url} when \code{clean_urls = TRUE}.}
+\code{rurl::get_clean_url()} when \code{clean_urls = TRUE}.}
 
 \item{...}{Not used. An argument name from before version 0.2.0 stops with
 its new form.}
