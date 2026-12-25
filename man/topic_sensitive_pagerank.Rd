@@ -94,9 +94,13 @@ weight above 0 and can be a start: by default \code{exclude_waste} in
 
 When only some seeds of a topic are in the graph, one message for the whole
 call says how many are not, such as "Seeds not found: shoes 2 of 3, boots 1
-of 8." Turn it off with \code{verbose = FALSE} in \code{\link[=prior_rules]{prior_rules()}}. With
-\code{verbose = TRUE} each topic also gives the messages of \code{\link[=pagerank]{pagerank()}} on its
-prior.
+of 8." What \code{verbose} in \code{\link[=prior_rules]{prior_rules()}} adds or takes away here:
+\itemize{
+\item left out, this message and no other about the seeds;
+\item \code{FALSE}, not even this one;
+\item \code{TRUE}, also how many pages of each topic found their weight, and one note
+on the pages without a start.
+}
 }
 
 \subsection{One graph for all topics}{

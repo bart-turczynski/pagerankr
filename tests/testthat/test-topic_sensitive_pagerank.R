@@ -387,8 +387,9 @@ conditions_of <- function(expr) {
 
 fallback_warning <- function(nm) {
   paste0(
-    "Topic '", nm, "': no seed matched a graph vertex with positive ",
-    "weight; its scores fall back to uniform teleport (plain PageRank)."
+    "Topic '", nm, "': none of its seeds can be a start, so its ",
+    "scores are plain PageRank. A seed needs a page in the link graph, a ",
+    "weight above 0 and no bar from `exclude_waste` in `prior_rules()`."
   )
 }
 
@@ -697,7 +698,7 @@ describe("seeds that do not count (#42)", {
     got <- run(topics)
     expect_identical(got$messages, text)
     expect_identical(got$warnings, fallback_warning("none"))
-    expect_no_message(run(topics["all"])$value)
+    expect_identical(run(topics["all"])$messages, character(0))
 
     # `verbose` turns it off from anywhere, and any other rule leaves it on.
     for (quiet in with_rules(topics, verbose = FALSE)) {
@@ -737,6 +738,33 @@ describe("seeds that do not count (#42)", {
       fold_rules = fold_rules(out_of_scope = "leak")
     )
     expect_identical(got$messages, "Seeds not found: t 1 of 2.\n")
+  })
+
+  it("warns for every topic when no page can be a start", {
+    noindex <- data.frame(
+      url = c("/a", "/b", "/c", "/d"), indexability_status = "noindex"
+    )
+    for (share in c(0, 0.1)) {
+      got <- run(
+        list(one = "/a", two = "/b"), indexability_df = noindex,
+        prior_rules = prior_rules(uniform_share = share)
+      )
+      expect_identical(
+        got$warnings, c(fallback_warning("one"), fallback_warning("two"))
+      )
+    }
+  })
+
+  it("leaves no condition behind for others to catch", {
+    prior <- data.frame(url = c("/a", "/zzz"), weight = 1:2)
+    expect_no_condition(pagerank(
+      edges, prior_df = prior, clean_urls = FALSE,
+      prior_rules = prior_rules(verbose = FALSE)
+    ))
+    run(list(t = "/a"))
+    expect_null(.prior_listener$tell)
+    expect_error(topic_sensitive_pagerank(edges, list(t = "/a"), damping = 2))
+    expect_null(.prior_listener$tell)
   })
 
   it("says nothing about seeds when no link is left to score", {

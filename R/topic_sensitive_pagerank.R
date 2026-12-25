@@ -53,9 +53,12 @@
 #'
 #' When only some seeds of a topic are in the graph, one message for the whole
 #' call says how many are not, such as "Seeds not found: shoes 2 of 3, boots 1
-#' of 8." Turn it off with `verbose = FALSE` in [prior_rules()]. With
-#' `verbose = TRUE` each topic also gives the messages of [pagerank()] on its
-#' prior.
+#' of 8." What `verbose` in [prior_rules()] adds or takes away here:
+#'
+#' * left out, this message and no other about the seeds;
+#' * `FALSE`, not even this one;
+#' * `TRUE`, also how many pages of each topic found their weight, and one note
+#'   on the pages without a start.
 #'
 #' ## One graph for all topics
 #'
@@ -260,22 +263,25 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #' @keywords internal
 #' @noRd
 .run_one_topic <- function(edge_list_df, prior, nm, args) {
-  seen <- new.env(parent = emptyenv())
+  heard <- new.env(parent = emptyenv())
   res <- withCallingHandlers(
-    do.call(
-      pagerank,
-      c(list(edge_list_df = edge_list_df, prior_df = prior), args)
+    .hear_prior(
+      do.call(
+        pagerank,
+        c(list(edge_list_df = edge_list_df, prior_df = prior), args)
+      ),
+      tell = function(report) heard$report <- report
     ),
-    pagerankr_prior_match = function(report) seen$report <- report,
     pagerankr_prior_fallback = function(w) invokeRestart("muffleWarning")
   )
-  if (isFALSE(seen$report$has_weight)) {
-    warning("Topic '", nm, "': no seed matched a graph vertex with positive ",
-      "weight; its scores fall back to uniform teleport (plain PageRank).",
+  if (isFALSE(heard$report$has_weight)) {
+    warning("Topic '", nm, "': none of its seeds can be a start, so its ",
+      "scores are plain PageRank. A seed needs a page in the link graph, a ",
+      "weight above 0 and no bar from `exclude_waste` in `prior_rules()`.",
       call. = FALSE
     )
   }
-  list(result = res, seeds = .count_missing_seeds(prior$url, seen$report))
+  list(result = res, seeds = .count_missing_seeds(prior$url, heard$report))
 }
 
 #' Count the seeds of a topic that are not in the graph.
@@ -283,7 +289,7 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #' Each spelling the caller listed counts once. A page that leaves the graph
 #' through the leak sink is not in it.
 #' @param url The seeds as given.
-#' @param report What `.report_prior_match()` signaled, one page per seed;
+#' @param report What `.report_prior_match()` told, one page per seed;
 #'   `NULL` when there was no graph to score.
 #' @return `c(missing = , given = )`, or `NULL` when no seed counts: the topic
 #'   has its own warning then.

@@ -211,26 +211,37 @@ align_prior_to_vertices <- function(vertex_names,
   list(urls = prior_urls, w = prior_w)
 }
 
-#' Report, to a caller that listens, what the prior found in the graph.
+# Holds `tell`, a function, while a caller wants to hear about its prior.
+.prior_listener <- new.env(parent = emptyenv())
+
+#' Tell a caller that listens what the prior found in the graph.
 #'
-#' A silent condition of class `pagerankr_prior_match`, so a function that
-#' calls [pagerank()] learns how its prior fared without changing the result.
+#' So a function that calls [pagerank()] learns how its prior fared, while
+#' nobody else sees a thing. See `.hear_prior()`.
 #' @param page The page each row of the prior names, after the fold.
 #' @param has_weight Whether any page that can have a share got weight. If not,
 #'   the prior has no effect.
-#' @return `NULL`, invisibly. The condition holds `page`, `in_graph` (whether
-#'   each is a vertex) and `has_weight`.
 #' @keywords internal
 #' @noRd
 .report_prior_match <- function(page, vertex_names, has_weight) {
-  signalCondition(structure(
-    class = c("pagerankr_prior_match", "condition"),
-    list(
-      message = "", call = NULL, page = page,
-      in_graph = page %in% vertex_names, has_weight = has_weight
-    )
-  ))
+  if (is.function(.prior_listener$tell)) {
+    .prior_listener$tell(list(
+      page = page, in_graph = page %in% vertex_names, has_weight = has_weight
+    ))
+  }
   invisible(NULL)
+}
+
+#' Run `expr` and pass on what `.report_prior_match()` says meanwhile.
+#' @param tell A function of one list: `page`, `in_graph` (whether each is a
+#'   vertex) and `has_weight`.
+#' @keywords internal
+#' @noRd
+.hear_prior <- function(expr, tell) {
+  before <- .prior_listener$tell
+  on.exit(.prior_listener$tell <- before)
+  .prior_listener$tell <- tell
+  expr
 }
 
 #' Match prior onto vertices and build the normalized authority share
