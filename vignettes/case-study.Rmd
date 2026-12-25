@@ -182,8 +182,8 @@ moves <- compare_pagerank(
 moves$change <- round(moves$pct_change)
 
 # Ranks count everything scored; report internal pages of both crawls only.
-internal <- grepl("reviews-microsite", moves$node_name, fixed = TRUE)
-moves <- moves[internal & !is.na(moves$change), ]
+is_internal <- grepl("reviews-microsite", moves$node_name, fixed = TRUE)
+moves <- moves[is_internal & !is.na(moves$change), ]
 moves <- moves[order(moves$node_name), ]
 nrow(moves)
 ```
@@ -252,16 +252,16 @@ Now score both crawls without the placement filter.
 
 ```{r fullgraph}
 full <- merge(
-  ranked(full_before), ranked(full_after),
-  by = "url", suffixes = c("_before", "_after")
+  full_before, full_after,
+  by = "node_name", suffixes = c("_before", "_after")
 )
-full <- full[grepl("reviews-microsite", full$url, fixed = TRUE), ]
+full <- full[grepl("reviews-microsite", full$node_name, fixed = TRUE), ]
 
 c(
   pages       = nrow(full),
   gini_before = round(pr_gini(internal(full_before)$pagerank), 3),
   gini_after  = round(pr_gini(internal(full_after)$pagerank), 3),
-  pearson     = round(cor(full$pr_before, full$pr_after), 4)
+  pearson     = round(cor(full$pagerank_before, full$pagerank_after), 4)
 )
 ```
 
