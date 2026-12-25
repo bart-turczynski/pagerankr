@@ -10,7 +10,7 @@ describe("one sink, applied uniformly to the whole class", {
     ni <- pagerank(
       edges,
       indexability_df = data.frame(url = "M", indexability_status = "noindex"),
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     rb <- pagerank(
       edges,
@@ -18,7 +18,7 @@ describe("one sink, applied uniformly to the whole class", {
         url = "M", indexability_status = "Blocked by robots.txt"
       ),
       robots_blocked_action = "show",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     m_ni <- ni$pagerank[ni$node_name == "M"]
     m_rb <- rb$pagerank[rb$node_name == "M"]
@@ -38,7 +38,7 @@ describe("one sink, applied uniformly to the whole class", {
         url = "Blocked", indexability_status = "Blocked by robots.txt"
       ),
       robots_blocked_action = "show",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     blocked <- pr$pagerank[pr$node_name == "Blocked"]
     expect_lt(blocked, 0.5)
@@ -53,7 +53,7 @@ describe("response-dead pages route to the sink (adds one edge)", {
     # visible total at 1. With the sink edge, its throughput evaporates.
     edges <- data.frame(from = c("A", "B"), to = c("X", "A"))
     st <- data.frame(url = c("A", "B", "X"), status_code = c(200L, 200L, 404L))
-    pr <- pagerank(edges, status_df = st, clean_edge_urls = FALSE,
+    pr <- pagerank(edges, status_df = st, clean_urls = FALSE,
       drop_isolates_flag = FALSE)
     au <- attr(pr, "transition_audit")
     expect_gt(au$mass$sink, 0)
@@ -70,7 +70,7 @@ describe("response-dead pages route to the sink (adds one edge)", {
       url = c("A", "B", "P", "Q"),
       status_code = c(200L, 200L, 404L, 503L)
     )
-    pr <- pagerank(edges, status_df = st, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, status_df = st, clean_urls = FALSE)
     states <- pr$page_state[match(c("P", "Q"), pr$node_name)]
     expect_equal(states, c("response_dead", "response_dead"))
   })
@@ -80,7 +80,7 @@ describe("page_state per-URL attribution", {
   it("is absent when neither indexability_df nor status_df is supplied", {
     pr <- pagerank(
       data.frame(from = c("A", "B"), to = c("B", "A")),
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     expect_false("page_state" %in% names(pr))
   })
@@ -97,7 +97,7 @@ describe("page_state per-URL attribution", {
     st <- data.frame(url = "Dead", status_code = 404L)
     pr <- pagerank(
       edges, indexability_df = idx, status_df = st,
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     lookup <- stats::setNames(pr$page_state, pr$node_name)
     expect_equal(unname(lookup["Live"]), "live")
@@ -112,13 +112,13 @@ describe("page_state per-URL attribution", {
     idx <- data.frame(url = "P", indexability_status = "noindex")
     st <- data.frame(url = "P", status_code = 404L)
     pr <- pagerank(
-      edges, indexability_df = idx, status_df = st, clean_edge_urls = FALSE
+      edges, indexability_df = idx, status_df = st, clean_urls = FALSE
     )
     expect_equal(pr$page_state[pr$node_name == "P"], "response_dead")
 
     idx2 <- data.frame(url = "P", indexability_status = "Blocked by robots.txt")
     pr2 <- pagerank(
-      edges, indexability_df = idx2, status_df = st, clean_edge_urls = FALSE
+      edges, indexability_df = idx2, status_df = st, clean_urls = FALSE
     )
     expect_equal(pr2$page_state[pr2$node_name == "P"], "robots_blocked")
   })
@@ -128,7 +128,7 @@ describe("page_state per-URL attribution", {
     idx <- data.frame(url = "RB", indexability_status = "Blocked by robots.txt")
     pr <- pagerank(
       edges, indexability_df = idx, robots_blocked_action = "vanish",
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     expect_false("RB" %in% pr$node_name)
     expect_true(all(pr$page_state == "live"))
@@ -139,7 +139,7 @@ describe("wasted_mass per-URL attribution", {
   it("is absent when neither indexability_df nor status_df is supplied", {
     pr <- pagerank(
       data.frame(from = c("A", "B"), to = c("B", "A")),
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     expect_false("wasted_mass" %in% names(pr))
   })
@@ -158,7 +158,7 @@ describe("wasted_mass per-URL attribution", {
     d <- 0.85
     pr <- pagerank(
       edges, indexability_df = idx, status_df = st,
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE, damping = d
+      clean_urls = FALSE, drop_isolates_flag = FALSE, damping = d
     )
     expect_true("wasted_mass" %in% names(pr))
     expect_type(pr$wasted_mass, "double")
@@ -174,7 +174,7 @@ describe("wasted_mass per-URL attribution", {
     st <- data.frame(url = "P", status_code = 404L)
     d <- 0.85
     pr <- pagerank(
-      edges, status_df = st, clean_edge_urls = FALSE, damping = d
+      edges, status_df = st, clean_urls = FALSE, damping = d
     )
     row <- pr[pr$node_name == "P", ]
     expect_equal(row$wasted_mass, d / (1 - d) * row$pagerank, tolerance = 1e-8)
@@ -191,7 +191,7 @@ describe("wasted_mass per-URL attribution", {
     st <- data.frame(url = "D", status_code = 404L)
     pr <- pagerank(
       edges, indexability_df = idx, status_df = st,
-      clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     sink_mass <- attr(pr, "transition_audit")$mass$sink
     expect_equal(sum(pr$wasted_mass), sink_mass, tolerance = 1e-8)
@@ -206,7 +206,7 @@ describe("robots_blocked_action argument", {
         indexability_df = data.frame(
           url = "A", indexability_status = "Blocked by robots.txt"
         ),
-        robots_blocked_action = "trap", clean_edge_urls = FALSE
+        robots_blocked_action = "trap", clean_urls = FALSE
       ),
       "should be one of"
     )

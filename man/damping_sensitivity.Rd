@@ -4,29 +4,26 @@
 \alias{damping_sensitivity}
 \title{Sweep PageRank across a range of damping factors}
 \usage{
-damping_sensitivity(edge_list_df, alphas = c(0.75, 0.8, 0.85, 0.9, 0.95), ...)
+damping_sensitivity(edge_list_df, damping = c(0.75, 0.8, 0.85, 0.9, 0.95), ...)
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, passed to every
-\code{\link[=pagerank]{pagerank()}} call. (Named for consistency with the rest of the package;
-it is an edge list, not a constructed graph object.)}
+\item{edge_list_df}{A data frame with one row per link, in the columns
+\code{from} and \code{to}, passed to every \code{\link[=pagerank]{pagerank()}} call.}
 
-\item{alphas}{Numeric vector of damping factors to sweep, each strictly
+\item{damping}{Numeric vector of damping factors to sweep, each strictly
 between 0 and 1. Default \code{c(0.75, 0.80, 0.85, 0.90, 0.95)}. Duplicate
 values are dropped.}
 
 \item{...}{Additional arguments forwarded to \code{\link[=pagerank]{pagerank()}} (e.g.
-\code{redirects_df}, \code{weight_col}, \code{algo}, \code{eps}, \code{niter}, \code{prior_df}). Passing
-\code{damping} here is an error, since \code{alphas} is what drives the damping
-factor.}
+\code{redirects_df}, \code{weight_col}, \code{algo}, \code{eps}, \code{niter}, \code{prior_df}).}
 }
 \value{
-A tidy data frame with one row per (URL, \eqn{\alpha}) pair, sorted
-by \code{alpha} ascending then \code{score} descending, with columns:
+A tidy data frame with one row for each page and damping factor,
+sorted by \code{damping} ascending then \code{score} descending, with columns:
 \describe{
 \item{\code{url}}{Node / page identifier.}
-\item{\code{alpha}}{The damping factor used for this solve.}
-\item{\code{score}}{The page's PageRank score at this \code{alpha}.}
+\item{\code{damping}}{The damping factor used for this solve.}
+\item{\code{score}}{The page's PageRank score at this damping factor.}
 \item{\code{iters}}{Iterations the solver used (ARPACK only; \code{NA} under
 PRPACK).}
 \item{\code{iters_estimate}}{Power-iteration iteration-count estimate at the
@@ -35,29 +32,28 @@ convergence tolerance (solver-independent).}
 \item{\code{converged}}{Whether the residual met the tolerance.}
 }
 
-A \code{"convergence"} attribute is attached: a compact one-row-per-\code{alpha} data
-frame (\code{alpha}, \code{algo}, \code{iters}, \code{iters_estimate}, \code{residual}, \code{tol},
-\code{converged}, \code{n_nodes}) summarizing each solve.
+A \code{"convergence"} attribute is attached: a compact data frame with one row
+per damping factor (\code{damping}, \code{algo}, \code{iters}, \code{iters_estimate},
+\code{residual}, \code{tol}, \code{converged}, \code{n_nodes}) summarizing each solve.
 }
 \description{
-Runs \code{\link[=pagerank]{pagerank()}} at each damping factor \eqn{\alpha} in
-\code{alphas} and returns a tidy data frame of per-URL scores alongside the
-convergence metadata for each solve. This makes the sensitivity of the
-ranking to \eqn{\alpha} directly inspectable on \emph{your} graph, rather than
-relying on the field default of \code{0.85} (see the "Damping factor" section of
-\code{\link[=pagerank]{pagerank()}} for why that default is only an empirical convention).
+Runs \code{\link[=pagerank]{pagerank()}} with each value of \code{damping} and returns a
+tidy data frame of per-URL scores alongside the convergence metadata for
+each solve. This shows how much the ranking depends on the damping factor
+on \emph{your} graph, rather than relying on the field default of \code{0.85} (see
+the "Damping factor" section of \code{\link[=pagerank]{pagerank()}} for why that default is only
+an empirical convention).
 }
 \details{
-The helper is the empirical companion to the closed-form
-\eqn{\alpha}-derivative analysis of Boldi, Santini & Vigna (\emph{PageRank as
-a Function of the Damping Factor}, WWW 2005): instead of differentiating the
-PageRank vector with respect to \eqn{\alpha} analytically, it samples the
-vector at a grid of \eqn{\alpha} values so you can see how much each page's
-score (and the overall ranking) actually moves. Pair it with
-\code{\link[=compare_pagerank]{compare_pagerank()}} to quantify the rank churn between any two \eqn{\alpha}
-values.
+The helper is the empirical companion to the closed-form analysis of
+Boldi, Santini & Vigna (\emph{PageRank as a Function of the Damping Factor},
+WWW 2005): instead of differentiating the PageRank vector with respect to
+the damping factor \eqn{\alpha}, it samples the vector at several values so
+you can see how much each page's score (and the overall ranking) actually
+moves. Pair it with \code{\link[=compare_pagerank]{compare_pagerank()}} to quantify the rank churn between
+any two values.
 
-Each row also carries the convergence metadata for that \eqn{\alpha}'s solve.
+Each row also carries the convergence metadata for its solve.
 The empirical \code{iters} count is only reported by the ARPACK solver; under the
 default PRPACK direct solver it is \code{NA} (PRPACK exposes no iteration count).
 To populate it, forward \code{algo = "arpack"} (or an \code{eps} / \code{niter} control)
@@ -65,20 +61,21 @@ through \code{...}. The solver-independent \code{iters_estimate} column is alway
 populated: it is the power-iteration rule of thumb
 \eqn{\lceil \log_{10}(\tau) / \log_{10}(\alpha) \rceil} (Langville & Meyer,
 2004) at the convergence tolerance \eqn{\tau}, and shows how the required
-iteration count climbs as \eqn{\alpha} approaches 1 regardless of solver.
+iteration count climbs as the damping factor approaches 1 regardless of
+solver.
 }
 \examples{
 edges <- data.frame(
   from = c("A", "B", "C", "A", "D"),
   to = c("B", "C", "A", "C", "A")
 )
-sens <- damping_sensitivity(edges, clean_edge_urls = FALSE)
+sens <- damping_sensitivity(edges, clean_urls = FALSE)
 print(sens)
 attr(sens, "convergence")
 
 # Populate the empirical iteration count by using the ARPACK solver.
 sens_ar <- suppressMessages(
-  damping_sensitivity(edges, algo = "arpack", clean_edge_urls = FALSE)
+  damping_sensitivity(edges, algo = "arpack", clean_urls = FALSE)
 )
 attr(sens_ar, "convergence")
 }

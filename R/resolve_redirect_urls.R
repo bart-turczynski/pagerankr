@@ -12,10 +12,10 @@
 #'   \code{"from"}.
 #' @param redirect_to_col Character, name of the target column. Default
 #'   \code{"to"}.
-#' @param duplicate_from_policy How to handle conflicting redirects. Passed
-#'   through to redirect preprocessing. Default \code{"strict"}.
-#' @param loop_handling How to handle redirect cycles. Default \code{"error"}.
-#'   Use \code{"prune_loop"} or \code{"break_arrow"} to resolve despite loops.
+#' @param fold_rules What to do with several targets for one page and with
+#'   loops: `"strict"` (default), `"lenient"` or the result of [fold_rules()].
+#' @param ... Not used. An argument name from before version 0.2.0 stops with
+#'   its new form.
 #'
 #' @return A data frame with columns:
 #'   \describe{
@@ -41,22 +41,14 @@ resolve_redirect_urls <- function(
   redirects_df,
   redirect_from_col = "from",
   redirect_to_col = "to",
-  duplicate_from_policy = c(
-    "strict",
-    "first_wins",
-    "last_wins",
-    "most_frequent",
-    "prune_source",
-    "resolve_if_consistent"
-  ),
-  loop_handling = c(
-    "error",
-    "prune_loop",
-    "break_arrow"
-  )
+  fold_rules = "strict",
+  ...
 ) {
-  duplicate_from_policy <- match.arg(duplicate_from_policy)
-  loop_handling <- match.arg(loop_handling)
+  .check_no_dots(...names(), ...length(), "resolve_redirect_urls")
+  fold_rules <- .resolve_fold_rules(
+    fold_rules, "resolve_redirect_urls", redirects_df,
+    unused = .canonical_fold_rules
+  )
 
   # --- Validation ---
   if (!is.character(urls)) {
@@ -96,8 +88,8 @@ resolve_redirect_urls <- function(
   canonical_map <- .build_terminal_map(
     redirects_df[[redirect_from_col]],
     redirects_df[[redirect_to_col]],
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling
+    duplicates = fold_rules$duplicates,
+    loops = fold_rules$loops
   )
 
   # --- Apply map ---

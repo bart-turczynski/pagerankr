@@ -8,11 +8,31 @@
 * Domain and host filters now stop on a value they can't use, such as `"*.example.com"` or `"co.uk"`, and suggest a fix. The value was dropped, sometimes with the whole filter (#40).
 * `keep_domains` and `exclude_domains` now refuse a single host such as `"blog.example.com"`, which used to cover its whole domain. Use `keep_hosts` or `exclude_hosts` for one host (#40).
 * A kept host now stops with an error when its domain is kept or excluded too, because the host then does nothing (#40).
+* The same domain or host in a keep and an exclude filter now stops with an error in every function that filters. It gave an empty result (#60).
 * `filter_links_by_domain()` renames `ignore_domains` and `ignore_hosts` to `exclude_domains` and `exclude_hosts`, in its report as well. The old names no longer work (#40).
 * `link_origins` in the Screaming Frog functions renames `"html"`, `"rendered"` and `"html_rendered"` to `"html_only"`, `"rendered_only"` and `"both"`. The old names stop with an error (#39).
+* Functions that score read tables by fixed column names: `from` and `to`, or `url` with `indexability_status`, `status_code` or `weight`. Arguments such as `edge_from_col` are gone (#54).
+* `clean_urls` replaces `clean_edge_urls`, `clean_redirect_urls` and `clean_canonical_urls`. To clean only some of these tables, see its entry in `?pagerank` (#54).
+* The arguments of `pagerank()`, `hits()` and `salsa()` have a new order, tables first. Name every argument after the links (#54).
+* `fold_rules` replaces the six arguments for redirects and canonicals in 11 functions. It takes `"strict"` (default), `"lenient"` or `fold_rules()`; the old names stop with their new form (#54).
+* Rules for canonicals now follow those for redirects unless `fold_rules()` names them. Add `canonical_duplicates = "strict"` or `canonical_loops = "error"` to keep a different rule (#54).
+* A rule in `fold_rules()` stops with an error when its table is missing or the function can't use it. It was ignored (#54).
+* `link_weights()` replaces 11 arguments of `pagerank()` for weights by region, template and position, two of them also in the Screaming Frog functions. The old names stop with their new form (#54).
+* `pr_preset()` returns settings objects: `pr_preset("content")$placement_weights` is now `pr_preset("content")$link_weights$placement_weights` (#54).
+* A template or position setting in `link_weights()` stops with an error when its column is not named. It was ignored (#54).
+* `prior_rules()` replaces the `prior_` arguments of `pagerank()`, except `prior_df`. `prior_alpha` is now its `uniform_share`. The old names stop with their new form (#54).
+* `transform`, `uniform_share`, `inject_unmatched` and `weight_col` in `prior_rules()` stop with an error without `prior_df`. They were ignored (#54).
+* The presets `"declared"` and `"reversed"` are gone and stop with an error. Leave `preset` out for the first and use `cheirank()` for the second (#54).
+* `damping` replaces `alphas` in `damping_sensitivity()` and `pagerank_stability()`, and the result column `alpha` is now `damping`. The old name stops with an error (#55).
+* `uniform_share` replaces `alpha` in `align_prior_to_vertices()` and `ga4_entrance_teleport()`, and `prior_uniform_share` replaces `prior_alpha` in `compute_pagerank()`. The old names stop with an error (#55).
+* `exponent` replaces `alpha` in `transform_weights()` and `transform_edge_weights()`. The old name stops with an error (#55).
+* The transition audit renames two fields of `config`: `prior_alpha` to `prior_uniform_share`, and `position_alpha` under `position` to `position_exponent` (#55).
 
 ## New features
 
+* New guide `vignette("csv-crawl")`: score a crawl from plain CSV files with redirects, regions and backlinks (#54).
+* `auto_grid()` sweeps settings objects such as `fold_rules()` and `link_weights()`. Pass a named list, and its names go into the model IDs (#54).
+* A preset can now set `algo`, `eps` and `niter`, which are named arguments of `pagerank()` (#54).
 * `cheirank()` measures global outflow centrality and returns the same scores as `pagerank(reverse = TRUE)` in the `pagerank` column (#17).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` accept `remove_redirects` to drop baseline redirects by source while keeping the pages and their links (#27).
 * `reasonable_surfer()` fits link choices including exits with configurable ridge regularization. `model_link_weights()` turns the coefficients into outgoing weights for each source (#6).
@@ -20,26 +40,33 @@
 * `compute_browserank()` estimates the share of browsing time on each page from weighted transitions, exit probabilities and mean time per visit (#14).
 * `choice_sets()` keeps all displayed links, checks their count per impression and marks the selected link or exit, including impressions without clicks (#5).
 * New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
-* A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `out_of_scope_fold = "keep"` keeps the crawled URLs (#53).
-* With a prior and `prior_alpha = 0`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
+* A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `fold_rules(out_of_scope = "keep")` keeps the crawled URLs (#53).
+* With `prior_df` and no `uniform_share` in `prior_rules()`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
 
 ## Bug fixes
 
 * A `redirects_df` without its two named columns now stops `pagerank()`, `hits()`, `salsa()`, `resolve_links()` and `build_fold_map()`, naming the columns found. The redirects were ignored without a word (#52).
-* `pagerank()` now warns, with row counts, about `placement_col` labels outside the five regions when `placement_weights` or `accepted_placements` reads them (#52).
+* `pagerank()` now warns, with row counts, about regions in `placement_col` other than the five known ones, when `link_weights()` reads that column (#52).
 * A text `nofollow_col` now stops with an error that asks for TRUE/FALSE or 0/1 (#52).
 * `pagerank_screaming_frog()` and `simulate_changes_screaming_frog()` now apply every setting of a `preset`. `preset = "content"` returned the plain ranking there (#49).
 * When several links join two pages, row order no longer decides the score. `duplicate_edge_policy = "collapse"` counts the strongest link: followed before nofollow, then the highest weight (#50).
 * With `duplicate_edge_policy = "count_instances"`, a nofollow link no longer costs the followed links between the same two pages their share (#50).
 * `pagerank()` and the Screaming Frog functions now match noindex and robots.txt rows spelled differently from their page, such as `/x#top`. A page's own row outranks other spellings (#36).
-* With `position_col`, `pagerank()` now ranks the links of `/x` and `/x?utm_source=a` separately, as crawled. It pooled them into one list, which gave wrong weights (#41).
+* With `position_col` in `link_weights()`, `pagerank()` now ranks the links of `/x` and `/x?utm_source=a` separately, as crawled. It pooled them into one list, which gave wrong weights (#41).
+* `simulate_changes()` and `pagerank_grid()` now use the `redirects_df` of a `preset` in every model. The baseline and the grid ignored it, so an empty change could show differences (#54).
+* `NULL` in a model of `pagerank_grid()` now turns off what a `preset` sets, such as its `prior_df`. The model was scored with it (#54).
+* `auto_grid()` and `pagerank_grid()` stop on an argument given twice, and a grid model on a value without a name. They were ignored without a word (#54).
 * The PageRank Explorer draws its graph, hidden so far with visNetwork installed, with each page's score instead of 0. Its downloads hold the scored pages, and the edge list download works (#37).
 * `export_graph()` now warns when linked URLs have no score instead of writing 0 without a word. Pass the links through `resolve_links()` first, as its help shows (#37).
+* The Redirect Audit tab of the PageRank Explorer now works when the link columns have other names than `from` and `to` (#59).
+* `audit_redirects()`, `audit_canonicals()` and `audit_fold()` stop when `edge_list_df` lacks its two link columns. They listed redirects as orphaned that links did use (#59).
+* `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).
+* `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as on some very small graphs. Scores around 1e15 came back without a word (#56).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.
 * With rurl versions after 3.1.0, explicit `path_encoding = "decode"` preserves `%25` and `%2F` in node keys. The default keeps these paths distinct on both versions.
 * `pagerank()` now matches HTTP statuses from `status_df` and Screaming Frog using the same URL cleaning settings as the graph edges (#21).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` warn when a removal or redirect source matches no node under the chosen URL cleaning settings (#23).
-* With `out_of_scope_fold = "leak"`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).
+* With `out_of_scope = "leak"` in `fold_rules()`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).
 * `pagerank_grid()` fills absent columns with `NA`, reserves `model_id` for labels and requires a common score column and consistent column types across models (#28).
 * With rurl versions after 3.1.0, `rurl_params = list(host_encoding = "keep")` no longer splits an IDN host from its punycode form (WHATWG URL, host parsing) (`PAGE-ipvachda`).
 * Case-insensitive matching of Screaming Frog headers, XPath regions, placement labels and hosts no longer depends on the locale (`PAGE-vzetnwuu`).

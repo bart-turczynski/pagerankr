@@ -11,9 +11,7 @@
                                           boilerplate_threshold,
                                           min_container_pages,
                                           boilerplate_weight,
-                                          weight_col,
                                           edge_list_df) {
-  .pr_check_container_weight_exclusivity(weight_col, container_col)
   if (is.null(container_col)) {
     return(invisible(NULL))
   }
@@ -48,29 +46,6 @@
   invisible(NULL)
 }
 
-#' The detector builds a weight column, so it is exclusive with `weight_col`
-#'
-#' Split out for the same reason as the placement check: callers that validate
-#' their own `weight_col` first can report the clearer error.
-#'
-#' @keywords internal
-#' @noRd
-.pr_check_container_weight_exclusivity <- function(weight_col, container_col) {
-  # The synthetic column placement builds is ours, not the caller's: the two
-  # axes are designed to compose multiplicatively, so only a caller-supplied
-  # `weight_col` is a contradiction here.
-  if (identical(weight_col, .pr_edge_weight_col())) {
-    return(invisible(NULL))
-  }
-  if (!is.null(weight_col) && !is.null(container_col)) {
-    stop(
-      "`weight_col` cannot be combined with `container_col`.",
-      call. = FALSE
-    )
-  }
-  invisible(NULL)
-}
-
 #' Discount repetitive links by container-conditioned recurrence
 #'
 #' The second detector feeding the boilerplate axis. Placement catches site
@@ -101,8 +76,6 @@
 #' @noRd
 .pr_apply_boilerplate <- function(edge_list_df,
                                   container_col,
-                                  from_col,
-                                  to_col,
                                   boilerplate_threshold,
                                   min_container_pages,
                                   boilerplate_weight,
@@ -112,7 +85,6 @@
     boilerplate_threshold = boilerplate_threshold,
     min_container_pages = min_container_pages,
     boilerplate_weight = boilerplate_weight,
-    weight_col = weight_col,
     edge_list_df = edge_list_df
   )
   if (is.null(container_col)) {
@@ -126,8 +98,8 @@
   }
 
   container <- as.character(edge_list_df[[container_col]])
-  source_page <- as.character(edge_list_df[[from_col]])
-  target <- as.character(edge_list_df[[to_col]])
+  source_page <- as.character(edge_list_df[["from"]])
+  target <- as.character(edge_list_df[["to"]])
   scorable <- !is.na(container) & nzchar(container) &
     !is.na(source_page) & !is.na(target)
 

@@ -59,9 +59,10 @@ counted edges with more than one link instance, or \code{NULL}).}
 \item{config}{A list of the \code{\link[=pagerank]{pagerank()}} arguments that materially shape
 the transition graph. \code{preset} records the \emph{provenance} of the rest:
 the name of the \code{\link[=pr_preset]{pr_preset()}} bundle the caller asked for (e.g.
-\code{"declared"}), \code{"custom"} for a hand-rolled bundle, or \code{NULL} when no
+\code{"raw"}), \code{"custom"} for a hand-rolled bundle, or \code{NULL} when no
 preset was used — so a run made as a named view stays distinguishable
-from the same arguments typed out by hand. \code{placement} records
+from the same arguments typed out by hand. The next three record the
+parts of \code{\link[=link_weights]{link_weights()}}. \code{placement} records
 placement-aware weighting when it was used (\code{placement_col},
 \code{accepted_placements}, \code{placement_weights}, and \code{n_rows_dropped}, the
 number of edge rows the placement filter removed), or \code{NULL} when it was
@@ -76,15 +77,15 @@ the strongest applicable discount wins, so both are recorded
 \strong{separately}: the resulting weight alone cannot say which detector
 produced it. \code{position} records the orthogonal reading-order axis the
 same way when it was used (\code{position_col}, \code{position_transform},
-\code{position_alpha}, \code{position_floor}, and the counts \code{n_edges_scored},
+\code{position_exponent}, \code{position_floor}, and the counts \code{n_edges_scored},
 \code{n_sources_scored}, and \code{min_position_weight}), or \code{NULL} when it was
 not -- it \emph{multiplies} into the weight rather than competing for the
 minimum, so it too is recorded on its own so an edge weighing \code{0.02} can
 be explained as region times reading order. The other fields are the
 resolved configuration itself: \code{self_loops}, \code{drop_isolates_flag},
-\code{reverse},
-\code{weight_col}, \code{nofollow_col}, \code{nofollow_action}, \code{robots_blocked_action},
-\code{prior_alpha}, \code{prior_transform}, \code{prior_inject_unmatched}, and the
+\code{reverse}, \code{weight_col}, \code{nofollow_col}, \code{nofollow_action},
+\code{robots_blocked_action}, \code{prior_uniform_share}, \code{prior_transform},
+\code{prior_inject_unmatched}, and the
 logical flags \code{has_redirects} / \code{has_canonicals} (whether that signal
 \emph{materially} folded an edge — an effective no-op such as a self-canonical
 reads \code{FALSE}), \code{has_indexability}, and \code{has_prior}.}
@@ -96,7 +97,7 @@ sink — what the whole waste class (noindex / robots-blocked / 4xx-5xx)
 and every real nofollowed link under \code{nofollow_action = "evaporate"}
 passed on but could not deliver),
 \code{leaked} (the \strong{leaked mass}: authority sent to the synthetic leak sink
-under \code{out_of_scope_fold = "leak"}, i.e. equity that flowed into
+under the rule \code{out_of_scope = "leak"}, i.e. equity that flowed into
 out-of-scope-folded sources and left the measured graph — \code{0} when no
 leak occurred), \code{hidden} (the \strong{hidden mass}: the own stationary mass of
 robots-blocked nodes removed under \code{robots_blocked_action = "vanish"};
@@ -109,7 +110,7 @@ stationary vector is undefined (e.g. an empty graph).}
 \item{fold}{A list recording how \strong{out-of-scope folds} were handled — a
 composed fold-map entry whose \emph{target} (the representative a crawled
 source folds onto) is not itself a crawled node, which silently invents
-a phantom vertex. \code{policy} (the \code{out_of_scope_fold} argument,
+a phantom vertex. \code{policy} (the rule \code{out_of_scope} of \code{\link[=fold_rules]{fold_rules()}},
 \code{"relabel"}, \code{"keep"} or \code{"leak"}), \code{n_out_of_scope} (count of such
 entries), \code{applied} (logical: \code{TRUE} when they were acted upon —
 relabeled / folded through under \code{"relabel"}, or routed to the leak sink
@@ -126,7 +127,7 @@ collision triggers a \code{warning()} naming the merged URL(s). This
 diagnostic requires crawl-URL knowledge to distinguish an uncrawled fold
 target from a genuinely crawled leaf page, so it is only computed when an
 \code{indexability_df} is supplied to \code{\link[=pagerank]{pagerank()}}; without it, \code{collisions}
-is \code{NULL}. Recorded regardless of \code{out_of_scope_fold} policy.}
+is \code{NULL}. Recorded under each of the three rules.}
 }
 
 The constructor \code{\link[=new_transition_audit]{new_transition_audit()}} is internal plumbing for

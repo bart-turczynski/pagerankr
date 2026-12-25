@@ -6,7 +6,7 @@ describe("export_graph GraphML format", {
       from = c("A", "B", "C"),
       to = c("B", "C", "A")
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     tmp <- tempfile(fileext = ".graphml")
     on.exit(unlink(tmp))
 
@@ -21,7 +21,7 @@ describe("export_graph GraphML format", {
     edges <- data.frame(
       from = c("A", "B"), to = c("B", "A")
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     tmp <- tempfile(fileext = ".graphml")
     on.exit(unlink(tmp))
 
@@ -38,7 +38,7 @@ describe("export_graph DOT format", {
       from = c("A", "B", "C"),
       to = c("B", "C", "A")
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     tmp <- tempfile(fileext = ".dot")
     on.exit(unlink(tmp))
 
@@ -57,7 +57,7 @@ describe("export_graph DOT format", {
       from = "http://example.com/a",
       to = "http://example.com/b"
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     tmp <- tempfile(fileext = ".dot")
     on.exit(unlink(tmp))
 
@@ -72,7 +72,7 @@ describe("export_graph edgelist format", {
     edges <- data.frame(
       from = c("A", "B"), to = c("B", "A")
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     tmp <- tempfile(fileext = ".csv")
     on.exit({
       base <- tools::file_path_sans_ext(tmp)
@@ -101,7 +101,7 @@ describe("export_graph with extra attributes", {
       from = c("A", "B"), to = c("B", "A"),
       weight = c(1.0, 2.0)
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     tmp <- tempfile(fileext = ".graphml")
     on.exit(unlink(tmp))
 
@@ -120,7 +120,7 @@ describe("export_graph pajek format", {
     edges <- data.frame(
       from = c("A", "B"), to = c("B", "A")
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     tmp <- tempfile(fileext = ".net")
     on.exit(unlink(tmp))
 
@@ -136,7 +136,7 @@ describe("export_graph node_attrs parameter", {
     edges <- data.frame(
       from = c("A", "B", "C"), to = c("B", "C", "A")
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     pr$my_rank <- seq_len(nrow(pr))
     tmp <- tempfile(fileext = ".graphml")
     on.exit(unlink(tmp))
@@ -275,7 +275,7 @@ describe("export_graph edgelist with no file extension", {
     edges <- data.frame(
       from = c("A", "B"), to = c("B", "A")
     )
-    pr <- pagerank(edges, clean_edge_urls = FALSE)
+    pr <- pagerank(edges, clean_urls = FALSE)
     tmp <- tempfile(fileext = "")
     on.exit({
       unlink(paste0(tmp, "_edges.csv"))

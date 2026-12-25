@@ -35,19 +35,9 @@
 #' @keywords internal
 #' @noRd
 .validate_weight_col <- function(weight_col, edge_list_df) {
+  .assert_col_or_null(weight_col, "weight_col", edge_list_df)
   if (is.null(weight_col)) {
     return(invisible(NULL))
-  }
-  if (!is.character(weight_col) || length(weight_col) != 1) {
-    stop(
-      "`weight_col` must be a single character string or NULL.",
-      call. = FALSE
-    )
-  }
-  if (nrow(edge_list_df) > 0 && !(weight_col %in% names(edge_list_df))) {
-    stop("`weight_col` '", weight_col, "' not found in `edge_list_df`.",
-      call. = FALSE
-    )
   }
   if (nrow(edge_list_df) > 0 && !is.numeric(edge_list_df[[weight_col]])) {
     stop("`weight_col` '", weight_col, "' must be a numeric column.",
@@ -57,27 +47,25 @@
   invisible(NULL)
 }
 
-#' Validate the scalar cleaning flags shared by hits() and salsa()
+#' Validate the links, the fold tables and the settings that prepare them.
 #'
-#' Error unless each of `clean_edge_urls`, `clean_redirect_urls` and
-#' `drop_isolates_flag` is a single logical and `rurl_params` is a list.
-#' Error-message text is preserved verbatim.
+#' Shared by [pagerank()], [hits()] and [salsa()].
 #' @keywords internal
 #' @noRd
-.validate_cleaning_flags <- function(clean_edge_urls, clean_redirect_urls,
-                                     rurl_params, drop_isolates_flag) {
-  if (!is.logical(clean_edge_urls) || length(clean_edge_urls) != 1) {
-    stop("`clean_edge_urls` must be a single logical value.", call. = FALSE)
+.validate_graph_inputs <- function(edge_list_df, redirects_df, canonicals_df,
+                                   clean_urls, rurl_params,
+                                   drop_isolates_flag) {
+  if (!is.data.frame(edge_list_df)) {
+    stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
-  if (!is.logical(clean_redirect_urls) || length(clean_redirect_urls) != 1) {
-    stop("`clean_redirect_urls` must be a single logical value.", call. = FALSE)
-  }
+  .require_columns(edge_list_df, "edge_list_df", c("from", "to"))
+  .require_columns(redirects_df, "redirects_df", c("from", "to"))
+  .require_columns(canonicals_df, "canonicals_df", c("from", "to"))
+  .assert_flag(clean_urls, "clean_urls", allow_na = FALSE)
   if (!is.list(rurl_params)) {
     stop("`rurl_params` must be a list.", call. = FALSE)
   }
-  if (!is.logical(drop_isolates_flag) || length(drop_isolates_flag) != 1) {
-    stop("`drop_isolates_flag` must be a single logical value.", call. = FALSE)
-  }
+  .assert_flag(drop_isolates_flag, "drop_isolates_flag")
   invisible(NULL)
 }
 

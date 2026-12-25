@@ -27,7 +27,9 @@ describe("pagerank() on the case-study fixture (pinned for the CLI)", {
   edges <- cli_fixture_edges("before")
 
   it("scores the before crawl with the documented defaults", {
-    pr <- pagerank(edges, placement_col = "placement")
+    pr <- pagerank(
+      edges, link_weights = link_weights(placement_col = "placement")
+    )
 
     expect_named(pr, c("node_name", "pagerank"))
     expect_identical(nrow(pr), 78L)
@@ -39,18 +41,30 @@ describe("pagerank() on the case-study fixture (pinned for the CLI)", {
     expect_equal(top$pagerank, 0.0213480653, tolerance = 1e-8)
     # The CLI forwards --damping; the default it inherits is 0.85.
     expect_identical(
-      pagerank(edges, placement_col = "placement", damping = 0.85)$pagerank,
+      pagerank(
+        edges,
+        link_weights = link_weights(placement_col = "placement"),
+        damping = 0.85
+      )$pagerank,
       pr$pagerank
     )
   })
 
   it("computes CheiRank as PageRank on the transposed graph", {
-    fwd <- pagerank(edges, placement_col = "placement")
-    chei <- pagerank(edges, placement_col = "placement", reverse = TRUE)
+    fwd <- pagerank(
+      edges, link_weights = link_weights(placement_col = "placement")
+    )
+    chei <- pagerank(
+      edges,
+      link_weights = link_weights(placement_col = "placement"),
+      reverse = TRUE
+    )
     swapped <- edges
     swapped$from <- edges$to
     swapped$to <- edges$from
-    expected <- pagerank(swapped, placement_col = "placement")
+    expected <- pagerank(
+      swapped, link_weights = link_weights(placement_col = "placement")
+    )
 
     expect_setequal(chei$node_name, fwd$node_name)
     expect_equal(
@@ -71,14 +85,20 @@ describe("pagerank() on the case-study fixture (pinned for the CLI)", {
     )
     pr <- pagerank(
       edges,
-      placement_col = "placement", placement_weights = weights, damping = 0.7
+      link_weights = link_weights(
+        placement_col = "placement",
+        placement_weights = weights
+      ), damping = 0.7
     )
     top <- cli_top_node(pr)
     expect_equal(top$pagerank, 0.08318074614, tolerance = 1e-8)
 
     content_only <- pagerank(
       edges,
-      placement_col = "placement", accepted_placements = "content"
+      link_weights = link_weights(
+        placement_col = "placement",
+        accepted_placements = "content"
+      )
     )
     expect_identical(nrow(content_only), 77L)
   })
@@ -86,8 +106,14 @@ describe("pagerank() on the case-study fixture (pinned for the CLI)", {
 
 describe("compare_pagerank() on the case-study fixture (pinned for the CLI)", {
   it("compares the before and after crawls", {
-    before <- pagerank(cli_fixture_edges("before"), placement_col = "placement")
-    after <- pagerank(cli_fixture_edges("after"), placement_col = "placement")
+    before <- pagerank(
+      cli_fixture_edges("before"),
+      link_weights = link_weights(placement_col = "placement")
+    )
+    after <- pagerank(
+      cli_fixture_edges("after"),
+      link_weights = link_weights(placement_col = "placement")
+    )
     cmp <- compare_pagerank(before, after)
 
     expect_identical(nrow(cmp), 96L)
@@ -129,10 +155,14 @@ cli_run <- function(args) {
 }
 
 # Direct scores the CLI's `score` must reproduce.
-cli_expected_scores <- function(edges, ...) {
-  fwd <- pagerank(edges, placement_col = "placement", ...)
-  chei <- pagerank(edges, placement_col = "placement", reverse = TRUE, ...)
-  list(forward = fwd, reverse = chei)
+cli_expected_scores <- function(edges, ..., damping = 0.85) {
+  weights <- link_weights(placement_col = "placement", ...)
+  score <- function(reverse) {
+    pagerank(
+      edges, link_weights = weights, damping = damping, reverse = reverse
+    )
+  }
+  list(forward = score(FALSE), reverse = score(TRUE))
 }
 
 cli_expect_scores <- function(scores, expected) {
@@ -384,8 +414,9 @@ describe("cli output", {
     nodes <- sprintf("https://example.com/p%06d", seq_len(n))
     a <- cli_csv(data.frame(node_name = nodes, pagerank = seq_len(n) / n))
     b <- cli_csv(data.frame(node_name = nodes, pagerank = rev(seq_len(n)) / n))
-    elapsed <- system.time(cmp_out <- cli_run(c("compare", a, b)))[["elapsed"]]
-    expect_lt(elapsed, 10)
+    # CPU time, as other jobs on the machine stretch the elapsed time.
+    spent <- system.time(cmp_out <- cli_run(c("compare", a, b)))
+    expect_lt(sum(spent[c("user.self", "sys.self")]), 10)
     expect_length(readLines(cmp_out), n + 1L)
   })
 

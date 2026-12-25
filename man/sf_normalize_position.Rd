@@ -23,8 +23,8 @@ Maps Screaming Frog's "Link Position" values onto the compact
 vocabulary pagerankr uses for placement-aware weighting: \code{navigation}
 becomes \code{"nav"}, while \code{header}, \code{footer}, \code{aside}, and
 \code{content} pass through unchanged. Matching is case-insensitive and
-whitespace is trimmed. The result is what \code{\link[=pagerank]{pagerank()}} consumes through its
-\code{placement_col} argument.
+whitespace is trimmed. The result is what \code{\link[=link_weights]{link_weights()}} reads as
+\code{placement_col}.
 }
 \examples{
 sf_normalize_position(c("Navigation", "Aside", "Content", "", NA))

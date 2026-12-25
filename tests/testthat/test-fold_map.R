@@ -37,7 +37,7 @@ describe("build_fold_map basic signals", {
   })
 })
 
-describe("canonical_conflict_policy on a redirecting source", {
+describe("rule for conflicts on a redirecting source", {
   # A redirects to B, but A also declares canonical D (disagreement).
   redirects <- data.frame(from = "A", to = "B")
   canonicals <- data.frame(from = "A", to = "D")
@@ -63,7 +63,7 @@ describe("canonical_conflict_policy on a redirecting source", {
   it("canonical_wins: canonical target used, still flagged", {
     fm <- build_fold_map(
       redirects_df = redirects, canonicals_df = canonicals,
-      canonical_conflict_policy = "canonical_wins"
+      fold_rules = fold_rules(conflicts = "canonical_wins")
     )
     map <- stats::setNames(fm$to, fm$from)
     expect_equal(unname(map["A"]), "D")
@@ -75,7 +75,7 @@ describe("canonical_conflict_policy on a redirecting source", {
     expect_error(
       build_fold_map(
         redirects_df = redirects, canonicals_df = canonicals,
-        canonical_conflict_policy = "error"
+        fold_rules = fold_rules(conflicts = "error")
       ),
       "conflict"
     )
@@ -86,7 +86,7 @@ describe("canonical_conflict_policy on a redirecting source", {
     fm <- build_fold_map(
       redirects_df = data.frame(from = "A", to = "B"),
       canonicals_df = data.frame(from = "A", to = "B"),
-      canonical_conflict_policy = "error"
+      fold_rules = fold_rules(conflicts = "error")
     )
     expect_equal(stats::setNames(fm$to, fm$from)[["A"]], "B")
     expect_false(attr(fm, "conflicts")$disagrees)
@@ -107,7 +107,7 @@ describe("canonical_conflict_policy on a redirecting source", {
   })
 })
 
-describe("canonical_duplicate_from_policy (many canonicals, one source)", {
+describe("canonical_duplicates (many canonicals, one source)", {
   dup <- data.frame(from = c("A", "A"), to = c("C1", "C2"))
 
   it("strict (default) errors on duplicate canonical targets", {
@@ -116,20 +116,22 @@ describe("canonical_duplicate_from_policy (many canonicals, one source)", {
 
   it("first_wins keeps the first canonical", {
     fm <- build_fold_map(
-      canonicals_df = dup, canonical_duplicate_from_policy = "first_wins"
+      canonicals_df = dup,
+      fold_rules = fold_rules(canonical_duplicates = "first_wins")
     )
     expect_equal(stats::setNames(fm$to, fm$from)[["A"]], "C1")
   })
 
   it("last_wins keeps the last canonical", {
     fm <- build_fold_map(
-      canonicals_df = dup, canonical_duplicate_from_policy = "last_wins"
+      canonicals_df = dup,
+      fold_rules = fold_rules(canonical_duplicates = "last_wins")
     )
     expect_equal(stats::setNames(fm$to, fm$from)[["A"]], "C2")
   })
 })
 
-describe("canonical_loop_handling (cycles among canonicals)", {
+describe("canonical_loops (cycles among canonicals)", {
   loop <- data.frame(from = c("A", "B"), to = c("B", "A"))
 
   it("error (default) errors on a canonical loop", {
@@ -138,7 +140,8 @@ describe("canonical_loop_handling (cycles among canonicals)", {
 
   it("prune_loop resolves despite the loop (URLs unfolded)", {
     fm <- build_fold_map(
-      canonicals_df = loop, canonical_loop_handling = "prune_loop"
+      canonicals_df = loop,
+      fold_rules = fold_rules(canonical_loops = "prune_loop")
     )
     # Loop edges pruned => A and B map to themselves => no folds.
     expect_equal(nrow(fm), 0)
@@ -146,19 +149,19 @@ describe("canonical_loop_handling (cycles among canonicals)", {
 
   it("break_arrow keeps the highest in-degree node as sink", {
     fm <- build_fold_map(
-      canonicals_df = loop, canonical_loop_handling = "break_arrow"
+      canonicals_df = loop,
+      fold_rules = fold_rules(canonical_loops = "break_arrow")
     )
     expect_lte(nrow(fm), 1)
   })
 
   it("uses canonical loop policy independently of redirect loop policy", {
-    # Redirect loop would error under loop_handling='error', but there is no
+    # Redirect loop would error under loops = 'error', but there is no
     # redirect loop here; the canonical loop is broken by its own policy.
     fm <- build_fold_map(
       redirects_df = data.frame(from = "R1", to = "R2"),
       canonicals_df = loop,
-      loop_handling = "error",
-      canonical_loop_handling = "prune_loop"
+      fold_rules = fold_rules(loops = "error", canonical_loops = "prune_loop")
     )
     expect_equal(stats::setNames(fm$to, fm$from)[["R1"]], "R2")
   })

@@ -73,10 +73,11 @@
 #' A value that cannot be used is an error that lists every such value with a
 #' fix: an empty or missing value, a wildcard, and in a domain option a single
 #' host, a public suffix such as `"co.uk"`, an IP address or a name like
-#' `"localhost"`. So is a kept host that does nothing, because its domain is
-#' kept or excluded as well. A bare host or domain works under every
-#' `scheme_policy`. A full URL stands for its host, whatever its port and path.
-#' [pagerank()], [hits()] and [salsa()] follow the same rules.
+#' `"localhost"`. So is a kept value that does nothing: a domain or host that
+#' is excluded as well, or a host whose domain is kept or excluded. A bare host
+#' or domain works under every `scheme_policy`. A full URL stands for its host,
+#' whatever its port and path. [pagerank()], [hits()] and [salsa()] follow the
+#' same rules.
 #'
 #' @return If `return_report = FALSE` (default), the filtered data frame
 #'   (preserving all columns). If `TRUE`, a list with elements
@@ -251,8 +252,7 @@ filter_links_by_domain <- function(edge_list_df,
 # Keep original authorities for edges and reachable fold targets only.
 # An unrelated redirect can otherwise turn an opaque token into a host
 # just because its target has the same spelling after scheme removal.
-.filter_url_inputs <- function(params, map, signal, duplicate_from_policy,
-                               canonical_duplicate_from_policy) {
+.filter_url_inputs <- function(params, map, signal, fold_rules) {
   candidates <- attr(params, "filter_candidates")
   if (is.null(candidates)) return(params)
   attr(params, "filter_candidates") <- NULL
@@ -278,8 +278,8 @@ filter_links_by_domain <- function(edge_list_df,
       rows[which(hops$to == destination)]
     }
     valid <- intersect(valid, c(
-      selected("redirect", duplicate_from_policy),
-      selected("canonical", canonical_duplicate_from_policy)
+      selected("redirect", fold_rules$duplicates),
+      selected("canonical", fold_rules$canonical_duplicates)
     ))
   }
   if (length(valid)) {
@@ -339,7 +339,52 @@ filter_links_by_domain <- function(edge_list_df,
       parsed$domain_ascii[use] <- cleaned$domain_ascii
     }
   }
+  .add_underscore_domains(parsed, psl_section)
+}
+
+#' Give the hosts with an underscore their registrable domain
+#'
+#' rurl gives none, as no hostname may hold an underscore, but browsers and
+#' crawlers fetch such hosts. The domain is read from the same host with a
+#' plain label in place of each one with an underscore.
+#' @param parsed What `rurl::safe_parse_urls()` returned.
+#' @return `parsed` with `domain_ascii` and `parse_status` of these hosts.
+#' @noRd
+.add_underscore_domains <- function(parsed, psl_section) {
+  rows <- which(is.na(parsed$domain_ascii) &
+                  grepl("_.*[.]|[.].*_", parsed$host))
+  if (length(rows) == 0L) {
+    return(parsed)
+  }
+  hosts <- unique(parsed$host[rows])
+  at <- match(parsed$host[rows], hosts)
+  # Short, so that no host outgrows the 253 characters rurl accepts, and a
+  # label that no public suffix has.
+  own <- .pr_ascii_lower(hosts)
+  read <- rurl::safe_parse_urls(
+    paste0("http://", gsub("[^.]*_[^.]*", "q0", own), "/"),
+    tld_source = psl_section
+  )
+  parsed$domain_ascii[rows] <- .restore_underscores(read$domain_ascii, own)[at]
+  parsed$parse_status[rows] <- read$parse_status[at]
   parsed
+}
+
+#' Put the labels with an underscore back into the domains read without them
+#' @param domain The registrable domains, `NA` for a host without one.
+#' @param host The host of each, in its own spelling.
+#' @noRd
+.restore_underscores <- function(domain, host) {
+  found <- which(!is.na(domain))
+  read <- strsplit(domain[found], ".", fixed = TRUE)
+  own <- strsplit(sub("[.]$", "", host[found]), ".", fixed = TRUE)
+  domain[found] <- vapply(seq_along(found), function(i) {
+    labels <- utils::tail(own[[i]], length(read[[i]]))
+    # The other labels stay as read, in ASCII.
+    replaced <- grepl("_", labels, fixed = TRUE)
+    paste(ifelse(replaced, labels, read[[i]]), collapse = ".")
+  }, "")
+  domain
 }
 
 #' Build named host/domain lookup maps for a vector of URLs

@@ -46,7 +46,7 @@
 #'   from = c("A", "B", "C"),
 #'   to = c("B", "C", "A")
 #' )
-#' pr <- pagerank(edges, clean_edge_urls = FALSE)
+#' pr <- pagerank(edges, clean_urls = FALSE)
 #'
 #' # Export to GraphML (for Gephi)
 #' tmp <- tempfile(fileext = ".graphml")

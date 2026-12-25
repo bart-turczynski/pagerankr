@@ -98,7 +98,11 @@ audit_redirects <- function(redirects_df,
   redirect_to_col <- to_col
 
   .audit_validate_inputs(
-    redirects_df, redirect_from_col, redirect_to_col, edge_list_df, what
+    redirects_df, redirect_from_col, redirect_to_col, what
+  )
+  .require_columns(
+    edge_list_df, "edge_list_df", c(edge_from_col, edge_to_col),
+    "Name yours in `edge_from_col` and `edge_to_col`."
   )
 
   result <- list()
@@ -164,7 +168,7 @@ audit_redirects <- function(redirects_df,
 #' Preserves the original validation order and error-message text verbatim.
 #' @noRd
 .audit_validate_inputs <- function(redirects_df, redirect_from_col,
-                                   redirect_to_col, edge_list_df, what) {
+                                   redirect_to_col, what) {
   if (!is.data.frame(redirects_df)) {
     stop("`", what, "` must be a data frame.", call. = FALSE)
   }
@@ -174,11 +178,6 @@ audit_redirects <- function(redirects_df,
         redirect_to_col, "' columns.",
         call. = FALSE
       )
-    }
-  }
-  if (!is.null(edge_list_df)) {
-    if (!is.data.frame(edge_list_df)) {
-      stop("`edge_list_df` must be a data frame or NULL.", call. = FALSE)
     }
   }
   invisible(NULL)

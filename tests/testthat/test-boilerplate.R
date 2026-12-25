@@ -23,8 +23,6 @@ apply_bp <- function(edges,
   pagerankr:::.pr_apply_boilerplate(
     edge_list_df = edges,
     container_col = container_col,
-    from_col = "from",
-    to_col = "to",
     boilerplate_threshold = threshold,
     min_container_pages = min_pages,
     boilerplate_weight = weight,
@@ -204,11 +202,13 @@ describe("composition with placement", {
     config <- attr(
       pagerank(
         edges,
-        placement_col = "region",
-        placement_weights = c(
-          content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1
-        ),
-        container_col = "container"
+        link_weights = link_weights(
+          placement_col = "region",
+          placement_weights = c(
+            content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1
+          ),
+          container_col = "container"
+        )
       ),
       "transition_audit"
     )$config
@@ -221,12 +221,8 @@ describe("composition with placement", {
 })
 
 describe("pagerank() integration", {
-  it("is off by default and changes nothing", {
+  it("is off by default", {
     edges <- template_edges()
-    expect_equal(
-      pagerank(edges)$pagerank,
-      pagerank(edges, boilerplate_weight = 0.2)$pagerank
-    )
     expect_null(
       attr(pagerank(edges), "transition_audit")$config$boilerplate
     )
@@ -235,7 +231,9 @@ describe("pagerank() integration", {
   it("lowers the rank of a template target", {
     edges <- template_edges()
     flat <- pagerank(edges)
-    detected <- pagerank(edges, container_col = "container")
+    detected <- pagerank(
+      edges, link_weights = link_weights(container_col = "container")
+    )
     target <- "https://x.test/demo"
     expect_lt(
       detected$pagerank[detected$node_name == target],
@@ -246,7 +244,9 @@ describe("pagerank() integration", {
   it("downweights rather than drops: no node disappears", {
     edges <- template_edges()
     expect_setequal(
-      pagerank(edges, container_col = "container")$node_name,
+      pagerank(
+        edges, link_weights = link_weights(container_col = "container")
+      )$node_name,
       pagerank(edges)$node_name
     )
   })
@@ -273,14 +273,20 @@ describe("validation", {
     edges <- template_edges()
     edges$w <- 1
     expect_error(
-      pagerank(edges, weight_col = "w", container_col = "container"),
+      pagerank(
+        edges,
+        weight_col = "w",
+        link_weights = link_weights(container_col = "container")
+      ),
       "cannot be combined with `container_col`"
     )
   })
 
   it("rejects a container column that is not in the edge list", {
     expect_error(
-      pagerank(template_edges(), container_col = "nope"),
+      pagerank(
+        template_edges(), link_weights = link_weights(container_col = "nope")
+      ),
       "nope"
     )
   })
@@ -288,20 +294,32 @@ describe("validation", {
   it("rejects out-of-range constants", {
     edges <- template_edges()
     expect_error(
-      pagerank(edges, container_col = "container", boilerplate_threshold = 0),
+      pagerank(edges, link_weights = link_weights(
+        container_col = "container",
+        boilerplate_threshold = 0
+      )),
       "`boilerplate_threshold` must be a single number in \\(0, 1\\]"
     )
     expect_error(
-      pagerank(edges, container_col = "container", boilerplate_threshold = 1.5),
+      pagerank(edges, link_weights = link_weights(
+        container_col = "container",
+        boilerplate_threshold = 1.5
+      )),
       "`boilerplate_threshold` must be a single number in \\(0, 1\\]"
     )
     # A weight of 0 is a silent deletion, which the model rejects outright.
     expect_error(
-      pagerank(edges, container_col = "container", boilerplate_weight = 0),
+      pagerank(edges, link_weights = link_weights(
+        container_col = "container",
+        boilerplate_weight = 0
+      )),
       "`boilerplate_weight` must be a single number in \\(0, 1\\]"
     )
     expect_error(
-      pagerank(edges, container_col = "container", min_container_pages = 0),
+      pagerank(edges, link_weights = link_weights(
+        container_col = "container",
+        min_container_pages = 0
+      )),
       "`min_container_pages` must be a single finite number >= 1"
     )
   })
@@ -366,7 +384,9 @@ describe("Screaming Frog adapter integration", {
 
   it("detects boilerplate once container_col is named", {
     imported <- screaming_frog_links(sf_container_links(), "all_outlinks")
-    scores <- pagerank(imported$edges, container_col = "container")
+    scores <- pagerank(
+      imported$edges, link_weights = link_weights(container_col = "container")
+    )
     audit <- attr(scores, "transition_audit")$config$boilerplate
     expect_equal(audit$container_col, "container")
     # The CTA container is on 15 pages and always links /demo -> ratio 1.

@@ -17,12 +17,12 @@
 #'   `edge_list_df`. Default `"from"` and `"to"`.
 #' @param redirect_from_col,redirect_to_col Names of the from/to columns in
 #'   `redirects_df`. Default `"from"` and `"to"`.
-#' @param duplicate_from_policy How to handle conflicting redirects. Passed
-#'   through to [resolve_redirects()]. Default `"strict"`.
-#' @param loop_handling How to handle redirect cycles. Passed through to
-#'   [resolve_redirects()]. Default `"error"`.
+#' @param fold_rules What to do with several targets for one page and with
+#'   loops: `"strict"` (default), `"lenient"` or the result of [fold_rules()].
 #' @param rurl_params Named list of additional arguments passed to
 #'   \code{rurl::clean_url} when `clean_urls = TRUE`.
+#' @param ... Not used. An argument name from before version 0.2.0 stops with
+#'   its new form.
 #'
 #' @return A data frame with the same columns as `edge_list_df`, but with
 #'   URLs replaced by their final redirect destinations, duplicate edges
@@ -58,23 +58,15 @@ resolve_links <- function(edge_list_df,
                           edge_to_col = "to",
                           redirect_from_col = "from",
                           redirect_to_col = "to",
-                          duplicate_from_policy = c(
-                            "strict",
-                            "first_wins",
-                            "last_wins",
-                            "most_frequent",
-                            "prune_source",
-                            "resolve_if_consistent"
-                          ),
-                          loop_handling = c(
-                            "error",
-                            "prune_loop",
-                            "break_arrow"
-                          ),
-                          rurl_params = list()) {
+                          fold_rules = "strict",
+                          rurl_params = list(),
+                          ...) {
+  .check_no_dots(...names(), ...length(), "resolve_links")
   self_loops <- match.arg(self_loops)
-  duplicate_from_policy <- match.arg(duplicate_from_policy)
-  loop_handling <- match.arg(loop_handling)
+  .resolve_fold_rules(
+    fold_rules, "resolve_links", redirects_df,
+    unused = .canonical_fold_rules
+  )
 
   # --- Input Validation ---
   .validate_resolve_links_inputs(
@@ -84,7 +76,9 @@ resolve_links <- function(edge_list_df,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col
   )
-  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
+  .require_fold_columns(
+    redirects_df, "redirect", redirect_from_col, redirect_to_col
+  )
 
   # --- 1. Optional URL Cleaning ---
   cleaned <- .clean_resolve_links_urls(
@@ -104,8 +98,7 @@ resolve_links <- function(edge_list_df,
       edge_to_col = edge_to_col,
       redirect_from_col = redirect_from_col,
       redirect_to_col = redirect_to_col,
-      duplicate_from_policy = duplicate_from_policy,
-      loop_handling = loop_handling
+      fold_rules = fold_rules
     )
   }
 

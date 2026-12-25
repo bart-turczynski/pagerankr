@@ -7,10 +7,11 @@
 transform_weights(
   x,
   method = c("none", "log", "percentile", "minmax", "zipf", "rank_linear"),
-  alpha = 1,
+  exponent = 1,
   offset = 1,
   floor_value = 0.01,
-  descending = TRUE
+  descending = TRUE,
+  ...
 )
 }
 \arguments{
@@ -30,16 +31,16 @@ min-max normalization. A small floor (\code{floor_value}, default
 0.01) is added so that the lowest-weighted edge still carries some
 weight rather than zero.}
 \item{\code{"zipf"}}{Convert to rank order, then apply Zipf's law:
-\code{weight = 1 / rank^alpha}. Position 1 gets 1.0, position 2
-gets \code{1/2^alpha}, etc. Controlled by the \code{alpha} parameter
-(default 1).}
+\code{weight = 1 / rank^exponent}. Position 1 gets 1.0, position 2
+gets \code{1/2^exponent}, etc. Controlled by
+\code{exponent} (default 1).}
 \item{\code{"rank_linear"}}{Convert to rank order (1 = highest value),
 then assign linearly decreasing weights:
 \code{weight = (n - rank + 1) / n}. Position 1 gets 1.0, position
 \emph{n} gets \code{1/n}.}
 }}
 
-\item{alpha}{Numeric, exponent for the \code{"zipf"} method.
+\item{exponent}{Numeric, how steeply \code{"zipf"} falls with the rank.
 Default \code{1.0}. Higher values make the drop-off steeper
 (position 1 dominates more).}
 
@@ -55,6 +56,9 @@ method. Default \code{0.01}.}
 Default \code{TRUE} (e.g., if the input is click counts, more clicks
 = higher weight). Set to \code{FALSE} when the input is link position
 on a page (position 1 = most valuable, but numerically smallest).}
+
+\item{...}{Not used. The argument name \code{alpha}, from before version
+0.2.0, stops with its new name.}
 }
 \value{
 Numeric vector of the same length as \code{x} with transformed
@@ -71,8 +75,8 @@ suitable for the PageRank random surfer model.
 # Link positions on a page (1 = top, most valuable)
 positions <- c(1, 2, 3, 4, 5)
 transform_weights(positions, "rank_linear", descending = FALSE)
-transform_weights(positions, "zipf", alpha = 1, descending = FALSE)
-transform_weights(positions, "zipf", alpha = 2, descending = FALSE)
+transform_weights(positions, "zipf", exponent = 1, descending = FALSE)
+transform_weights(positions, "zipf", exponent = 2, descending = FALSE)
 
 # GA4 click counts (wide range)
 clicks <- c(50000, 12000, 800, 150, 3)
@@ -89,5 +93,5 @@ edges <- data.frame(
 edges$weight <- transform_weights(edges$position, "zipf",
   descending = FALSE
 )
-# pagerank(edges, weight_col = "weight", clean_edge_urls = FALSE)
+# pagerank(edges, weight_col = "weight", clean_urls = FALSE)
 }

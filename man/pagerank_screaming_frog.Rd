@@ -6,9 +6,8 @@
 \usage{
 pagerank_screaming_frog(
   bundle,
-  accepted_placements = NULL,
+  link_weights = NULL,
   link_origins = NULL,
-  placement_weights = NULL,
   weight_col = NULL,
   apply_canonicals = TRUE,
   apply_redirects = TRUE,
@@ -19,13 +18,12 @@ pagerank_screaming_frog(
 \arguments{
 \item{bundle}{A \code{screaming_frog_bundle} object.}
 
-\item{accepted_placements, placement_weights}{Placement controls forwarded to
-\code{\link[=pagerank]{pagerank()}}, which owns them: placement is a crawler-neutral concept, and
-this wrapper only supplies the bundle's normalized \code{placement} column as
-\code{\link[=pagerank]{pagerank()}}'s \code{placement_col}. See \code{\link[=pagerank]{pagerank()}} for the vocabulary
-(\code{"content"}, \code{"nav"}, \code{"header"}, \code{"footer"}, \code{"aside"}) and semantics.
-Leave them out to use a \code{preset}'s values. An explicit \code{NULL} overrides
-the preset.}
+\item{link_weights}{Weights for links by region, template and position, the
+result of \code{\link[=link_weights]{link_weights()}}. Leave out \code{placement_col}, which this function
+fills from the bundle: \code{link_weights(placement_weights = c(nav = 0.1))}.
+The bundle's links also have the columns \code{container} for \code{container_col}
+and, from an All Outlinks export, \code{position_index} for \code{position_col}.
+\code{NULL} (default) weighs all links alike, unless a \code{preset} says otherwise.}
 
 \item{link_origins}{Optional character vector of the links to keep, by where
 Screaming Frog saw them: \code{"html_only"} (in the raw HTML and not in the
@@ -36,7 +34,7 @@ all links. The \code{origin_policy} of \code{\link[=screaming_frog_bundle]{screa
 import instead, where \code{"html"} and \code{"rendered"} keep links seen in both.}
 
 \item{weight_col}{Optional existing edge weight column, forwarded to
-\code{\link[=pagerank]{pagerank()}}. Cannot be combined with \code{placement_weights}.}
+\code{\link[=pagerank]{pagerank()}}. Cannot be combined with weights from \code{link_weights}.}
 
 \item{apply_canonicals}{Logical flag (default \code{TRUE}). When \code{TRUE} the
 bundle's \code{rel=canonical} signals are folded into the graph via
@@ -51,23 +49,16 @@ bundle's redirect signals are folded into the graph via \code{\link[=pagerank]{p
 as-crawled node identities.}
 
 \item{preset}{Optional named view forwarded to \code{\link[=pagerank]{pagerank()}}'s \code{preset}, one
-of \code{"raw"}, \code{"declared"}, \code{"reversed"}, \code{"content"}, or a \code{\link[=pr_preset]{pr_preset()}}
-result. The \code{"raw"} view additionally switches off the bundle's declared
-canonical, redirect and indexability tables, since "the graph exactly as
-crawled" cannot honor declarations the wrapper would otherwise feed in.
+of \code{"raw"} and \code{"content"}, or a \code{\link[=pr_preset]{pr_preset()}} result. The \code{"raw"} view
+additionally switches off the bundle's declared canonical, redirect and
+indexability tables, since "the graph exactly as crawled" cannot honor
+declarations the wrapper would otherwise feed in.
 An explicit \code{apply_canonicals} or \code{apply_redirects} still overrides the
 \code{"raw"} default for that table. See \code{vignette("presets")}.}
 
 \item{...}{Additional scoring controls passed to \code{\link[=pagerank]{pagerank()}}, such as
 \code{self_loops}, \code{drop_isolates_flag}, \code{nofollow_action},
-\code{robots_blocked_action}, \code{rurl_params}, prior settings, and \code{damping}.
-Positional decay is opt-in here too: the bundle's \code{edges} carry a
-\code{position_index} column (each link's reading-order rank among its source
-page's content links, materialized only from an \strong{All Outlinks} export),
-so pass \code{position_col = "position_index"} -- optionally with
-\code{position_transform} / \code{position_alpha} / \code{position_floor} -- to switch the
-axis on. It stays off by default, per the faithful-default rule, because
-reading-order decay reshuffles ranking as hard as placement weighting does.}
+\code{robots_blocked_action}, \code{rurl_params}, prior settings, and \code{damping}.}
 }
 \value{
 The \code{\link[=pagerank]{pagerank()}} result data frame. It retains the

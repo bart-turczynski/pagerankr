@@ -57,9 +57,9 @@ describe("page states given under another spelling", {
 
     it(paste("counts only the exact spelling of", state, "without cleaning"), {
       raw <- score_states(c(page, spellings), rep(value, 4L),
-        clean_edge_urls = FALSE)
+        clean_urls = FALSE)
       expect_same_scores(raw, score_states(page, value))
-      others <- score_states(spellings, rep(value, 3L), clean_edge_urls = FALSE)
+      others <- score_states(spellings, rep(value, 3L), clean_urls = FALSE)
       expect_equal(state_of(others), "live")
     })
   }

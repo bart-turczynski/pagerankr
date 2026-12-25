@@ -318,6 +318,10 @@ compute_hits <- function(edge_list_df,
 #' @name hits
 #'
 #' @inheritParams pagerank
+#' @param fold_rules What to do when redirects or canonicals are not clear, such
+#'   as a page with two targets or a loop. `"strict"` (default) stops with an
+#'   error. `"lenient"` takes the first target and skips loops. For single
+#'   rules use [fold_rules()].
 #' @param duplicate_edge_policy How repeated `from -> to` rows are represented
 #'   after URL cleaning, folding and domain filtering. `"collapse"` (default)
 #'   keeps one edge per pair: with `weight_col`, the link with the highest
@@ -385,56 +389,18 @@ compute_hits <- function(edge_list_df,
 #' h[which.max(h$authority), ]
 hits <- function(edge_list_df,
                  redirects_df = NULL,
-                 clean_edge_urls = TRUE,
-                 clean_redirect_urls = TRUE,
-                 rurl_params = list(),
-                 self_loops = c("drop", "keep"),
-                 drop_isolates_flag = TRUE,
-                 weight_col = NULL,
-                 duplicate_edge_policy = c("collapse", "count_instances"),
-                 edge_from_col = "from",
-                 edge_to_col = "to",
-                 redirect_from_col = "from",
-                 redirect_to_col = "to",
-                 duplicate_from_policy = c(
-                   "strict",
-                   "first_wins",
-                   "last_wins",
-                   "most_frequent",
-                   "prune_source",
-                   "resolve_if_consistent"
-                 ),
-                 loop_handling = c(
-                   "error",
-                   "prune_loop",
-                   "break_arrow"
-                 ),
                  canonicals_df = NULL,
-                 canonical_from_col = "from",
-                 canonical_to_col = "to",
-                 clean_canonical_urls = TRUE,
-                 canonical_duplicate_from_policy = c(
-                   "strict",
-                   "first_wins",
-                   "last_wins",
-                   "most_frequent",
-                   "prune_source",
-                   "resolve_if_consistent"
-                 ),
-                 canonical_loop_handling = c(
-                   "error",
-                   "prune_loop",
-                   "break_arrow"
-                 ),
-                 canonical_conflict_policy = c(
-                   "redirect_wins",
-                   "error",
-                   "canonical_wins"
-                 ),
+                 clean_urls = TRUE,
+                 rurl_params = list(),
+                 fold_rules = "strict",
                  keep_domains = NULL,
                  exclude_domains = NULL,
                  keep_hosts = NULL,
                  exclude_hosts = NULL,
+                 self_loops = c("drop", "keep"),
+                 drop_isolates_flag = TRUE,
+                 weight_col = NULL,
+                 duplicate_edge_policy = c("collapse", "count_instances"),
                  scale = TRUE,
                  ...) {
   # `...` fills compute_hits()'s other arguments, then igraph's `options`.
@@ -449,19 +415,16 @@ hits <- function(edge_list_df,
   duplicate_edge_policy <- .match_duplicate_edge_policy(
     duplicate_edge_policy, weighted = !is.null(weight_col)
   )
-  duplicate_from_policy <- match.arg(duplicate_from_policy)
-  loop_handling <- match.arg(loop_handling)
-  canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
-  canonical_loop_handling <- match.arg(canonical_loop_handling)
-  canonical_conflict_policy <- match.arg(canonical_conflict_policy)
-
-  .validate_hits_inputs(
-    edge_list_df, redirects_df, redirect_from_col, redirect_to_col,
-    canonicals_df,
-    clean_canonical_urls, canonical_from_col, canonical_to_col,
-    clean_edge_urls, clean_redirect_urls, rurl_params,
-    drop_isolates_flag, weight_col
+  fold_rules <- .resolve_fold_rules(
+    fold_rules, "hits", redirects_df, canonicals_df,
+    unused = "out_of_scope"
   )
+
+  .validate_graph_inputs(
+    edge_list_df, redirects_df, canonicals_df, clean_urls, rurl_params,
+    drop_isolates_flag
+  )
+  .assert_col_or_null(weight_col, "weight_col", edge_list_df)
 
   # --- 1-4. Shared link-graph prep: clean, fold, filter, dedup, vertices ---
   # See .prepare_link_graph(); salsa() drives the same spine.
@@ -470,20 +433,8 @@ hits <- function(edge_list_df,
     redirects_df = redirects_df,
     canonicals_df = canonicals_df,
     rurl_params = rurl_params,
-    clean_edge_urls = clean_edge_urls,
-    clean_redirect_urls = clean_redirect_urls,
-    clean_canonical_urls = clean_canonical_urls,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
-    redirect_from_col = redirect_from_col,
-    redirect_to_col = redirect_to_col,
-    canonical_from_col = canonical_from_col,
-    canonical_to_col = canonical_to_col,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling,
-    canonical_conflict_policy = canonical_conflict_policy,
+    clean_urls = clean_urls,
+    fold_rules = fold_rules,
     keep_domains = keep_domains,
     exclude_domains = exclude_domains,
     keep_hosts = keep_hosts,
@@ -497,88 +448,8 @@ hits <- function(edge_list_df,
   # --- 5. Compute HITS ---
   compute_hits(
     edge_list_df = prep$edge_list, vertices_df = prep$vertices_df,
-    from_col = edge_from_col, to_col = edge_to_col,
+    from_col = "from", to_col = "to",
     vertex_col_name = prep$node_col, weight_col = prep$weight_col,
     scale = scale, ...
   )
-}
-
-#' Run all top-level hits() input validation
-#' @noRd
-.validate_hits_inputs <- function(edge_list_df, redirects_df,
-                                  redirect_from_col, redirect_to_col,
-                                  canonicals_df,
-                                  clean_canonical_urls, canonical_from_col,
-                                  canonical_to_col, clean_edge_urls,
-                                  clean_redirect_urls, rurl_params,
-                                  drop_isolates_flag, weight_col) {
-  .validate_hits_frames(edge_list_df, redirects_df, canonicals_df)
-  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
-  .validate_hits_canonicals(
-    canonicals_df, clean_canonical_urls, canonical_from_col, canonical_to_col
-  )
-  .validate_cleaning_flags(
-    clean_edge_urls, clean_redirect_urls, rurl_params, drop_isolates_flag
-  )
-  .validate_hits_weight(weight_col, edge_list_df)
-  invisible(NULL)
-}
-
-# --- Internal helpers for hits() ---------------------------------------------
-
-#' Validate the top-level data-frame inputs to hits()
-#' @noRd
-.validate_hits_frames <- function(edge_list_df, redirects_df, canonicals_df) {
-  if (!is.data.frame(edge_list_df)) {
-    stop("`edge_list_df` must be a data frame.", call. = FALSE)
-  }
-  if (!is.null(redirects_df) && !is.data.frame(redirects_df)) {
-    stop("`redirects_df` must be a data frame or NULL.", call. = FALSE)
-  }
-  if (!is.null(canonicals_df) && !is.data.frame(canonicals_df)) {
-    stop("`canonicals_df` must be a data frame or NULL.", call. = FALSE)
-  }
-  invisible(NULL)
-}
-
-#' Validate the canonical-cleaning flag and canonical column presence for hits()
-#' @noRd
-.validate_hits_canonicals <- function(canonicals_df, clean_canonical_urls,
-                                      canonical_from_col, canonical_to_col) {
-  if (!is.logical(clean_canonical_urls) || length(clean_canonical_urls) != 1) {
-    stop(
-      "`clean_canonical_urls` must be a single logical value.",
-      call. = FALSE
-    )
-  }
-  canonical_cols <- c(canonical_from_col, canonical_to_col)
-  if (!is.null(canonicals_df) && nrow(canonicals_df) > 0 &&
-        !all(canonical_cols %in% names(canonicals_df))) {
-    stop("`canonicals_df` must have '", canonical_from_col, "' and '",
-      canonical_to_col, "' columns.",
-      call. = FALSE
-    )
-  }
-  invisible(NULL)
-}
-
-#' Validate the optional `weight_col` for hits()
-#' @noRd
-.validate_hits_weight <- function(weight_col, edge_list_df) {
-  if (is.null(weight_col)) {
-    return(invisible(NULL))
-  }
-  if (!is.character(weight_col) || length(weight_col) != 1) {
-    stop(
-      "`weight_col` must be a single character string or NULL.",
-      call. = FALSE
-    )
-  }
-  if (nrow(edge_list_df) > 0 && !(weight_col %in% names(edge_list_df))) {
-    stop(
-      "`weight_col` '", weight_col, "' not found in `edge_list_df`.",
-      call. = FALSE
-    )
-  }
-  invisible(NULL)
 }

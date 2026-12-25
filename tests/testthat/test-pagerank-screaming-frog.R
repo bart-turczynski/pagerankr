@@ -122,33 +122,21 @@ describe("pagerank_screaming_frog()", {
 
     wrapped <- pagerank_screaming_frog(
       bundle,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       self_loops = "drop",
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     manual <- pagerank(
       bundle$edges,
       redirects_df = bundle$redirects,
       canonicals_df = bundle$canonicals,
       indexability_df = bundle$indexability,
-      edge_from_col = "from",
-      edge_to_col = "to",
-      redirect_from_col = "from",
-      redirect_to_col = "to",
-      canonical_from_col = "from",
-      canonical_to_col = "to",
-      indexability_url_col = "url",
-      indexability_status_col = "indexability_status",
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       self_loops = "drop",
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     transition <- attr(wrapped, "transition_audit")
@@ -165,11 +153,9 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
     result <- pagerank_screaming_frog(
       bundle,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     transition <- attr(result, "transition_audit")
@@ -187,13 +173,13 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
     result <- pagerank_screaming_frog(
       bundle,
-      accepted_placements = c("nav", "content"),
+      link_weights = link_weights(
+        accepted_placements = c("nav", "content")
+      ),
       link_origins = c("html_only", "both"),
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     import <- attr(result, "screaming_frog_import")
@@ -206,12 +192,12 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
     result <- pagerank_screaming_frog(
       bundle,
-      placement_weights = c(nav = 3, content = 2, footer = 0.5),
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      link_weights = link_weights(
+        placement_weights = c(nav = 3, content = 2, footer = 0.5)
+      ),
+      clean_urls = FALSE,
       nofollow_action = "keep",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     transition <- attr(result, "transition_audit")
@@ -239,11 +225,18 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
 
     expect_error(
-      pagerank_screaming_frog(bundle, edge_from_col = "source"),
+      pagerank_screaming_frog(bundle, nofollow_col = "source"),
       "reserved pagerank argument"
     )
+    # The names of 0.1 for columns of the tables the bundle fills.
     expect_error(
-      pagerank_screaming_frog(bundle, placement_weights = c(nav = 2),
+      pagerank_screaming_frog(bundle, canonical_to_col = "target"),
+      "maps bundle component columns itself.*: canonical_to_col"
+    )
+    expect_error(
+      pagerank_screaming_frog(
+        bundle,
+        link_weights = link_weights(placement_weights = c(nav = 2)),
         weight_col = "weight"
       ),
       "cannot be combined"
@@ -269,31 +262,19 @@ describe("pagerank_screaming_frog()", {
     as_crawled <- pagerank_screaming_frog(
       bundle,
       apply_canonicals = FALSE,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     manual <- pagerank(
       bundle$edges,
       redirects_df = NULL,
       canonicals_df = NULL,
       indexability_df = bundle$indexability,
-      edge_from_col = "from",
-      edge_to_col = "to",
-      redirect_from_col = "from",
-      redirect_to_col = "to",
-      canonical_from_col = "from",
-      canonical_to_col = "to",
-      indexability_url_col = "url",
-      indexability_status_col = "indexability_status",
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     attr(as_crawled, "transition_audit") <- NULL
@@ -309,11 +290,9 @@ describe("pagerank_screaming_frog()", {
 
     relabeled <- pagerank_screaming_frog(
       bundle,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     import <- attr(relabeled, "screaming_frog_import")
@@ -328,31 +307,19 @@ describe("pagerank_screaming_frog()", {
     as_crawled <- pagerank_screaming_frog(
       bundle,
       apply_redirects = FALSE,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     manual <- pagerank(
       bundle$edges,
       redirects_df = NULL,
       canonicals_df = bundle$canonicals,
       indexability_df = bundle$indexability,
-      edge_from_col = "from",
-      edge_to_col = "to",
-      redirect_from_col = "from",
-      redirect_to_col = "to",
-      canonical_from_col = "from",
-      canonical_to_col = "to",
-      indexability_url_col = "url",
-      indexability_status_col = "indexability_status",
       nofollow_col = "nofollow",
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
+      clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     import <- attr(as_crawled, "screaming_frog_import")
@@ -372,10 +339,8 @@ describe("pagerank_screaming_frog()", {
     cross_result <- pagerank_screaming_frog(
       cross,
       apply_canonicals = FALSE,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
-      prior_verbose = FALSE
+      clean_urls = FALSE,
+      prior_rules = prior_rules(verbose = FALSE)
     )
     expect_identical(
       attr(cross_result, "screaming_frog_import")$scoring$canonicals_off_domain,
@@ -386,10 +351,8 @@ describe("pagerank_screaming_frog()", {
     expect_identical(self$diagnostics$counts$canonicals_off_domain, 0L)
     self_result <- pagerank_screaming_frog(
       self,
-      clean_edge_urls = FALSE,
-      clean_redirect_urls = FALSE,
-      clean_canonical_urls = FALSE,
-      prior_verbose = FALSE
+      clean_urls = FALSE,
+      prior_rules = prior_rules(verbose = FALSE)
     )
     expect_identical(
       attr(self_result, "screaming_frog_import")$scoring$canonicals_off_domain,
@@ -460,7 +423,9 @@ describe("pagerank_screaming_frog()", {
       "after Screaming Frog wrapper filters"
     )
     expect_error(
-      pagerank_screaming_frog(bundle, accepted_placements = "aside"),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(accepted_placements = "aside")
+      ),
       "No edges remain after filtering to `accepted_placements`"
     )
   })
@@ -497,11 +462,15 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
 
     expect_error(
-      pagerank_screaming_frog(bundle, accepted_placements = 123),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(accepted_placements = 123)
+      ),
       "character vector or NULL"
     )
     expect_error(
-      pagerank_screaming_frog(bundle, accepted_placements = "bogus"),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(accepted_placements = "bogus")
+      ),
       "must contain only"
     )
   })
@@ -572,21 +541,29 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
 
     expect_error(
-      pagerank_screaming_frog(bundle, placement_weights = c(3, 2)),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(placement_weights = c(3, 2))
+      ),
       "named positive numeric vector"
     )
     expect_error(
-      pagerank_screaming_frog(bundle, placement_weights = c(nav = -1)),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(placement_weights = c(nav = -1))
+      ),
       "finite positive values"
     )
     expect_error(
-      pagerank_screaming_frog(bundle, placement_weights = c(bogus = 2)),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(placement_weights = c(bogus = 2))
+      ),
       "must contain only"
     )
     expect_error(
       pagerank_screaming_frog(
         bundle,
-        placement_weights = c(nav = 1, NAV = 2)
+        link_weights = link_weights(
+          placement_weights = c(nav = 1, NAV = 2)
+        )
       ),
       "must be unique"
     )
@@ -644,14 +621,13 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_raw_bundle_fixture()
 
     wrapped <- pagerank_screaming_frog(
-      bundle, preset = "raw", prior_verbose = FALSE
+      bundle, preset = "raw", prior_rules = prior_rules(verbose = FALSE)
     )
     # The raw view honors no declaration, so it must equal a pagerank() run
     # over the bundle edges alone with none of the declared tables supplied.
     pure_raw <- pagerank(
       bundle$edges,
-      edge_from_col = "from", edge_to_col = "to",
-      preset = "raw", prior_verbose = FALSE
+      preset = "raw", prior_rules = prior_rules(verbose = FALSE)
     )
 
     expect_setequal(wrapped$node_name, pure_raw$node_name)
@@ -666,7 +642,9 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_raw_bundle_fixture()
 
     scoring <- attr(
-      pagerank_screaming_frog(bundle, preset = "raw", prior_verbose = FALSE),
+      pagerank_screaming_frog(
+        bundle, preset = "raw", prior_rules = prior_rules(verbose = FALSE)
+      ),
       "screaming_frog_import"
     )$scoring
 
@@ -679,9 +657,11 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_raw_bundle_fixture()
 
     raw <- pagerank_screaming_frog(
-      bundle, preset = "raw", prior_verbose = FALSE
+      bundle, preset = "raw", prior_rules = prior_rules(verbose = FALSE)
     )
-    declared <- pagerank_screaming_frog(bundle, prior_verbose = FALSE)
+    declared <- pagerank_screaming_frog(
+      bundle, prior_rules = prior_rules(verbose = FALSE)
+    )
 
     expect_false(setequal(raw$node_name, declared$node_name) &&
       isTRUE(all.equal(
@@ -696,7 +676,7 @@ describe("pagerank_screaming_frog()", {
     scoring <- attr(
       pagerank_screaming_frog(
         bundle, preset = "raw", apply_canonicals = TRUE,
-        prior_verbose = FALSE
+        prior_rules = prior_rules(verbose = FALSE)
       ),
       "screaming_frog_import"
     )$scoring
@@ -712,7 +692,7 @@ describe("pagerank_screaming_frog()", {
 
     scoring <- attr(
       pagerank_screaming_frog(
-        bundle, preset = "declared", prior_verbose = FALSE
+        bundle, preset = "content", prior_rules = prior_rules(verbose = FALSE)
       ),
       "screaming_frog_import"
     )$scoring
@@ -727,7 +707,8 @@ describe("pagerank_screaming_frog()", {
 
     scoring <- attr(
       pagerank_screaming_frog(
-        bundle, preset = pr_preset("raw"), prior_verbose = FALSE
+        bundle, preset = pr_preset("raw"),
+        prior_rules = prior_rules(verbose = FALSE)
       ),
       "screaming_frog_import"
     )$scoring
@@ -873,13 +854,6 @@ describe("presets through the Screaming Frog wrappers", {
       if (name == "raw") {
         by_hand <- c(by_hand, apply_canonicals = FALSE, apply_redirects = FALSE)
       }
-      if (name == "reversed") {
-        # The wrappers' nofollow and status tables rule out a reverse walk.
-        expect_match(
-          sf_wrapper_scores(preset = name)$pagerank, "reverse = TRUE",
-          fixed = TRUE
-        )
-      }
       expect_equal(
         sf_wrapper_scores(preset = name), do.call(sf_wrapper_scores, by_hand),
         info = name
@@ -896,8 +870,12 @@ describe("presets through the Screaming Frog wrappers", {
 
   it("applies the controls a custom preset sets", {
     for (custom in list(
-      list(weight_col = "slot"), list(accepted_placements = "content"),
-      list(placement_weights = c(nav = 0.2), damping = 0.5)
+      list(weight_col = "slot"),
+      list(link_weights = link_weights(accepted_placements = "content")),
+      list(
+        link_weights = link_weights(placement_weights = c(nav = 0.2)),
+        damping = 0.5
+      )
     )) {
       by_preset <- sf_wrapper_scores(preset = custom)
       expect_equal(by_preset, do.call(sf_wrapper_scores, custom))
@@ -908,11 +886,19 @@ describe("presets through the Screaming Frog wrappers", {
   it("lets an argument the user sets win, an explicit NULL included", {
     weights <- c(footer = 0.01)
     expect_equal(
-      sf_wrapper_scores(preset = "content", placement_weights = weights),
-      sf_wrapper_scores(placement_weights = weights)
+      sf_wrapper_scores(
+        preset = "content",
+        link_weights = link_weights(placement_weights = weights)
+      ),
+      sf_wrapper_scores(
+        link_weights = link_weights(placement_weights = weights)
+      )
     )
     expect_equal(
-      sf_wrapper_scores(preset = "content", placement_weights = NULL),
+      sf_wrapper_scores(
+        preset = "content",
+        link_weights = link_weights(placement_weights = NULL)
+      ),
       sf_wrapper_scores()
     )
     expect_equal(
@@ -927,15 +913,16 @@ describe("presets through the Screaming Frog wrappers", {
     result <- pagerank_screaming_frog(sf_preset_bundle(), preset = "content")
     scoring <- attr(result, "screaming_frog_import")$scoring
     expect_identical(
-      scoring$placement_weights, pr_preset("content")$placement_weights
+      scoring$placement_weights,
+      pr_preset("content")$link_weights$placement_weights
     )
     expect_null(scoring$weight_col)
   })
 
   it("names the preset when its weights clash with weight_col", {
     both <- sf_wrapper_scores(preset = "content", weight_col = "slot")
-    expect_match(both$pagerank, "which `preset = \"content\"` sets.",
-      fixed = TRUE
+    expect_match(
+      both$pagerank, "It was set by `preset = \"content\"`.", fixed = TRUE
     )
     expect_identical(both$simulate, both$pagerank)
   })
@@ -944,17 +931,32 @@ describe("presets through the Screaming Frog wrappers", {
 describe("the Screaming Frog wrappers' other arguments", {
   it("give a positional value the same argument, whatever is set", {
     bundle <- sf_preset_bundle()
-    # The seventh value past the wrapper's own arguments is `container_col`.
+    # The values of the arguments before `duplicate_edge_policy` that the
+    # wrapper neither fills itself nor holds a place for.
+    before <- formals(pagerank)[setdiff(
+      names(formals(pagerank)),
+      c(
+        "edge_list_df", "redirects_df", "canonicals_df", "indexability_df",
+        "status_df", "nofollow_col", "weight_col", "link_weights"
+      )
+    )]
+    before <- before[
+      seq_len(match("duplicate_edge_policy", names(before)) - 1L)
+    ]
+    before <- lapply(before, function(value) {
+      value <- eval(value)
+      if (length(value) > 1L) value[1L] else value
+    })
     by_name <- pagerank_screaming_frog(
-      bundle, container_col = "slot", min_container_pages = 1
+      bundle, duplicate_edge_policy = "count_instances"
     )
-    left_out <- rep(list(quote(expr = )), 7L)
+    left_out <- rep(list(quote(expr = )), 6L)
     by_position <- do.call(pagerank_screaming_frog, c(
-      list(bundle), left_out,
-      list(TRUE, TRUE, list(), "drop", TRUE, FALSE, "slot"),
-      min_container_pages = 1
+      list(bundle), left_out, unname(before), "count_instances"
     ))
     expect_equal(by_position$pagerank, by_name$pagerank)
+    policy <- attr(by_position, "transition_audit")$duplicates$policy
+    expect_identical(policy, "count_instances")
   })
 
   it("take a quoted preset", {
@@ -964,10 +966,72 @@ describe("the Screaming Frog wrappers' other arguments", {
 
   it("blame a preset only for the weights it sets", {
     clash <- sf_wrapper_scores(
-      weight_col = "slot", placement_weights = c(nav = 0.1),
-      preset = list(accepted_placements = "nav")
+      weight_col = "slot",
+      link_weights = link_weights(placement_weights = c(nav = 0.1)),
+      preset = list(link_weights = link_weights(accepted_placements = "nav"))
     )
     expect_no_match(clash$pagerank, "preset")
     expect_match(clash$pagerank, "`weight_col` cannot be combined")
+  })
+
+  it("fill in the region column themselves", {
+    named <- sf_wrapper_scores(
+      link_weights = link_weights(placement_col = "slot")
+    )
+    for (message in named) {
+      expect_match(
+        message,
+        paste(
+          "Leave `placement_col` out of `link_weights`: the bundle's own",
+          "`placement` column is used."
+        ),
+        fixed = TRUE
+      )
+    }
+    loose <- sf_wrapper_scores(placement_weights = c(nav = 0.1))
+    for (message in loose) {
+      expect_match(
+        message, "is now `link_weights = link_weights(placement_weights = )`",
+        fixed = TRUE
+      )
+    }
+  })
+
+  it("say how to turn on the table a rule needs", {
+    bundle <- sf_pr_bundle_fixture()
+    for (score in list(
+      pagerank_screaming_frog, simulate_changes_screaming_frog
+    )) {
+      expect_error(
+        score(
+          bundle, apply_redirects = FALSE,
+          fold_rules = fold_rules(conflicts = "error")
+        ),
+        "needs both `apply_redirects = TRUE` and `apply_canonicals = TRUE`.",
+        fixed = TRUE
+      )
+      expect_error(
+        score(
+          bundle, apply_canonicals = FALSE,
+          fold_rules = fold_rules(canonical_loops = "prune_loop")
+        ),
+        "needs `apply_canonicals = TRUE`", fixed = TRUE
+      )
+    }
+    # Redirects in the changeset are a table too.
+    change <- function(rules) {
+      simulate_changes_screaming_frog(
+        bundle, apply_redirects = FALSE, apply_canonicals = FALSE,
+        redirect_urls_df = data.frame(
+          from = "https://example.com/a", to = "https://example.com/"
+        ),
+        fold_rules = rules
+      )
+    }
+    expect_no_error(change(fold_rules(loops = "prune_loop")))
+    expect_error(
+      change(fold_rules(canonical_loops = "prune_loop")),
+      "needs `apply_canonicals = TRUE`", fixed = TRUE
+    )
   })
 })

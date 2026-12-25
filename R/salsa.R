@@ -323,6 +323,10 @@ compute_salsa <- function(edge_list_df,
 #' @name salsa
 #'
 #' @inheritParams pagerank
+#' @param fold_rules What to do when redirects or canonicals are not clear, such
+#'   as a page with two targets or a loop. `"strict"` (default) stops with an
+#'   error. `"lenient"` takes the first target and skips loops. For single
+#'   rules use [fold_rules()].
 #' @param duplicate_edge_policy `"collapse"` (default) or `"count_instances"`,
 #'   as in [pagerank()]. SALSA scores are unweighted here, so repeated
 #'   `from -> to` rows count once and both give the same scores.
@@ -390,55 +394,17 @@ compute_salsa <- function(edge_list_df,
 #' s[which.max(s$authority), ]
 salsa <- function(edge_list_df,
                   redirects_df = NULL,
-                  clean_edge_urls = TRUE,
-                  clean_redirect_urls = TRUE,
-                  rurl_params = list(),
-                  self_loops = c("drop", "keep"),
-                  drop_isolates_flag = TRUE,
-                  duplicate_edge_policy = c("collapse", "count_instances"),
-                  edge_from_col = "from",
-                  edge_to_col = "to",
-                  redirect_from_col = "from",
-                  redirect_to_col = "to",
-                  duplicate_from_policy = c(
-                    "strict",
-                    "first_wins",
-                    "last_wins",
-                    "most_frequent",
-                    "prune_source",
-                    "resolve_if_consistent"
-                  ),
-                  loop_handling = c(
-                    "error",
-                    "prune_loop",
-                    "break_arrow"
-                  ),
                   canonicals_df = NULL,
-                  canonical_from_col = "from",
-                  canonical_to_col = "to",
-                  clean_canonical_urls = TRUE,
-                  canonical_duplicate_from_policy = c(
-                    "strict",
-                    "first_wins",
-                    "last_wins",
-                    "most_frequent",
-                    "prune_source",
-                    "resolve_if_consistent"
-                  ),
-                  canonical_loop_handling = c(
-                    "error",
-                    "prune_loop",
-                    "break_arrow"
-                  ),
-                  canonical_conflict_policy = c(
-                    "redirect_wins",
-                    "error",
-                    "canonical_wins"
-                  ),
+                  clean_urls = TRUE,
+                  rurl_params = list(),
+                  fold_rules = "strict",
                   keep_domains = NULL,
                   exclude_domains = NULL,
                   keep_hosts = NULL,
                   exclude_hosts = NULL,
+                  self_loops = c("drop", "keep"),
+                  drop_isolates_flag = TRUE,
+                  duplicate_edge_policy = c("collapse", "count_instances"),
                   ...) {
   # `...` fills compute_salsa()'s other arguments.
   .check_unknown_args(
@@ -451,19 +417,14 @@ salsa <- function(edge_list_df,
   duplicate_edge_policy <- .match_duplicate_edge_policy(
     duplicate_edge_policy, weighted = FALSE
   )
-  duplicate_from_policy <- match.arg(duplicate_from_policy)
-  loop_handling <- match.arg(loop_handling)
-  canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
-  canonical_loop_handling <- match.arg(canonical_loop_handling)
-  canonical_conflict_policy <- match.arg(canonical_conflict_policy)
-
-  .salsa_validate_frames(
-    edge_list_df, redirects_df, canonicals_df, clean_canonical_urls,
-    canonical_from_col, canonical_to_col
+  fold_rules <- .resolve_fold_rules(
+    fold_rules, "salsa", redirects_df, canonicals_df,
+    unused = "out_of_scope"
   )
-  .validate_redirect_cols(redirects_df, redirect_from_col, redirect_to_col)
-  .validate_cleaning_flags(
-    clean_edge_urls, clean_redirect_urls, rurl_params, drop_isolates_flag
+
+  .validate_graph_inputs(
+    edge_list_df, redirects_df, canonicals_df, clean_urls, rurl_params,
+    drop_isolates_flag
   )
 
   # --- 1-4. Shared link-graph prep: clean, fold, filter, dedup, vertices ---
@@ -474,20 +435,8 @@ salsa <- function(edge_list_df,
     redirects_df = redirects_df,
     canonicals_df = canonicals_df,
     rurl_params = rurl_params,
-    clean_edge_urls = clean_edge_urls,
-    clean_redirect_urls = clean_redirect_urls,
-    clean_canonical_urls = clean_canonical_urls,
-    edge_from_col = edge_from_col,
-    edge_to_col = edge_to_col,
-    redirect_from_col = redirect_from_col,
-    redirect_to_col = redirect_to_col,
-    canonical_from_col = canonical_from_col,
-    canonical_to_col = canonical_to_col,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling,
-    canonical_conflict_policy = canonical_conflict_policy,
+    clean_urls = clean_urls,
+    fold_rules = fold_rules,
     keep_domains = keep_domains,
     exclude_domains = exclude_domains,
     keep_hosts = keep_hosts,
@@ -501,75 +450,9 @@ salsa <- function(edge_list_df,
   compute_salsa(
     edge_list_df = prep$edge_list,
     vertices_df = prep$vertices_df,
-    from_col = edge_from_col,
-    to_col = edge_to_col,
+    from_col = "from",
+    to_col = "to",
     vertex_col_name = prep$node_col,
     ...
   )
-}
-
-#' Validate salsa() data-frame arguments and the canonical cleaning flag.
-#'
-#' Runs the first block of salsa() validation in the original order (edge,
-#' redirects, canonicals data frames; `clean_canonical_urls`; canonical
-#' columns). Error-message text is preserved verbatim.
-#' @keywords internal
-#' @noRd
-.salsa_validate_frames <- function(edge_list_df,
-                                   redirects_df,
-                                   canonicals_df,
-                                   clean_canonical_urls,
-                                   canonical_from_col,
-                                   canonical_to_col) {
-  if (!is.data.frame(edge_list_df)) {
-    stop("`edge_list_df` must be a data frame.", call. = FALSE)
-  }
-  if (!is.null(redirects_df)) {
-    if (!is.data.frame(redirects_df)) {
-      stop("`redirects_df` must be a data frame or NULL.", call. = FALSE)
-    }
-  }
-  if (!is.null(canonicals_df)) {
-    if (!is.data.frame(canonicals_df)) {
-      stop("`canonicals_df` must be a data frame or NULL.", call. = FALSE)
-    }
-  }
-  if (!is.logical(clean_canonical_urls)) {
-    stop(
-      "`clean_canonical_urls` must be a single logical value.",
-      call. = FALSE
-    )
-  }
-  if (length(clean_canonical_urls) != 1) {
-    stop(
-      "`clean_canonical_urls` must be a single logical value.",
-      call. = FALSE
-    )
-  }
-  .salsa_validate_canonical_cols(
-    canonicals_df, canonical_from_col, canonical_to_col
-  )
-  invisible(NULL)
-}
-
-#' Validate that `canonicals_df` carries the required from/to columns.
-#' @keywords internal
-#' @noRd
-.salsa_validate_canonical_cols <- function(canonicals_df,
-                                           canonical_from_col,
-                                           canonical_to_col) {
-  if (is.null(canonicals_df)) {
-    return(invisible(NULL))
-  }
-  if (nrow(canonicals_df) == 0) {
-    return(invisible(NULL))
-  }
-  canonical_cols <- c(canonical_from_col, canonical_to_col)
-  if (!all(canonical_cols %in% names(canonicals_df))) {
-    stop("`canonicals_df` must have '", canonical_from_col, "' and '",
-      canonical_to_col, "' columns.",
-      call. = FALSE
-    )
-  }
-  invisible(NULL)
 }

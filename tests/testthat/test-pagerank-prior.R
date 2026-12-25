@@ -11,9 +11,9 @@ test_that("a prior lifts the favored node above its uniform PageRank", {
   edges <- make_edges()
   prior <- data.frame(url = "b", weight = 1000)
 
-  uni <- pagerank(edges, clean_edge_urls = FALSE)
+  uni <- pagerank(edges, clean_urls = FALSE)
   tipr <- suppressMessages(
-    pagerank(edges, prior_df = prior, clean_edge_urls = FALSE)
+    pagerank(edges, prior_df = prior, clean_urls = FALSE)
   )
 
   b_uni <- uni$pagerank[uni$node_name == "b"]
@@ -35,7 +35,7 @@ test_that("prior on a redirect SOURCE folds onto its target", {
   res <- suppressMessages(pagerank(
     edges,
     redirects_df = redirects, prior_df = prior,
-    clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+    clean_urls = FALSE
   ))
 
   # The folded authority lands on T, which should hold all the teleport mass.
@@ -56,8 +56,8 @@ test_that(
     # uniform fallback.
     expect_warning(
       res <- pagerank(edges,
-        prior_df = prior, clean_edge_urls = FALSE,
-        prior_verbose = TRUE
+        prior_df = prior, clean_urls = FALSE,
+        prior_rules = prior_rules(verbose = TRUE)
       ),
       "matched no vertices"
     )
@@ -66,19 +66,19 @@ test_that(
   }
 )
 
-test_that("prior_inject_unmatched surfaces orphaned authority as an isolate", {
+test_that("inject_unmatched surfaces orphaned authority as an isolate", {
   edges <- make_edges()
   prior <- data.frame(
     url = c("b", "orphan"), weight = c(10, 90)
   )
 
   without <- suppressMessages(
-    pagerank(edges, prior_df = prior, clean_edge_urls = FALSE)
+    pagerank(edges, prior_df = prior, clean_urls = FALSE)
   )
   withinj <- suppressMessages(
     pagerank(edges,
-      prior_df = prior, clean_edge_urls = FALSE,
-      prior_inject_unmatched = TRUE
+      prior_df = prior, clean_urls = FALSE,
+      prior_rules = prior_rules(inject_unmatched = TRUE)
     )
   )
 
@@ -101,7 +101,7 @@ test_that("nofollow sink is excluded from teleport (no error, scores valid)", {
   res <- suppressMessages(pagerank(
     edges,
     prior_df = prior, nofollow_col = "nofollow",
-    nofollow_action = "evaporate", clean_edge_urls = FALSE
+    nofollow_action = "evaporate", clean_urls = FALSE
   ))
   expect_false("__pr_waste_sink__" %in% res$node_name) # removed in output
   expect_true(all(res$prior_weight >= 0))
@@ -118,7 +118,7 @@ test_that("prior URLs are canonicalized with the same rurl settings as edges", {
     url = "HTTPS://x.com/a", weight = 100
   )
   res <- suppressMessages(
-    pagerank(edges, prior_df = prior, clean_edge_urls = TRUE)
+    pagerank(edges, prior_df = prior, clean_urls = TRUE)
   )
   # Some vertex received the full prior (the cleaned 'a' page).
   expect_equal(max(res$prior_weight), 1)

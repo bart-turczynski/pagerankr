@@ -28,8 +28,8 @@
 #'       nofollow, placement, origin, and link provenance. `position_index`
 #'       carries each link's reading-order rank among its source page's
 #'       content links (`1` = first), materialized from document order for
-#'       `all_outlinks` and `NA` otherwise; it feeds [pagerank()]'s
-#'       `position_col`.}
+#'       `all_outlinks` and `NA` otherwise; it feeds `position_col` in
+#'       [link_weights()].}
 #'     \item{diagnostics}{Input, eligibility, endpoint, type, origin,
 #'       Follow/Rel, and schema counts plus row-level issues.}
 #'     \item{provenance}{Export kind, source, policy, retained input-row IDs,
@@ -222,7 +222,7 @@ screaming_frog_links <- function(x,
 
 #' Reading-order position index among a source's main-content links
 #'
-#' Materializes [pagerank()]'s `position_col` at ingest, while row order is
+#' Materializes `link_weights()`'s `position_col` at ingest, while row order is
 #' still trustworthy. Rows arrive in the export's file order, so a per-source
 #' running count over the **content**-placement edges is each link's reading-
 #' order rank -- `1` for the first content link on the page, `2` for the second.

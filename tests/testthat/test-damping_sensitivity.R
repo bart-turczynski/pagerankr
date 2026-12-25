@@ -3,33 +3,34 @@ edges <- data.frame(
   to = c("B", "C", "A", "C", "A")
 )
 
-test_that("returns tidy frame keyed by (url, alpha) with documented cols", {
-  alphas <- c(0.80, 0.85, 0.90)
-  sens <- damping_sensitivity(edges, alphas = alphas, clean_edge_urls = FALSE)
+test_that("returns tidy frame keyed by (url, damping) with documented cols", {
+  values <- c(0.80, 0.85, 0.90)
+  sens <- damping_sensitivity(edges, damping = values, clean_urls = FALSE)
 
   expect_named(sens, c(
-    "url", "alpha", "score", "iters", "iters_estimate", "residual", "converged"
+    "url", "damping", "score", "iters", "iters_estimate", "residual",
+    "converged"
   ))
-  # One block of rows per alpha; every node appears at every alpha.
+  # One block of rows per damping factor, and every node appears in each.
   n_nodes <- length(unique(edges$from)) +
     length(setdiff(edges$to, edges$from))
-  expect_identical(sort(unique(sens$alpha)), sort(alphas))
-  expect_equal(as.numeric(table(sens$alpha)), rep(n_nodes, length(alphas)))
+  expect_identical(sort(unique(sens$damping)), sort(values))
+  expect_equal(as.numeric(table(sens$damping)), rep(n_nodes, length(values)))
 
-  # Scores sum to 1 within each alpha (uniform teleport, no leakage here).
-  sums <- tapply(sens$score, sens$alpha, sum)
-  expect_equal(as.numeric(sums), rep(1, length(alphas)), tolerance = 1e-8)
+  # Scores sum to 1 within each block (uniform teleport, no leakage here).
+  sums <- tapply(sens$score, sens$damping, sum)
+  expect_equal(as.numeric(sums), rep(1, length(values)), tolerance = 1e-8)
 })
 
-test_that("sorted by alpha ascending then score descending", {
+test_that("sorted by damping ascending then score descending", {
   sens <- damping_sensitivity(
     edges,
-    alphas = c(0.90, 0.75),
-    clean_edge_urls = FALSE
+    damping = c(0.90, 0.75),
+    clean_urls = FALSE
   )
-  expect_identical(sens$alpha, sort(sens$alpha))
-  for (a in unique(sens$alpha)) {
-    block <- sens$score[sens$alpha == a]
+  expect_identical(sens$damping, sort(sens$damping))
+  for (a in unique(sens$damping)) {
+    block <- sens$score[sens$damping == a]
     expect_identical(block, sort(block, decreasing = TRUE))
   }
 })
@@ -37,32 +38,32 @@ test_that("sorted by alpha ascending then score descending", {
 test_that("default solver leaves iters NA but populates iters_estimate", {
   sens <- damping_sensitivity(
     edges,
-    alphas = c(0.85, 0.95),
-    clean_edge_urls = FALSE
+    damping = c(0.85, 0.95),
+    clean_urls = FALSE
   )
   expect_true(all(is.na(sens$iters))) # PRPACK exposes no iteration count
   expect_true(all(is.finite(sens$iters_estimate)))
-  # The estimate climbs as alpha approaches 1.
-  est_85 <- unique(sens$iters_estimate[sens$alpha == 0.85])
-  est_95 <- unique(sens$iters_estimate[sens$alpha == 0.95])
+  # The estimate climbs as damping approaches 1.
+  est_85 <- unique(sens$iters_estimate[sens$damping == 0.85])
+  est_95 <- unique(sens$iters_estimate[sens$damping == 0.95])
   expect_gt(est_95, est_85)
 })
 
 test_that("ARPACK solver populates the empirical iteration count", {
   sens <- suppressMessages(damping_sensitivity(
     edges,
-    alphas = c(0.85, 0.95),
+    damping = c(0.85, 0.95),
     algo = "arpack",
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   ))
   expect_false(anyNA(sens$iters))
   expect_true(all(sens$iters >= 1L))
   expect_true(all(sens$converged))
-  for (a in unique(sens$alpha)) {
+  for (a in unique(sens$damping)) {
     ref <- pagerank(
-      edges, damping = a, algo = "arpack", clean_edge_urls = FALSE
+      edges, damping = a, algo = "arpack", clean_urls = FALSE
     )
-    block <- sens[sens$alpha == a, ]
+    block <- sens[sens$damping == a, ]
     expect_equal(block$score[match(ref$node_name, block$url)], ref$pagerank,
                  tolerance = 1e-10)
     conv <- attr(ref, "convergence")
@@ -71,15 +72,15 @@ test_that("ARPACK solver populates the empirical iteration count", {
   }
 })
 
-test_that("convergence summary attribute has one row per alpha", {
-  alphas <- c(0.75, 0.85, 0.95)
-  sens <- damping_sensitivity(edges, alphas = alphas, clean_edge_urls = FALSE)
+test_that("convergence summary attribute has one row per damping factor", {
+  values <- c(0.75, 0.85, 0.95)
+  sens <- damping_sensitivity(edges, damping = values, clean_urls = FALSE)
   summ <- attr(sens, "convergence")
 
   expect_s3_class(summ, "data.frame")
-  expect_identical(summ$alpha, alphas)
+  expect_identical(summ$damping, values)
   expect_named(summ, c(
-    "alpha", "algo", "iters", "iters_estimate", "residual", "tol",
+    "damping", "algo", "iters", "iters_estimate", "residual", "tol",
     "converged", "n_nodes"
   ))
   expect_true(all(summ$residual < 1e-8)) # direct solve is exact
@@ -88,15 +89,15 @@ test_that("convergence summary attribute has one row per alpha", {
 test_that("forwards pagerank() arguments (e.g. reverse) through ...", {
   fwd <- damping_sensitivity(
     edges,
-    alphas = 0.85,
+    damping = 0.85,
     reverse = TRUE,
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   ref <- pagerank(
     edges,
     damping = 0.85,
     reverse = TRUE,
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   m <- merge(
     fwd[, c("url", "score")],
@@ -106,54 +107,58 @@ test_that("forwards pagerank() arguments (e.g. reverse) through ...", {
   expect_equal(m$score, m$ref_score, tolerance = 1e-10)
 })
 
-test_that("duplicate alphas are dropped", {
+test_that("duplicate values are dropped", {
   sens <- damping_sensitivity(
     edges,
-    alphas = c(0.85, 0.85, 0.90),
-    clean_edge_urls = FALSE
+    damping = c(0.85, 0.85, 0.90),
+    clean_urls = FALSE
   )
-  expect_identical(sort(unique(sens$alpha)), c(0.85, 0.90))
+  expect_identical(sort(unique(sens$damping)), c(0.85, 0.90))
   expect_identical(nrow(attr(sens, "convergence")), 2L)
 })
 
 test_that("input validation", {
   expect_error(damping_sensitivity("nope"), "must be a data frame")
   expect_error(
-    damping_sensitivity(edges, alphas = numeric(0)),
+    damping_sensitivity(edges, damping = numeric(0)),
     "non-empty numeric"
   )
   expect_error(
-    damping_sensitivity(edges, alphas = c(0.5, NA)),
+    damping_sensitivity(edges, damping = c(0.5, NA)),
     "no missing values"
   )
   expect_error(
-    damping_sensitivity(edges, alphas = c(0.5, 1)),
+    damping_sensitivity(edges, damping = c(0.5, 1)),
     "strictly between 0 and 1"
   )
   expect_error(
-    damping_sensitivity(edges, alphas = c(0, 0.5)),
+    damping_sensitivity(edges, damping = c(0, 0.5)),
     "strictly between 0 and 1"
   )
-  expect_error(
-    damping_sensitivity(edges, damping = 0.9),
-    "Do not pass `damping`"
-  )
+})
+
+test_that("one damping factor gives the scores of pagerank()", {
+  sens <- damping_sensitivity(edges, damping = 0.9, clean_urls = FALSE)
+  pr <- pagerank(edges, damping = 0.9, clean_urls = FALSE)
+  expect_identical(unique(sens$damping), 0.9)
+  expect_identical(sens$score, pr$pagerank[match(sens$url, pr$node_name)])
 })
 
 test_that("empty graph yields an empty tidy frame with correct columns", {
   empty <- data.frame(
     from = character(0), to = character(0)
   )
-  sens <- damping_sensitivity(empty, alphas = c(0.85, 0.95))
+  sens <- damping_sensitivity(empty, damping = c(0.85, 0.95))
   expect_identical(nrow(sens), 0L)
   expect_named(sens, c(
-    "url", "alpha", "score", "iters", "iters_estimate", "residual", "converged"
+    "url", "damping", "score", "iters", "iters_estimate", "residual",
+    "converged"
   ))
-  # Summary still reports one row per alpha (with n_nodes = 0).
+  # Summary still reports one row per damping factor (with n_nodes = 0).
   expect_identical(attr(sens, "convergence")$n_nodes, c(0L, 0L))
 })
 
-test_that("a sweep prepares once and diagnoses each distinct alpha", {
+test_that("a sweep prepares once and diagnoses each distinct damping factor", {
   count <- new.env()
   count$preparations <- 0L
   count$diagnostics <- 0L
@@ -170,36 +175,36 @@ test_that("a sweep prepares once and diagnoses each distinct alpha", {
     }
   )
 
-  damping_sensitivity(edges, c(0.99, 0.6, 0.6), clean_edge_urls = FALSE)
+  damping_sensitivity(edges, c(0.99, 0.6, 0.6), clean_urls = FALSE)
   expect_identical(count$preparations, 1L)
   expect_identical(count$diagnostics, 2L)
-  pagerank_stability(edges, c(0.99, 0.6), clean_edge_urls = FALSE)
+  pagerank_stability(edges, c(0.99, 0.6), clean_urls = FALSE)
   expect_identical(count$preparations, 2L)
   expect_identical(count$diagnostics, 5L)
 
   # Options outside the supported set still reach the public wrapper.
   damping_sensitivity(
-    edges, c(0.6, 0.8), clean_edge_urls = FALSE, pr_value_col = "value"
+    edges, c(0.6, 0.8), clean_urls = FALSE, pr_value_col = "value"
   )
   expect_identical(count$preparations, 4L)
 })
 
 test_that("projected sweeps retain full diagnostics and scores by name", {
   opts <- list(
-    clean_edge_urls = FALSE, vids = c("C", "A"),
+    clean_urls = FALSE, vids = c("C", "A"),
     status_df = data.frame(url = "B", status_code = 404),
     prior_df = data.frame(url = c("C", "A"), weight = c(1, 3)),
-    prior_verbose = FALSE
+    prior_rules = prior_rules(verbose = FALSE)
   )
-  alphas <- c(0.65, 0.85, 0.999)
-  sens <- do.call(damping_sensitivity, c(list(edges, rev(alphas)), opts))
+  values <- c(0.65, 0.85, 0.999)
+  sens <- do.call(damping_sensitivity, c(list(edges, rev(values)), opts))
   summary <- attr(sens, "convergence")
-  expect_identical(summary$alpha, alphas)
-  for (i in seq_along(alphas)) {
-    a <- alphas[i]
+  expect_identical(summary$damping, values)
+  for (i in seq_along(values)) {
+    a <- values[i]
     ref <- do.call(pagerank, c(list(edges, damping = a), opts))
     conv <- attr(ref, "convergence")
-    block <- sens[sens$alpha == a, ]
+    block <- sens[sens$damping == a, ]
     ord <- order(-ref$pagerank, ref$node_name)
     expect_identical(block$url, ref$node_name[ord])
     expect_equal(block$score[match(ref$node_name, block$url)], ref$pagerank,
@@ -220,7 +225,7 @@ test_that("projected sweeps retain full diagnostics and scores by name", {
 test_that("preparation and solver warnings repeat in standalone order", {
   query <- edges
   query$from[1] <- "A?x"
-  alphas <- c(0.7, 0.999)
+  values <- c(0.7, 0.999)
   capture <- function(expr) {
     seen <- new.env()
     seen$warnings <- character()
@@ -231,13 +236,15 @@ test_that("preparation and solver warnings repeat in standalone order", {
     list(value = value, warnings = seen$warnings)
   }
   for (args in list(
-    list(edges, clean_edge_urls = FALSE, vids = "Z"),
-    list(query, clean_edge_urls = FALSE, vids = "Z")
+    list(edges, clean_urls = FALSE, vids = "Z"),
+    list(query, clean_urls = FALSE, vids = "Z")
   )) {
-    refs <- capture(lapply(alphas, function(a) {
+    refs <- capture(lapply(values, function(a) {
       do.call(pagerank, c(args, list(damping = a)))
     }))
-    got <- capture(do.call(damping_sensitivity, c(args, list(alphas = alphas))))
+    got <- capture(
+      do.call(damping_sensitivity, c(args, list(damping = values)))
+    )
     expect_length(refs$warnings, if (identical(args[[1]], query)) 4L else 2L)
     expect_identical(got$warnings, refs$warnings)
     expect_identical(nrow(got$value), 0L)

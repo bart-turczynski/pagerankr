@@ -10,9 +10,10 @@ align_prior_to_vertices(
   prior_url_col = "url",
   prior_weight_col = "weight",
   transform = c("none", "log", "percentile", "minmax", "zipf", "rank_linear"),
-  alpha = 0,
+  uniform_share = 0,
   exclude_nodes = character(0),
-  verbose = TRUE
+  verbose = TRUE,
+  ...
 )
 }
 \arguments{
@@ -47,20 +48,19 @@ teleport mass. Passed to \code{\link[=transform_weights]{transform_weights()}}; 
 applied only to vertices that actually carry authority; vertices with no
 prior contribute zero to the authority component.}
 
-\item{alpha}{Numeric in \code{[0, 1]}, the mixture weight between a uniform
-teleport and the authority-weighted teleport:
-\code{p = alpha * uniform + (1 - alpha) * authority_share}.
-\code{alpha = 0} (default) is pure authority teleport (pages with no
-external authority get no teleport mass, though they still receive rank
-via inlinks);
-\code{alpha = 1} reproduces standard uniform PageRank. \code{alpha} is a
-smoothing knob, \emph{not} a dead-node mechanism — isolate/self-loop
-handling owns dead nodes.}
+\item{uniform_share}{Numeric in \code{[0, 1]}, the share \code{u} of the
+teleport that is spread evenly; the rest follows the authority:
+\code{p = u * uniform + (1 - u) * authority_share}. \code{0} (default)
+is pure authority teleport (pages with no external authority get no
+teleport mass, though they still receive rank via inlinks); \code{1}
+reproduces standard uniform PageRank. It is a smoothing knob, \emph{not}
+a dead-node mechanism — isolate/self-loop handling owns dead nodes.}
 
 \item{exclude_nodes}{Character vector of vertex names that must receive
 \strong{zero} teleport in both components: the synthetic sinks
 (e.g. \code{"__pr_waste_sink__"}) and, when \code{\link[=pagerank]{pagerank()}} runs with
-\code{prior_exclude_waste = TRUE}, the collect-but-cannot-pass class
+\code{exclude_waste = TRUE} in \code{\link[=prior_rules]{prior_rules()}} (its default), the
+collect-but-cannot-pass class
 (noindex / robots-blocked / response-dead). Excluded vertices still receive
 rank through their inlinks; only their teleport share is removed.}
 
@@ -68,14 +68,17 @@ rank through their inlinks; only their teleport share is removed.}
 \code{message()} (vertices receiving authority, unmatched prior URLs and
 their dropped weight, and the realized uniform mass fraction). Default
 \code{TRUE}.}
+
+\item{...}{Not used. The argument name \code{alpha}, from before version
+0.2.0, stops with its new name.}
 }
 \value{
 A numeric vector the same length as \code{vertex_names}, in the same
 order, summing to 1 (suitable for
 \code{igraph::page_rank(personalized = )}).
 Excluded vertices get exactly 0. If the prior matches no vertex and
-\code{alpha = 0}, the function falls back to a uniform vector over the
-non-excluded vertices and warns.
+\code{uniform_share = 0}, the function falls back to a uniform vector over
+the non-excluded vertices and warns.
 }
 \description{
 Builds a personalization / teleport vector for
@@ -95,11 +98,11 @@ directly only when your prior URLs already match \code{vertex_names}.
 Alignment proceeds as: sum raw weights per URL -> match onto
 \code{vertex_names} (unmatched vertices get raw 0) -> apply \code{transform}
 to the vertices that carry authority -> normalize to an authority share ->
-mix with a uniform-over-real-vertices vector via \code{alpha} -> normalize to
-sum 1. Because \code{igraph} re-normalizes the personalization vector
-internally, only the \emph{relative} weights matter; normalization here is
-for interpretability and to make \code{alpha} and \code{exclude_nodes} behave
-predictably.
+mix with a uniform-over-real-vertices vector by \code{uniform_share} ->
+normalize to sum 1. Because \code{igraph} re-normalizes the personalization
+vector internally, only the \emph{relative} weights matter; normalization
+here is for interpretability and to make \code{uniform_share} and
+\code{exclude_nodes} behave predictably.
 }
 \examples{
 v <- c("https://x/a", "https://x/b", "https://x/c", "__pr_waste_sink__")
@@ -119,7 +122,7 @@ align_prior_to_vertices(v, prior,
 )
 # Authority-tilted uniform (every real page keeps a baseline)
 align_prior_to_vertices(v, prior,
-  alpha = 0.15,
+  uniform_share = 0.15,
   exclude_nodes = "__pr_waste_sink__", verbose = FALSE
 )
 }

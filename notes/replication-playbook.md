@@ -58,7 +58,7 @@ they can be stated explicitly in a writeup rather than left implicit.
 | `duplicate_edge_policy` | `"collapse"` | five links A→B are one editorial decision |
 | `drop_isolates_flag` | `TRUE` | unlinked nodes distort teleport mass |
 | `nofollow_action` | `"evaporate"` | see gotcha 4 |
-| `out_of_scope_fold` | `"relabel"` | see gotcha 1 — **check this one** |
+| `out_of_scope` in `fold_rules()` | `"relabel"` | see gotcha 1 — **check this one** |
 
 Setting `eps` or `niter` silently switches the solver to `arpack`, because
 `prpack` has no convergence knobs. If you did not mean to change solver, do not
@@ -76,7 +76,7 @@ belong in the graph only if you are deliberately measuring outbound leakage.
 - **Full graph** — every link. This is what a naive audit produces, and on most
   template-driven sites it is mostly a readout of the navigation. Expect it to
   be nearly flat and nearly immovable.
-- **Editorial graph** — `accepted_placements = "Content"`. Links a human chose
+- **Editorial graph** — `link_weights(accepted_placements = "Content")`. Links a human chose
   on that page.
 
 The two answer different questions and routinely disagree. On the case-study

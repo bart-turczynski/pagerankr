@@ -145,7 +145,7 @@ describe("the explorer's graph", {
   })
 
   it("uses the current settings for the scores of a file", {
-    raw <- suppressWarnings(pagerank(crawled_links, clean_edge_urls = FALSE))
+    raw <- suppressWarnings(pagerank(crawled_links, clean_urls = FALSE))
     in_explorer(crawled_links, NULL, {
       session$setInputs(pr_file = explorer_csv(raw), clean_urls = FALSE)
       expect_graph_matches_table(graph_obj(), raw)
@@ -177,6 +177,18 @@ describe("the explorer's graph", {
       session$setInputs(edges_file = explorer_csv(crawled_links))
       expect_equal(pr_data(), scores, ignore_attr = TRUE)
       expect_graph_matches_table(graph_obj(), scores)
+    })
+  })
+})
+
+describe("the explorer's redirect audit", {
+  it("reads the redirects as from and to, and the links as mapped", {
+    links <- stats::setNames(crawled_links, c("Source", "Destination"))
+    redirects <- rbind(old_page, list("https://e.com/gone", "https://e.com/"))
+    in_explorer(links, redirects, from = "Source", to = "Destination", {
+      report <- output$audit_report
+      expect_match(report, "Total rules (after NA removal): 2", fixed = TRUE)
+      expect_match(report, "(not in edge list): 1", fixed = TRUE)
     })
   })
 })

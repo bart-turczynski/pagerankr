@@ -11,8 +11,32 @@ source(test_path("fixtures", "pagerank-pipeline-cases.R"), local = TRUE)
 pp_goldens <- readRDS(test_path("fixtures", "pagerank-pipeline-goldens.rds"))
 
 describe("the exported signatures", {
-  it("keeps the formals of pagerank() and compute_pagerank()", {
-    expect_identical(formals(pagerank), pp_goldens$formals_pagerank)
+  it("keeps the arguments of pagerank(), hits() and salsa() in order", {
+    graph <- c(
+      "edge_list_df", "redirects_df", "canonicals_df", "clean_urls",
+      "rurl_params"
+    )
+    scope <- c(
+      "keep_domains", "exclude_domains", "keep_hosts", "exclude_hosts",
+      "self_loops", "drop_isolates_flag"
+    )
+    expect_named(formals(pagerank), c(
+      graph[1:3], "indexability_df", "status_df", "prior_df", graph[4:5],
+      "fold_rules", scope, "reverse", "weight_col", "link_weights",
+      "duplicate_edge_policy",
+      "nofollow_col", "nofollow_action", "robots_blocked_action",
+      "prior_rules", "damping", "algo", "eps", "niter", "...", "preset"
+    ))
+    expect_named(formals(hits), c(
+      graph, "fold_rules", scope, "weight_col", "duplicate_edge_policy",
+      "scale", "..."
+    ))
+    expect_named(formals(salsa), c(
+      graph, "fold_rules", scope, "duplicate_edge_policy", "..."
+    ))
+  })
+
+  it("keeps the formals of compute_pagerank()", {
     expect_identical(
       formals(compute_pagerank), pp_goldens$formals_compute_pagerank
     )
@@ -24,8 +48,7 @@ describe("the characterized cases", {
 
   it("covers every golden case and no other", {
     golden_cases <- setdiff(
-      names(pp_goldens),
-      c("formals_pagerank", "formals_compute_pagerank")
+      names(pp_goldens), "formals_compute_pagerank"
     )
     expect_named(cases, golden_cases)
   })
@@ -142,30 +165,5 @@ describe("the prepared graph", {
     expect_identical(
       subset$pagerank, full$pagerank[match(c("D", "A"), full$node_name)]
     )
-  })
-
-  it("leaves the prior names and verbose unevaluated without a prior", {
-    expect_no_error(pp_pr(
-      prior_url_col = stop("forced"), prior_weight_col = stop("forced"),
-      prior_verbose = stop("forced")
-    ))
-  })
-
-  it("keeps no frame of the preparation alive in the unforced prior", {
-    # serialize() hands every environment it writes to the refhook: the
-    # unforced promises' environments among them, without forcing them.
-    prior <- pp_prepared("pr_plain")$prior
-    seen <- new.env(parent = emptyenv())
-    seen$envs <- list()
-    invisible(serialize(prior, NULL, refhook = function(env) {
-      seen$envs[[length(seen$envs) + 1]] <- env
-      NULL
-    }))
-    holds <- function(name) {
-      any(vapply(seen$envs, exists, logical(1), x = name, inherits = FALSE))
-    }
-    expect_false(holds(".fold"))
-    expect_false(holds("current_edge_list"))
-    expect_true(holds(".pr_matched_call"))
   })
 })

@@ -39,8 +39,9 @@ footer:
 
 articles:
   - title: "Getting started"
-    desc: "Read this first: the full pipeline from an edge list to a scored graph."
+    desc: "Score a crawl from CSV files, then the full pipeline step by step."
     contents:
+      - csv-crawl
       - pagerankr-usage
 
   - title: "Worked example"
@@ -69,6 +70,9 @@ reference:
     desc: "Calculate, compare, tune, and inspect PageRank scores."
     contents:
       - pagerank
+      - fold_rules
+      - link_weights
+      - prior_rules
       - pr_preset
       - compute_pagerank
       - pagerank_grid

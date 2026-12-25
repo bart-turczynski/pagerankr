@@ -322,8 +322,9 @@ view <- function(crawl, ...) {
   scores[grepl("reviews-microsite", scores$node_name, fixed = TRUE), ]
 }
 
-before <- view("reviews-microsite-before", accepted_placements = "Content")
-after  <- view("reviews-microsite-after",  accepted_placements = "Content")
+in_body <- link_weights(accepted_placements = "Content")
+before <- view("reviews-microsite-before", link_weights = in_body)
+after  <- view("reviews-microsite-after",  link_weights = in_body)
 
 pr_gini(before$pagerank)     # 0.715
 pr_entropy(before$pagerank)  # 2.70

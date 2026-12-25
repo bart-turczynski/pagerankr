@@ -18,10 +18,9 @@ named bundle of those arguments describing one recurring \emph{view} of the link
 graph, so a view is a one-liner instead of a hand-assembled argument list.
 }
 \details{
-\code{pr_preset()} returns the bundle as a plain named list, so it is
-inspectable (print it to audit exactly what a preset does) and spliceable
-(\code{do.call(pagerank, c(list(edges), pr_preset("raw")))}). Passing the name
-directly -- \code{pagerank(edges, preset = "raw")} -- is equivalent.
+\code{pr_preset()} returns the bundle as a plain named list. Print it to see
+exactly what a preset does, or change it and pass the result as \code{preset}.
+\code{pagerank(edges, preset = "raw")} and \code{pagerank(edges, preset = pr_preset("raw"))} are the same.
 }
 \section{Presets}{
 
@@ -33,21 +32,6 @@ votes like any other), and fold-map entries pointing at uncrawled
 targets are dropped rather than relabeling crawled pages onto phantom
 vertices. This is the faithful baseline to compare every other view
 against.}
-\item{\code{"declared"}}{The graph after honoring the signals the site
-\emph{declares}: \code{rel=nofollow} evaporates, declared canonical/redirect
-targets are followed even when they were not crawled, robots-blocked
-pages keep the authority they collect, and self loops and isolates are
-dropped. This is a \strong{pure pin of the package defaults} -- it changes
-nothing about how \code{\link[=pagerank]{pagerank()}} behaves today. Its value is that it
-\emph{states} the default view: a run made with \code{preset = "declared"} is a
-recorded, auditable claim about which view was intended, and it stays
-pinned to the bundle as documented even if a future default moves. Note
-that the declared \strong{data} (\code{redirects_df}, \code{canonicals_df},
-\code{indexability_df}) still has to be supplied by the caller -- a preset
-sets policy, never data.}
-\item{\code{"reversed"}}{Sets \code{reverse = TRUE} to compute CheiRank.
-Both \code{\link[=cheirank]{cheirank()}} and \code{\link[=topic_feeder_pagerank]{topic_feeder_pagerank()}} already reverse
-the graph, so this preset leaves their scores unchanged.}
 \item{\code{"content"}}{Weights edges by the page region they were found in:
 links in the main content keep their full vote, while links in
 navigation, header, footer and aside are discounted to a tenth. Site
@@ -59,15 +43,14 @@ deletion, and dropping most of the graph would also manufacture isolates
 and dangling pages. All five placement terms are named explicitly, so
 this is a complete recipe rather than a partial adjustment.
 
-This preset sets policy; the \emph{data} is \code{placement_col}, which the caller
-must supply (it errors otherwise). \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}} supplies
-it from the bundle, so \code{preset = "content"} works there directly.}
+This preset sets policy. The \emph{data} is the column with the regions, which
+you name: \code{link_weights = link_weights(placement_col = "region")}. Without
+it the call stops. \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}} names the bundle's own
+column, so \code{preset = "content"} works there directly.}
 }
 
-Presets are not composable with one another -- \code{preset} takes a single
-bundle. \code{"content"} sets only placement weights and leaves every graph
-hygiene knob at its default, which \emph{is} the \code{"declared"} view, so the two do
-not need to be combined.
+\code{preset} takes a single bundle. \code{"content"} sets only \code{placement_weights} in
+\code{\link[=link_weights]{link_weights()}} and leaves everything else at its default.
 }
 
 \section{Provenance}{
@@ -92,6 +75,12 @@ argument is never silently overridden:
 pagerank(edges, preset = "raw", nofollow_action = "drop")  # "drop" wins
 }\if{html}{\out{</div>}}
 
+In a settings object, from \code{\link[=fold_rules]{fold_rules()}}, \code{\link[=link_weights]{link_weights()}} or
+\code{\link[=prior_rules]{prior_rules()}}, the rule holds setting by setting: the ones you name win,
+and the preset fills the others. \code{link_weights = NULL} names none, so the
+preset's weights stay; \code{link_weights(placement_weights = NULL)} turns them
+off.
+
 This holds through the wrappers that forward \code{...} to \code{\link[=pagerank]{pagerank()}}
 (\code{\link[=cheirank]{cheirank()}}, \code{\link[=trustrank]{trustrank()}}, \code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}},
 \code{\link[=topic_feeder_pagerank]{topic_feeder_pagerank()}}, \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}), with one
@@ -101,7 +90,7 @@ cannot change them.
 
 \examples{
 pr_preset("raw")
-pr_preset("declared")
+pr_preset("content")
 
 edges <- data.frame(from = c("A", "B"), to = c("B", "C"))
 
@@ -119,7 +108,11 @@ placed <- data.frame(
   to = c("B", "C", "A", "A"),
   region = c("content", "footer", "content", "content")
 )
-pagerank(placed, preset = "content", placement_col = "region")
+pagerank(
+  placed,
+  preset = "content",
+  link_weights = link_weights(placement_col = "region")
+)
 }
 \seealso{
 \code{vignette("presets")} for each preset's full expansion, worked

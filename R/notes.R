@@ -58,7 +58,8 @@
     " to a URL that is not in the link graph, such as ",
     oos$oos_targets[renamed][1L], ". Usually that URL was not crawled. ",
     "Such a page takes that name, and pages that share one are merged. ",
-    "`out_of_scope_fold = \"keep\"` keeps the crawled URLs, and so does ",
+    "`fold_rules = fold_rules(out_of_scope = \"keep\")` keeps the crawled ",
+    "URLs, and so does ",
     "`apply_canonicals = FALSE` for a Screaming Frog bundle."
   )
 }
@@ -79,8 +80,9 @@
   .pr_note(
     "prior_share",
     n, " of ", sum(eligible), " pages get no starting share: the prior has no ",
-    "weight for them and `prior_alpha` is 0. They score only what other ",
-    "pages pass to them, which can be 0. Set `prior_alpha` above 0 to give ",
-    "these pages a share."
+    "weight for them and the uniform share is 0. They score only what other ",
+    "pages pass to them, which can be 0. To give these pages a share, set it ",
+    "above 0: `uniform_share` in `prior_rules()`, or `prior_uniform_share` in ",
+    "`compute_pagerank()`."
   )
 }

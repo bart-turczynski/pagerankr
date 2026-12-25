@@ -1,8 +1,8 @@
-# Tests for scope-aware folding (out_of_scope_fold, PAGE-ttlaxjkw).
+# Tests for scope-aware folding (out_of_scope, PAGE-ttlaxjkw).
 # An "out-of-scope fold" is a composed fold-map entry whose TARGET is not a
 # crawled node; folding it relabels a crawled page onto a phantom vertex.
 
-describe("out_of_scope_fold policy", {
+describe("the rule out_of_scope", {
   # Crawled node set = {x, y, a, z}. The canonical a -> c points at the
   # uncrawled c, so a -> c is an out-of-scope fold.
   edges <- data.frame(
@@ -16,7 +16,7 @@ describe("out_of_scope_fold policy", {
       canonicals_df = can, drop_isolates_flag = FALSE
     )
     pr_relabel <- pagerank(edges,
-      canonicals_df = can, out_of_scope_fold = "relabel",
+      canonicals_df = can, fold_rules = fold_rules(out_of_scope = "relabel"),
       drop_isolates_flag = FALSE
     )
     # Default equals explicit "relabel".
@@ -29,7 +29,7 @@ describe("out_of_scope_fold policy", {
 
   it("keep: crawled source retains its as-crawled identity", {
     pr_keep <- pagerank(edges,
-      canonicals_df = can, out_of_scope_fold = "keep",
+      canonicals_df = can, fold_rules = fold_rules(out_of_scope = "keep"),
       drop_isolates_flag = FALSE
     )
     nodes <- pr_keep[[1]]
@@ -44,8 +44,9 @@ describe("out_of_scope_fold policy", {
     # on a (not on the dropped phantom c).
     prior <- data.frame(url = "http://a/", weight = 100)
     pr_keep <- pagerank(edges,
-      canonicals_df = can, out_of_scope_fold = "keep",
-      prior_df = prior, prior_alpha = 0, prior_verbose = FALSE,
+      canonicals_df = can, fold_rules = fold_rules(out_of_scope = "keep"),
+      prior_df = prior,
+      prior_rules = prior_rules(uniform_share = 0, verbose = FALSE),
       drop_isolates_flag = FALSE
     )
     pw <- pr_keep$prior_weight[pr_keep[[1]] == "http://a/"]
@@ -66,7 +67,7 @@ describe("out_of_scope_fold policy", {
       to   = c("http://z/", "http://out/")
     )
     pr_keep <- pagerank(edges2,
-      canonicals_df = can2, out_of_scope_fold = "keep",
+      canonicals_df = can2, fold_rules = fold_rules(out_of_scope = "keep"),
       drop_isolates_flag = FALSE
     )
     nodes <- pr_keep[[1]]
@@ -80,7 +81,7 @@ describe("out_of_scope_fold policy", {
 
   it("leak: routes the out-of-scope source's inbound equity out of the graph", {
     pr_leak <- pagerank(edges,
-      canonicals_df = can, out_of_scope_fold = "leak",
+      canonicals_df = can, fold_rules = fold_rules(out_of_scope = "leak"),
       drop_isolates_flag = FALSE
     )
     nodes <- pr_leak[[1]]
@@ -94,7 +95,7 @@ describe("out_of_scope_fold policy", {
     # so its only mass is teleport -- strictly less than under relabel/keep,
     # where a passes equity to z.
     pr_keep <- pagerank(edges,
-      canonicals_df = can, out_of_scope_fold = "keep",
+      canonicals_df = can, fold_rules = fold_rules(out_of_scope = "keep"),
       drop_isolates_flag = FALSE
     )
     z_leak <- pr_leak[[2]][pr_leak[[1]] == "http://z/"]
@@ -105,7 +106,7 @@ describe("out_of_scope_fold policy", {
   it("leak: records the leaked mass and reconciles the mass accounting", {
     audit <- attr(
       pagerank(edges,
-        canonicals_df = can, out_of_scope_fold = "leak",
+        canonicals_df = can, fold_rules = fold_rules(out_of_scope = "leak"),
         drop_isolates_flag = FALSE
       ),
       "transition_audit"
@@ -127,7 +128,7 @@ describe("out_of_scope_fold policy", {
     can_in <- data.frame(from = "http://y/", to = "http://a/")
     audit <- attr(
       pagerank(edges,
-        canonicals_df = can_in, out_of_scope_fold = "leak",
+        canonicals_df = can_in, fold_rules = fold_rules(out_of_scope = "leak"),
         drop_isolates_flag = FALSE
       ),
       "transition_audit"
@@ -147,7 +148,7 @@ describe("transition_audit fold section", {
   it("reports the out-of-scope count and list under relabel", {
     audit <- attr(
       pagerank(edges,
-        canonicals_df = can, out_of_scope_fold = "relabel",
+        canonicals_df = can, fold_rules = fold_rules(out_of_scope = "relabel"),
         drop_isolates_flag = FALSE
       ),
       "transition_audit"
@@ -164,7 +165,7 @@ describe("transition_audit fold section", {
   it("reports the same diagnostics but skipped=TRUE under keep", {
     audit <- attr(
       pagerank(edges,
-        canonicals_df = can, out_of_scope_fold = "keep",
+        canonicals_df = can, fold_rules = fold_rules(out_of_scope = "keep"),
         drop_isolates_flag = FALSE
       ),
       "transition_audit"
@@ -178,7 +179,7 @@ describe("transition_audit fold section", {
   it("reports policy == 'leak' and applied == TRUE under leak", {
     audit <- attr(
       pagerank(edges,
-        canonicals_df = can, out_of_scope_fold = "leak",
+        canonicals_df = can, fold_rules = fold_rules(out_of_scope = "leak"),
         drop_isolates_flag = FALSE
       ),
       "transition_audit"

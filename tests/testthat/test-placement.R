@@ -13,17 +13,23 @@ describe("pagerank() placement arguments", {
   it("is a no-op when placement_col is not supplied", {
     edges <- placement_edges()
     expect_equal(
-      pagerank(edges, prior_verbose = FALSE),
-      pagerank(edges, placement_col = NULL, prior_verbose = FALSE)
+      pagerank(edges, prior_rules = prior_rules(verbose = FALSE)),
+      pagerank(
+        edges,
+        link_weights = link_weights(placement_col = NULL),
+        prior_rules = prior_rules(verbose = FALSE)
+      )
     )
   })
 
   it("filters to accepted_placements", {
     result <- pagerank(
       placement_edges(),
-      placement_col = "region",
-      accepted_placements = c("content", "aside"),
-      prior_verbose = FALSE
+      link_weights = link_weights(
+        placement_col = "region",
+        accepted_placements = c("content", "aside")
+      ),
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     audit <- attr(result, "transition_audit")
@@ -39,11 +45,13 @@ describe("pagerank() placement arguments", {
   it("weights edges by region and records it as the weight column", {
     result <- pagerank(
       placement_edges(),
-      placement_col = "region",
-      placement_weights = c(
-        content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1
+      link_weights = link_weights(
+        placement_col = "region",
+        placement_weights = c(
+          content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1
+        )
       ),
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     audit <- attr(result, "transition_audit")
@@ -57,14 +65,18 @@ describe("pagerank() placement arguments", {
     weights <- c(content = 1, nav = 0.1, header = 0.1, footer = 0.1)
     by_placement <- pagerank(
       edges,
-      placement_col = "region",
-      placement_weights = weights,
-      prior_verbose = FALSE
+      link_weights = link_weights(
+        placement_col = "region",
+        placement_weights = weights
+      ),
+      prior_rules = prior_rules(verbose = FALSE)
     )
     edges$w <- unname(ifelse(
       edges$region %in% names(weights), weights[edges$region], 1
     ))
-    by_hand <- pagerank(edges, weight_col = "w", prior_verbose = FALSE)
+    by_hand <- pagerank(
+      edges, weight_col = "w", prior_rules = prior_rules(verbose = FALSE)
+    )
 
     attr(by_placement, "transition_audit") <- NULL
     attr(by_hand, "transition_audit") <- NULL
@@ -77,9 +89,11 @@ describe("pagerank() placement arguments", {
     edges <- placement_edges()
     result <- pagerank(
       edges,
-      placement_col = "region",
-      placement_weights = c(nav = 0.1),
-      prior_verbose = FALSE
+      link_weights = link_weights(
+        placement_col = "region",
+        placement_weights = c(nav = 0.1)
+      ),
+      prior_rules = prior_rules(verbose = FALSE)
     )
     expect_s3_class(result, "data.frame")
 
@@ -112,35 +126,53 @@ describe("pagerank() placement arguments", {
   it("rejects the vocabulary being stretched", {
     edges <- placement_edges()
     expect_error(
-      pagerank(edges, placement_col = "region", accepted_placements = "main"),
+      pagerank(edges, link_weights = link_weights(
+        placement_col = "region",
+        accepted_placements = "main"
+      )),
       "`accepted_placements` must contain only"
     )
     expect_error(
-      pagerank(edges, placement_col = "region", accepted_placements = 123),
+      pagerank(edges, link_weights = link_weights(
+        placement_col = "region",
+        accepted_placements = 123
+      )),
       "`accepted_placements` must be a character vector"
     )
     expect_error(
-      pagerank(edges, placement_col = "region", placement_weights = c(1, 2)),
+      pagerank(edges, link_weights = link_weights(
+        placement_col = "region",
+        placement_weights = c(1, 2)
+      )),
       "`placement_weights` must be a named positive numeric vector"
     )
     expect_error(
       pagerank(
         edges,
-        placement_col = "region", placement_weights = c(sidebar = 0.1)
+        link_weights = link_weights(
+          placement_col = "region",
+          placement_weights = c(sidebar = 0.1)
+        )
       ),
       "`placement_weights` names must contain only"
     )
     expect_error(
       pagerank(
         edges,
-        placement_col = "region", placement_weights = c(nav = -1)
+        link_weights = link_weights(
+          placement_col = "region",
+          placement_weights = c(nav = -1)
+        )
       ),
       "`placement_weights` must contain finite positive values"
     )
     expect_error(
       pagerank(
         edges,
-        placement_col = "region", placement_weights = c(nav = 1, NAV = 2)
+        link_weights = link_weights(
+          placement_col = "region",
+          placement_weights = c(nav = 1, NAV = 2)
+        )
       ),
       "`placement_weights` names must be unique"
     )
@@ -149,15 +181,21 @@ describe("pagerank() placement arguments", {
   it("requires placement_col before the placement dials mean anything", {
     edges <- placement_edges()
     expect_error(
-      pagerank(edges, accepted_placements = "content"),
-      "`accepted_placements` requires `placement_col`"
+      pagerank(
+        edges, link_weights = link_weights(accepted_placements = "content")
+      ),
+      "`accepted_placements` in `link_weights` requires `placement_col`"
     )
     expect_error(
-      pagerank(edges, placement_weights = c(nav = 0.1)),
-      "`placement_weights` requires `placement_col`"
+      pagerank(
+        edges, link_weights = link_weights(placement_weights = c(nav = 0.1))
+      ),
+      "`placement_weights` in `link_weights` requires `placement_col`"
     )
     expect_error(
-      pagerank(edges, placement_col = "not_a_column"),
+      pagerank(
+        edges, link_weights = link_weights(placement_col = "not_a_column")
+      ),
       "`placement_col` 'not_a_column' not found"
     )
   })
@@ -168,8 +206,10 @@ describe("pagerank() placement arguments", {
     expect_error(
       pagerank(
         edges,
-        placement_col = "region",
-        placement_weights = c(nav = 0.1),
+        link_weights = link_weights(
+          placement_col = "region",
+          placement_weights = c(nav = 0.1)
+        ),
         weight_col = "w"
       ),
       "`weight_col` cannot be combined with `placement_weights`"
@@ -180,7 +220,10 @@ describe("pagerank() placement arguments", {
     edges <- placement_edges()
     edges$region <- "nav"
     expect_error(
-      pagerank(edges, placement_col = "region", accepted_placements = "footer"),
+      pagerank(edges, link_weights = link_weights(
+        placement_col = "region",
+        accepted_placements = "footer"
+      )),
       "No edges remain after filtering to `accepted_placements`"
     )
   })
@@ -189,10 +232,12 @@ describe("pagerank() placement arguments", {
     result <- pagerank(
       placement_edges(),
       preset = list(
-        placement_col = "region",
-        placement_weights = c(content = 1, nav = 0.1)
+        link_weights = link_weights(
+          placement_col = "region",
+          placement_weights = c(content = 1, nav = 0.1)
+        )
       ),
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     audit <- attr(result, "transition_audit")
     expect_identical(audit$config$placement$placement_col, "region")

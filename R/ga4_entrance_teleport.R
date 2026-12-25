@@ -68,20 +68,23 @@
 #' @param vertex_names Optional character vector of the graph's vertex names, in
 #'   graph order (e.g. \code{igraph::V(graph)$name}). When supplied, the adapter
 #'   returns the \strong{aligned teleport vector} directly by delegating to
-#'   [align_prior_to_vertices()] (passing \code{transform}, \code{alpha},
-#'   \code{exclude_nodes}, \code{verbose}). The \code{vertex_names} you pass
-#'   must already be canonicalized + redirect-folded like the edges; pass
-#'   \code{NULL} (the default) to get back a \code{prior_df}-shaped data frame
-#'   and let [pagerank()] perform that canonicalization + fold (the recommended
-#'   path — single source of truth for folding).
-#' @param transform,alpha,exclude_nodes,verbose Passed through to
+#'   [align_prior_to_vertices()] (passing \code{transform},
+#'   \code{uniform_share}, \code{exclude_nodes}, \code{verbose}). The
+#'   \code{vertex_names} you pass must already be canonicalized +
+#'   redirect-folded like the edges; pass \code{NULL} (the default) to get back
+#'   a \code{prior_df}-shaped data frame and let [pagerank()] perform that
+#'   canonicalization + fold (the recommended path — single source of truth for
+#'   folding).
+#' @param transform,uniform_share,exclude_nodes,verbose Passed through to
 #'   [align_prior_to_vertices()] when \code{vertex_names} is supplied; ignored
-#'   otherwise. See that function for semantics. \code{alpha = 1} recovers the
-#'   standard uniform teleport.
+#'   otherwise. See that function for semantics. \code{uniform_share = 1}
+#'   recovers the standard uniform teleport.
+#' @param ... Not used. The argument name \code{alpha}, from before version
+#'   0.2.0, stops with its new name.
 #'
 #' @return If \code{vertex_names} is \code{NULL} (default), a data frame with
 #'   columns \code{url} and \code{weight} (one row per unique landing-page URL,
-#'   entrances summed) ready to pass to \code{pagerank(prior_df = , alpha = )}.
+#'   entrances summed) ready to pass to [pagerank()] as \code{prior_df}.
 #'   If \code{vertex_names} is supplied, a numeric teleport vector the same
 #'   length and order as \code{vertex_names}, summing to 1 (the return value of
 #'   [align_prior_to_vertices()]).
@@ -121,9 +124,11 @@ ga4_entrance_teleport <- function(entrances_df,
                                     "none", "log", "percentile",
                                     "minmax", "zipf", "rank_linear"
                                   ),
-                                  alpha = 0,
+                                  uniform_share = 0,
                                   exclude_nodes = character(0),
-                                  verbose = TRUE) {
+                                  verbose = TRUE,
+                                  ...) {
+  .check_no_dots(...names(), ...length(), "ga4_entrance_teleport")
   transform <- match.arg(transform)
 
   # --- Validation ---
@@ -153,7 +158,7 @@ ga4_entrance_teleport <- function(entrances_df,
     prior_url_col = "url",
     prior_weight_col = "weight",
     transform = transform,
-    alpha = alpha,
+    uniform_share = uniform_share,
     exclude_nodes = exclude_nodes,
     verbose = verbose
   )

@@ -24,7 +24,7 @@ test_that("URL variants join before redirects and duplicate weighting", {
     )
     control$weight <- case$weights
     reference <- pagerank(
-      control, clean_edge_urls = FALSE, weight_col = "weight"
+      control, clean_urls = FALSE, weight_col = "weight"
     )
     expect_identical(actual$node_name, reference$node_name)
     expect_equal(actual$pagerank, reference$pagerank, tolerance = 1e-10)
@@ -190,7 +190,7 @@ test_that("discarded mappings cannot supply a host for an opaque node", {
     )
     expect_setequal(
       run(redirects_df = rbind(chosen, ignored),
-          duplicate_from_policy = "first_wins"),
+          fold_rules = fold_rules(duplicates = "first_wins")),
       expected
     )
     # Both routes end on the same key. Only the rejected route gives
@@ -200,7 +200,10 @@ test_that("discarded mappings cannot supply a host for an opaque node", {
       to = c(links$to[1], chosen$to, ignored$to)
     )
     expect_length(
-      run(redirects_df = routes, duplicate_from_policy = "first_wins"), 0L
+      run(
+        redirects_df = routes,
+        fold_rules = fold_rules(duplicates = "first_wins")
+      ), 0L
     )
   }
 })

@@ -5,7 +5,7 @@ describe("pagerank warns on edge list query parameters", {
       to = c("http://example.com/other", "http://example.com/end")
     )
     expect_warning(
-      pagerank(df, clean_edge_urls = FALSE),
+      pagerank(df, clean_urls = FALSE),
       "query parameters"
     )
   })
@@ -16,7 +16,7 @@ describe("pagerank warns on edge list query parameters", {
       to = "http://example.com/other"
     )
     expect_warning(
-      pagerank(df, clean_edge_urls = FALSE),
+      pagerank(df, clean_urls = FALSE),
       "query parameters"
     )
   })
@@ -27,7 +27,7 @@ describe("pagerank warns on edge list query parameters", {
       to = "http://example.com/other"
     )
     expect_warning(
-      pagerank(df, clean_edge_urls = FALSE),
+      pagerank(df, clean_urls = FALSE),
       regexp = NA
     )
   })
@@ -38,7 +38,7 @@ describe("pagerank warns on edge list query parameters", {
       to = c("http://example.com/other", "http://example.com/end")
     )
     expect_warning(
-      pagerank(df, clean_edge_urls = FALSE),
+      pagerank(df, clean_urls = FALSE),
       "query parameters"
     )
   })

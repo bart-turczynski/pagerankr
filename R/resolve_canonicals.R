@@ -10,10 +10,8 @@
 #' @param edge_from_col,edge_to_col Source/target columns in `edge_list_df`.
 #' @param canonical_from_col,canonical_to_col From/to columns in
 #'   `canonicals_df`.
-#' @param canonical_duplicate_from_policy How to handle a canonical source with
-#'   multiple distinct targets. See [build_fold_map()].
-#' @param canonical_loop_handling How to handle canonical cycles. See
-#'   [build_fold_map()].
+#' @param fold_rules What to do with several canonicals for one page and with
+#'   loops: `"strict"` (default), `"lenient"` or the result of [fold_rules()].
 #'
 #' @return The edge list with `edge_from_col` and `edge_to_col` folded through
 #'   canonical declarations. The applied fold map is attached as attribute
@@ -30,23 +28,13 @@ resolve_canonicals <- function(edge_list_df,
                                edge_to_col = "to",
                                canonical_from_col = "from",
                                canonical_to_col = "to",
-                               canonical_duplicate_from_policy = c(
-                                 "strict",
-                                 "first_wins",
-                                 "last_wins",
-                                 "most_frequent",
-                                 "prune_source",
-                                 "resolve_if_consistent"
-                               ),
-                               canonical_loop_handling = c(
-                                 "error",
-                                 "prune_loop",
-                                 "break_arrow"
-                               )) {
-  canonical_duplicate_from_policy <- match.arg(
-    canonical_duplicate_from_policy
+                               fold_rules = "strict",
+                               ...) {
+  .check_no_dots(...names(), ...length(), "resolve_canonicals")
+  fold_rules <- .resolve_fold_rules(
+    fold_rules, "resolve_canonicals",
+    canonicals_df = canonicals_df, unused = c("conflicts", "out_of_scope")
   )
-  canonical_loop_handling <- match.arg(canonical_loop_handling)
   .validate_edge_resolution_input(edge_list_df, edge_from_col, edge_to_col)
   .validate_signal_df(
     canonicals_df,
@@ -59,8 +47,7 @@ resolve_canonicals <- function(edge_list_df,
     canonicals_df = canonicals_df,
     canonical_from_col = canonical_from_col,
     canonical_to_col = canonical_to_col,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling
+    rules = fold_rules
   )
 
   resolved <- .apply_map_to_edge_list(
@@ -96,23 +83,13 @@ resolve_canonical_urls <- function(urls,
                                    canonicals_df,
                                    canonical_from_col = "from",
                                    canonical_to_col = "to",
-                                   canonical_duplicate_from_policy = c(
-                                     "strict",
-                                     "first_wins",
-                                     "last_wins",
-                                     "most_frequent",
-                                     "prune_source",
-                                     "resolve_if_consistent"
-                                   ),
-                                   canonical_loop_handling = c(
-                                     "error",
-                                     "prune_loop",
-                                     "break_arrow"
-                                   )) {
-  canonical_duplicate_from_policy <- match.arg(
-    canonical_duplicate_from_policy
+                                   fold_rules = "strict",
+                                   ...) {
+  .check_no_dots(...names(), ...length(), "resolve_canonical_urls")
+  fold_rules <- .resolve_fold_rules(
+    fold_rules, "resolve_canonical_urls",
+    canonicals_df = canonicals_df, unused = c("conflicts", "out_of_scope")
   )
-  canonical_loop_handling <- match.arg(canonical_loop_handling)
   .validate_urls(urls)
   .validate_signal_df(
     canonicals_df,
@@ -125,8 +102,7 @@ resolve_canonical_urls <- function(urls,
     canonicals_df = canonicals_df,
     canonical_from_col = canonical_from_col,
     canonical_to_col = canonical_to_col,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling
+    rules = fold_rules
   )
 
   .resolve_urls_with_fold(urls, fold)
@@ -162,44 +138,13 @@ resolve_folded_urls <- function(urls,
                                 redirect_to_col = "to",
                                 canonical_from_col = "from",
                                 canonical_to_col = "to",
-                                duplicate_from_policy = c(
-                                  "strict",
-                                  "first_wins",
-                                  "last_wins",
-                                  "most_frequent",
-                                  "prune_source",
-                                  "resolve_if_consistent"
-                                ),
-                                loop_handling = c(
-                                  "error",
-                                  "prune_loop",
-                                  "break_arrow"
-                                ),
-                                canonical_duplicate_from_policy = c(
-                                  "strict",
-                                  "first_wins",
-                                  "last_wins",
-                                  "most_frequent",
-                                  "prune_source",
-                                  "resolve_if_consistent"
-                                ),
-                                canonical_loop_handling = c(
-                                  "error",
-                                  "prune_loop",
-                                  "break_arrow"
-                                ),
-                                canonical_conflict_policy = c(
-                                  "redirect_wins",
-                                  "error",
-                                  "canonical_wins"
-                                )) {
-  duplicate_from_policy <- match.arg(duplicate_from_policy)
-  loop_handling <- match.arg(loop_handling)
-  canonical_duplicate_from_policy <- match.arg(
-    canonical_duplicate_from_policy
+                                fold_rules = "strict",
+                                ...) {
+  .check_no_dots(...names(), ...length(), "resolve_folded_urls")
+  fold_rules <- .resolve_fold_rules(
+    fold_rules, "resolve_folded_urls", redirects_df, canonicals_df,
+    unused = "out_of_scope"
   )
-  canonical_loop_handling <- match.arg(canonical_loop_handling)
-  canonical_conflict_policy <- match.arg(canonical_conflict_policy)
 
   .validate_urls(urls)
   .validate_optional_signal_df(
@@ -222,11 +167,7 @@ resolve_folded_urls <- function(urls,
     redirect_to_col = redirect_to_col,
     canonical_from_col = canonical_from_col,
     canonical_to_col = canonical_to_col,
-    duplicate_from_policy = duplicate_from_policy,
-    loop_handling = loop_handling,
-    canonical_duplicate_from_policy = canonical_duplicate_from_policy,
-    canonical_loop_handling = canonical_loop_handling,
-    canonical_conflict_policy = canonical_conflict_policy
+    rules = fold_rules
   )
 
   .resolve_urls_with_fold(urls, fold)

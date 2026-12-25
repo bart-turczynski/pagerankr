@@ -57,10 +57,10 @@
       damping = prepared$damping,
       weight_col = graph$weight_col,
       prior_df = prior$prior_df,
-      prior_url_col = prior$url_col,
+      prior_url_col = "url",
       prior_weight_col = prior$weight_col,
       prior_transform = prior$transform,
-      prior_alpha = prior$alpha,
+      prior_uniform_share = prior$uniform_share,
       prior_exclude_nodes = prior$exclude_nodes,
       prior_verbose = prior$verbose,
       ...
@@ -77,7 +77,7 @@
 #' each internal node carried away before dropping it: evaporated (the waste
 #' sink: the noindex, robots-blocked and 4xx/5xx class and every real
 #' nofollowed outlink), leaked (the leak sink, under
-#' `out_of_scope_fold = "leak"`) and hidden (the own mass of robots-blocked
+#' `out_of_scope = "leak"`) and hidden (the own mass of robots-blocked
 #' nodes removed under `robots_blocked_action = "vanish"`; their pass-through
 #' still reached the waste sink, so it is counted as evaporated). The
 #' transition audit records those masses.
@@ -132,7 +132,6 @@
     folded_prior_df = prior$prior_df,
     vertices_for_pagerank_df = graph$vertices_df,
     node_col_name = graph$node_col,
-    prior_url_col = prior$url_col,
     effective_weight_col = graph$weight_col,
     weight_col = audit$weight_col,
     n_input_rows = audit$n_input_rows,
@@ -161,10 +160,10 @@
     nofollow_col = audit$nofollow_col,
     nofollow_action = audit$nofollow_action,
     robots_blocked_action = states$robots_blocked_action,
-    prior_alpha = prior$alpha,
+    prior_uniform_share = prior$uniform_share,
     prior_transform = prior$transform,
-    prior_inject_unmatched = audit$prior_inject_unmatched,
-    prior_exclude_waste = audit$prior_exclude_waste,
+    prior_inject_unmatched = prior$inject_unmatched,
+    prior_exclude_waste = prior$exclude_waste,
     has_redirects = audit$has_redirects,
     has_canonicals = audit$has_canonicals,
     indexability_df = states$indexability_df,

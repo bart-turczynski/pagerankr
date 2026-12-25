@@ -66,7 +66,9 @@ test_that("residual is solver-independent across weights, reverse and prior", {
     1e-8
   )
   prior <- data.frame(url = c("A", "C"), weight = c(10, 5))
-  res <- pagerank(edges, prior_df = prior, prior_verbose = FALSE)
+  res <- pagerank(
+    edges, prior_df = prior, prior_rules = prior_rules(verbose = FALSE)
+  )
   expect_lt(attr(res, "convergence")$residual, 1e-8)
 })
 
@@ -766,4 +768,101 @@ test_that("damping near and at one is checked separately", {
   expect_true(all(is.nan(pr$pagerank)))
   expect_true(is.na(attr(pr, "convergence")$residual))
   expect_false(attr(pr, "convergence")$tol_met)
+})
+
+describe("an ARPACK answer that is no probability vector", {
+  # Five pages, one nofollow link, one noindex page and one 404: with igraph
+  # 2.3, ARPACK gives scores around 1e15 in about half of all runs (#56).
+  bundle <- function() {
+    u <- function(x) paste0("https://example.com/", x)
+    screaming_frog_bundle(
+      data.frame(
+        Address = u(c("", "a", "b", "c", "d")),
+        `Status Code` = c("200", "200", "200", "200", "404"),
+        Indexability = rep(c("Indexable", "Non-Indexable"), c(3, 2)),
+        `Indexability Status` = c("", "", "", "noindex", ""),
+        check.names = FALSE
+      ),
+      data.frame(
+        Type = "Hyperlink", Source = u(c("", "", "", "a", "b", "c", "a")),
+        Destination = u(c("a", "b", "c", "", "", "a", "d")),
+        Follow = c(rep("TRUE", 6), "FALSE"), check.names = FALSE
+      ),
+      "all_outlinks"
+    )
+  }
+  # Each run's scores, or the error's message.
+  runs <- function(...) {
+    lapply(1:25, function(i) {
+      tryCatch(
+        suppressMessages(pagerank_screaming_frog(bundle(), ...))$pagerank,
+        error = conditionMessage
+      )
+    })
+  }
+
+  it("stops, and never comes back as scores", {
+    set.seed(56)
+    right <- pagerank_screaming_frog(bundle())$pagerank
+    solver <- list(
+      list(algo = "arpack"), list(eps = 1e-8), list(eps = 0.5),
+      list(niter = 500)
+    )
+    for (args in solver) {
+      out <- do.call(runs, args)
+      failed <- vapply(out, is.character, NA)
+      # A repaired igraph may never fail here, which is fine too.
+      for (message in out[failed]) {
+        expect_match(
+          message, "leave out `algo`, `eps` and `niter`", fixed = TRUE
+        )
+      }
+      for (scores in out[!failed]) expect_equal(scores, right)
+    }
+  })
+
+  it("may be a little below 0 when it is as good as `eps` asks", {
+    # Pages without a share of the prior: their scores are 0 or close to it.
+    set.seed(56)
+    pages <- c("a", "b", "c", "d", "e")
+    call <- list(
+      data.frame(
+        from = c("c", "d", "a", "a", "b"), to = c("e", "d", "d", "d", "c")
+      ),
+      vertices_df = data.frame(node_name = pages),
+      prior_df = data.frame(url = pages, weight = c(0, 1, 0, 0, 0))
+    )
+    right <- do.call(compute_pagerank, call)$pagerank
+    for (i in 1:10) {
+      scores <- do.call(compute_pagerank, c(call, eps = 1e-8, algo = "arpack"))
+      expect_equal(scores$pagerank, right, tolerance = 1e-6)
+    }
+  })
+
+  it("is told from an approximate one", {
+    check <- function(x, residual, tol = 1e-3, algo = "arpack",
+                      damping = 0.85) {
+      .stop_on_wrong_arpack(
+        x, list(algo = algo, residual = residual, tol = tol), damping
+      )
+    }
+    expect_silent(check(c(0.4, 0.6), 1e-16))
+    expect_silent(check(c(0.4, 0.6), 0.1))
+    expect_silent(check(c(-1e-7, 1 + 1e-7), 1e-7))
+    expect_silent(check(c(-1e-7, 1 + 1e-7), 1e-9, tol = 1e-8))
+    expect_error(check(c(-1e-5, 1), 1e-9, tol = 1e-8), "no valid scores")
+    expect_silent(check(c(0.4, 0.6), 1e-13, tol = 1e-15))
+    expect_silent(check(c(0.3, 0.7), 0.4, tol = 0.5))
+    expect_silent(check(c(-3, 4), 9, algo = "prpack"))
+
+    expect_error(check(c(-0.01, 1.01), 1e-3), "from -0.01 to 1.01")
+    expect_error(check(c(-0.01, 1.01), 0.02, tol = 0.5), "from -0.01 to 1.01")
+    expect_error(check(c(NaN, NaN), NaN), "no valid scores")
+    expect_error(check(c(Inf, 0), NaN), "from 0 to Inf")
+    expect_error(check(c(0.4, 0.6), 0.2), "residual of 0.2")
+    expect_error(
+      check(c(-2, 3), 4, damping = 1),
+      "default solver and a `damping` below 1: leave out", fixed = TRUE
+    )
+  })
 })

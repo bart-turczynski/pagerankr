@@ -55,9 +55,10 @@
 #'   \item{config}{A list of the [pagerank()] arguments that materially shape
 #'     the transition graph. `preset` records the *provenance* of the rest:
 #'     the name of the [pr_preset()] bundle the caller asked for (e.g.
-#'     `"declared"`), `"custom"` for a hand-rolled bundle, or `NULL` when no
+#'     `"raw"`), `"custom"` for a hand-rolled bundle, or `NULL` when no
 #'     preset was used — so a run made as a named view stays distinguishable
-#'     from the same arguments typed out by hand. `placement` records
+#'     from the same arguments typed out by hand. The next three record the
+#'     parts of [link_weights()]. `placement` records
 #'     placement-aware weighting when it was used (`placement_col`,
 #'     `accepted_placements`, `placement_weights`, and `n_rows_dropped`, the
 #'     number of edge rows the placement filter removed), or `NULL` when it was
@@ -72,15 +73,15 @@
 #'     **separately**: the resulting weight alone cannot say which detector
 #'     produced it. `position` records the orthogonal reading-order axis the
 #'     same way when it was used (`position_col`, `position_transform`,
-#'     `position_alpha`, `position_floor`, and the counts `n_edges_scored`,
+#'     `position_exponent`, `position_floor`, and the counts `n_edges_scored`,
 #'     `n_sources_scored`, and `min_position_weight`), or `NULL` when it was
 #'     not -- it *multiplies* into the weight rather than competing for the
 #'     minimum, so it too is recorded on its own so an edge weighing `0.02` can
 #'     be explained as region times reading order. The other fields are the
 #'     resolved configuration itself: `self_loops`, `drop_isolates_flag`,
-#'     `reverse`,
-#'     `weight_col`, `nofollow_col`, `nofollow_action`, `robots_blocked_action`,
-#'     `prior_alpha`, `prior_transform`, `prior_inject_unmatched`, and the
+#'     `reverse`, `weight_col`, `nofollow_col`, `nofollow_action`,
+#'     `robots_blocked_action`, `prior_uniform_share`, `prior_transform`,
+#'     `prior_inject_unmatched`, and the
 #'     logical flags `has_redirects` / `has_canonicals` (whether that signal
 #'     *materially* folded an edge — an effective no-op such as a self-canonical
 #'     reads `FALSE`), `has_indexability`, and `has_prior`.}
@@ -92,7 +93,7 @@
 #'     and every real nofollowed link under `nofollow_action = "evaporate"`
 #'     passed on but could not deliver),
 #'     `leaked` (the **leaked mass**: authority sent to the synthetic leak sink
-#'     under `out_of_scope_fold = "leak"`, i.e. equity that flowed into
+#'     under the rule `out_of_scope = "leak"`, i.e. equity that flowed into
 #'     out-of-scope-folded sources and left the measured graph — `0` when no
 #'     leak occurred), `hidden` (the **hidden mass**: the own stationary mass of
 #'     robots-blocked nodes removed under `robots_blocked_action = "vanish"`;
@@ -105,7 +106,7 @@
 #'   \item{fold}{A list recording how **out-of-scope folds** were handled — a
 #'     composed fold-map entry whose *target* (the representative a crawled
 #'     source folds onto) is not itself a crawled node, which silently invents
-#'     a phantom vertex. `policy` (the `out_of_scope_fold` argument,
+#'     a phantom vertex. `policy` (the rule `out_of_scope` of [fold_rules()],
 #'     `"relabel"`, `"keep"` or `"leak"`), `n_out_of_scope` (count of such
 #'     entries), `applied` (logical: `TRUE` when they were acted upon —
 #'     relabeled / folded through under `"relabel"`, or routed to the leak sink
@@ -122,7 +123,7 @@
 #'     diagnostic requires crawl-URL knowledge to distinguish an uncrawled fold
 #'     target from a genuinely crawled leaf page, so it is only computed when an
 #'     `indexability_df` is supplied to [pagerank()]; without it, `collisions`
-#'     is `NULL`. Recorded regardless of `out_of_scope_fold` policy.}
+#'     is `NULL`. Recorded under each of the three rules.}
 #' }
 #'
 #' The constructor [new_transition_audit()] is internal plumbing for
@@ -192,14 +193,14 @@ NULL
 #'   sink (authority the waste class and every real nofollowed link passed on
 #'   but could not deliver). `0` when nothing reached the sink.
 #' @param mass_leaked Numeric, stationary mass sent to the leak sink under
-#'   `out_of_scope_fold = "leak"` (authority that flowed into
+#'   the rule `out_of_scope = "leak"` (authority that flowed into
 #'   out-of-scope-folded sources, treated like an external redirect). `0` when
 #'   no leak occurred.
 #' @param mass_hidden Numeric, the own stationary mass of vanished
 #'   robots-blocked nodes removed from the results (their pass-through is
 #'   counted in `mass_evaporated`, not here). `0` when none.
-#' @param out_of_scope_fold Character, the `out_of_scope_fold` policy used
-#'   (`"relabel"`, `"keep"` or `"leak"`).
+#' @param out_of_scope_fold Character, the rule `out_of_scope` of
+#'   [fold_rules()]: `"relabel"`, `"keep"` or `"leak"`.
 #' @param n_out_of_scope_folds Integer, count of composed fold-map entries whose
 #'   target was not a crawled node.
 #' @param out_of_scope_folds_applied Logical, `TRUE` when the out-of-scope folds
@@ -371,7 +372,7 @@ new_transition_audit <- function(n_input_rows = 0L,
 #' Build the out-of-scope `fold` accounting sub-list for a transition_audit
 #'
 #' Records how composed fold-map entries whose TARGET is not a crawled node
-#' were handled. `policy` is the `out_of_scope_fold` argument; `n_out_of_scope`
+#' were handled. `policy` is the rule `out_of_scope`; `n_out_of_scope`
 #' counts such entries; `applied` is TRUE when they were relabeled (folded
 #' through) and FALSE when they were skipped (kept as crawled); `out_of_scope`
 #' is a data frame of the offending source/target/signal rows, or NULL when

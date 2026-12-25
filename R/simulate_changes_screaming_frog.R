@@ -20,17 +20,16 @@
 #'   proposed model. See [simulate_changes()] for matching and conflicts.
 #' @param on_unknown_target How to treat a redirect or link target absent from
 #'   the current graph. See [simulate_changes()].
-#' @param accepted_placements,link_origins,placement_weights,weight_col Bundle
-#'   scoring controls forwarded to the shared adapter, identical to
-#'   [pagerank_screaming_frog()]. `link_origins` takes `"html_only"` (links in
-#'   the raw HTML only), `"rendered_only"` (in the rendered page only) and
-#'   `"both"`.
+#' @param link_weights,link_origins,weight_col Bundle scoring controls forwarded
+#'   to the shared adapter, identical to [pagerank_screaming_frog()].
+#'   `link_origins` takes `"html_only"` (links in the raw HTML only),
+#'   `"rendered_only"` (in the rendered page only) and `"both"`.
 #' @param apply_canonicals,apply_redirects,preset Fold and view controls
 #'   forwarded to the shared adapter, identical to [pagerank_screaming_frog()].
 #'   All of these shape the baseline and the proposed model equally, so the two
 #'   differ only by the changeset.
 #' @param ... Additional scoring controls passed through to both [pagerank()]
-#'   calls (e.g. `self_loops`, `nofollow_action`, `damping`, `position_col`).
+#'   calls (e.g. `self_loops`, `nofollow_action`, `damping`).
 #' @param label_baseline,label_proposed Labels for the two models in the
 #'   comparison output. Defaults `"baseline"` / `"proposed"`.
 #'
@@ -78,9 +77,8 @@ simulate_changes_screaming_frog <- function(bundle,
                                             on_unknown_target = c(
                                               "warn", "error", "allow"
                                             ),
-                                            accepted_placements = NULL,
+                                            link_weights = NULL,
                                             link_origins = NULL,
-                                            placement_weights = NULL,
                                             weight_col = NULL,
                                             apply_canonicals = TRUE,
                                             apply_redirects = TRUE,
@@ -91,22 +89,18 @@ simulate_changes_screaming_frog <- function(bundle,
                                             remove_redirects = NULL) {
   on_unknown_target <- match.arg(on_unknown_target)
 
-  controls <- list(
-    accepted_placements = accepted_placements,
-    placement_weights = placement_weights,
-    weight_col = weight_col
-  )[c(
-    !missing(accepted_placements), !missing(placement_weights),
-    !missing(weight_col)
-  )]
   .sf_check_unknown_args(
     ...names(), simulate_changes_screaming_frog,
     c(add_redirects_df = "redirect_urls_df")
   )
+  controls <- if (missing(weight_col)) list() else list(weight_col = weight_col)
   prep <- .sf_prepare_pr_args(
-    bundle, controls, link_origins, apply_canonicals, apply_redirects,
-    preset, list(...), missing(apply_canonicals), missing(apply_redirects)
+    bundle, link_weights, controls, link_origins, apply_canonicals,
+    apply_redirects, preset, list(...), missing(apply_canonicals),
+    missing(apply_redirects)
   )
+  # Redirects in the changeset are a table the rules can work on.
+  .sf_check_fold_rules(prep$pr_args, redirect_urls_df)
 
   .simulate_changes_engine(
     baseline_args = prep$pr_args,
@@ -116,10 +110,6 @@ simulate_changes_screaming_frog <- function(bundle,
     remove_redirects = remove_redirects,
     remove_urls = remove_urls,
     on_unknown_target = on_unknown_target,
-    edge_from_col = "from",
-    edge_to_col = "to",
-    redirect_from_col = "from",
-    redirect_to_col = "to",
     label_baseline = label_baseline,
     label_proposed = label_proposed
   )

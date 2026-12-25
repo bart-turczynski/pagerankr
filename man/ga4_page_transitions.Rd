@@ -127,7 +127,7 @@ events <- data.frame(
 transitions <- ga4_page_transitions(events)
 transitions
 # Feed to pagerank() as a behavioral transition model:
-# pagerank(transitions, weight_col = "n", clean_edge_urls = FALSE)
+# pagerank(transitions, weight_col = "n", clean_urls = FALSE)
 }
 \seealso{
 \code{\link[=pagerank]{pagerank()}} for consuming the result; \code{\link[=transform_weights]{transform_weights()}} for

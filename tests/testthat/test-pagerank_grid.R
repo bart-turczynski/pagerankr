@@ -27,12 +27,13 @@ describe("pagerank_grid graph preparation", {
   )
 
   it("prepares once but scores and diagnoses every effective damping", {
-    prior <- data.frame(key = c("C", "B"), value = c(1, 3))
+    prior <- data.frame(url = c("C", "B"), value = c(1, 3))
     common <- list(
-      edge_list_df = edges, clean_edge_urls = FALSE, preset = "declared",
+      edge_list_df = edges, clean_urls = FALSE,
+      preset = list(self_loops = "drop"),
       status_df = data.frame(url = "D", status_code = 404),
-      prior_df = prior, prior_url_col = "key", prior_weight_col = "value",
-      prior_verbose = FALSE
+      prior_df = prior,
+      prior_rules = prior_rules(verbose = FALSE, weight_col = "value")
     )
     params <- list(
       low = list(damping = 0.5), shared = list(self_loops = "drop"),
@@ -60,7 +61,7 @@ describe("pagerank_grid graph preparation", {
         )
       }
     }
-    pagerank_grid(edges, params, clean_edge_urls = FALSE)
+    pagerank_grid(edges, params, clean_urls = FALSE)
     expect_identical(seen$count, 2L)
   })
 
@@ -68,13 +69,13 @@ describe("pagerank_grid graph preparation", {
     params <- list(a = list(), b = list(self_loops = "keep"), c = list())
     seen <- grid_probe()
     grid <- pagerank_grid(
-      edges, params, clean_edge_urls = FALSE, self_loops = "drop"
+      edges, params, clean_urls = FALSE, self_loops = "drop"
     )
     expect_identical(seen$count, 3L)
     expect_identical(grid$model_id, rep(names(params), each = 4L))
     expect_identical(seen$reports[[1L]], seen$reports[[3L]])
     expect_equal(seen$reports[[2L]], pagerank(
-      edges, clean_edge_urls = FALSE, self_loops = "keep"
+      edges, clean_urls = FALSE, self_loops = "keep"
     ), tolerance = 1e-12)
   })
 
@@ -86,7 +87,7 @@ describe("pagerank_grid graph preparation", {
     capture <- function(...) {
       warnings$text <- character()
       withCallingHandlers(
-        pagerank_grid(query, params, clean_edge_urls = FALSE, ...),
+        pagerank_grid(query, params, clean_urls = FALSE, ...),
         warning = function(w) {
           warnings$text <- c(warnings$text, conditionMessage(w))
           invokeRestart("muffleWarning")
@@ -128,8 +129,8 @@ describe("pagerank_grid graph preparation", {
     params <- list(a = list(), b = list(
       damping = quote(get0("model", inherits = FALSE, ifnotfound = 0.7))
     ))
-    grid <- pagerank_grid(edges, params, clean_edge_urls = FALSE)
-    single <- pagerank(edges, clean_edge_urls = FALSE, damping = 0.7)
+    grid <- pagerank_grid(edges, params, clean_urls = FALSE)
+    single <- pagerank(edges, clean_urls = FALSE, damping = 0.7)
     expect_equal(grid$pagerank[grid$model_id == "b"], single$pagerank,
                  tolerance = 1e-12)
   })
@@ -137,21 +138,21 @@ describe("pagerank_grid graph preparation", {
   it("handles empty graphs and validates later damping values", {
     seen <- grid_probe()
     params <- list(a = list(), b = list(damping = 0.7))
-    grid <- pagerank_grid(edges[0, ], params, clean_edge_urls = FALSE)
+    grid <- pagerank_grid(edges[0, ], params, clean_urls = FALSE)
     expect_identical(seen$count, 1L)
     expect_identical(grid, data.frame(
       model_id = character(), node_name = character(), pagerank = numeric()
     ))
     isolates <- data.frame(from = c("B", "A"), to = NA_character_)
     kept <- pagerank_grid(
-      isolates, params, clean_edge_urls = FALSE, drop_isolates_flag = FALSE
+      isolates, params, clean_urls = FALSE, drop_isolates_flag = FALSE
     )
     expect_identical(seen$count, 2L)
     expect_identical(kept$node_name, rep(c("A", "B"), 2L))
     expect_equal(kept$pagerank, rep(0.5, 4L), tolerance = 1e-12)
     params$b$damping <- 2
     expect_error(
-      pagerank_grid(edges, params, clean_edge_urls = FALSE), "damping"
+      pagerank_grid(edges, params, clean_urls = FALSE), "damping"
     )
   })
 })
@@ -166,7 +167,7 @@ describe("pagerank_grid basic functionality", {
       low_damp = list(damping = 0.50),
       high_damp = list(damping = 0.95)
     )
-    grid <- pagerank_grid(edges, params, clean_edge_urls = FALSE)
+    grid <- pagerank_grid(edges, params, clean_urls = FALSE)
 
     expect_s3_class(grid, "data.frame")
     expect_true("model_id" %in% names(grid))
@@ -188,7 +189,8 @@ describe("pagerank_grid basic functionality", {
       both = list(status_df = status, prior_df = prior)
     )
     grid <- pagerank_grid(
-      edges, params, clean_edge_urls = FALSE, prior_verbose = FALSE
+      edges, params, clean_urls = FALSE,
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     expect_s3_class(grid, "data.frame", exact = TRUE)
@@ -200,8 +202,8 @@ describe("pagerank_grid basic functionality", {
     expect_identical(row.names(grid), as.character(seq_len(nrow(grid))))
     for (id in names(params)) {
       single <- do.call(pagerank, c(
-        list(edge_list_df = edges, clean_edge_urls = FALSE,
-             prior_verbose = FALSE),
+        list(edge_list_df = edges, clean_urls = FALSE,
+             prior_rules = prior_rules(verbose = FALSE)),
         params[[id]]
       ))
       rows <- grid$model_id == id
@@ -222,7 +224,7 @@ describe("pagerank_grid basic functionality", {
     )) {
       params <- list(plain = list(), custom = custom)
       expect_error(
-        pagerank_grid(edges, params, clean_edge_urls = FALSE),
+        pagerank_grid(edges, params, clean_urls = FALSE),
         "model_id.*reserved"
       )
     }
@@ -232,11 +234,11 @@ describe("pagerank_grid basic functionality", {
     edges <- data.frame(from = "A", to = "B")
     params <- list(plain = list(), custom = list(pr_value_col = "score"))
     expect_error(
-      pagerank_grid(edges, params, clean_edge_urls = FALSE),
+      pagerank_grid(edges, params, clean_urls = FALSE),
       "same.*pr_value_col"
     )
     grid <- pagerank_grid(edges, params,
-      clean_edge_urls = FALSE, pr_value_col = "score"
+      clean_urls = FALSE, pr_value_col = "score"
     )
     expect_equal(analyze_pagerank_grid(grid, pr_col = "score")$pr_sum, c(1, 1))
   })
@@ -246,7 +248,7 @@ describe("pagerank_grid basic functionality", {
     params <- list(a = list(pr_value_col = "x"), b = list(pr_node_col = "x"))
     for (models in list(params, rev(params))) {
       expect_error(
-        pagerank_grid(edges, models, clean_edge_urls = FALSE),
+        pagerank_grid(edges, models, clean_urls = FALSE),
         "x.*incompatible types"
       )
     }
@@ -255,7 +257,7 @@ describe("pagerank_grid basic functionality", {
   it("model_id column is first", {
     edges <- data.frame(from = "A", to = "B")
     params <- list(m1 = list(damping = 0.85))
-    grid <- pagerank_grid(edges, params, clean_edge_urls = FALSE)
+    grid <- pagerank_grid(edges, params, clean_urls = FALSE)
     expect_equal(names(grid)[1], "model_id")
   })
 
@@ -268,7 +270,7 @@ describe("pagerank_grid basic functionality", {
       override = list(damping = 0.99)
     )
     # Common damping = 0.5, but override uses 0.99
-    grid <- pagerank_grid(edges, params, clean_edge_urls = FALSE, damping = 0.5)
+    grid <- pagerank_grid(edges, params, clean_urls = FALSE, damping = 0.5)
     # For a symmetric 2-node graph, all damping values give equal PR
     # so we just verify it runs without error
     expect_equal(nrow(grid), 2)
@@ -289,7 +291,7 @@ describe("pagerank_grid basic functionality", {
     )
     grid <- pagerank_grid(edges, params,
       redirects_df = redirects,
-      clean_edge_urls = FALSE
+      clean_urls = FALSE
     )
     expect_gt(nrow(grid), 0)
     expect_equal(grid$model_id[1], "m1")
@@ -311,7 +313,7 @@ describe("pagerank_grid basic functionality", {
       to = c("B", "A")
     )
     params <- list(baseline = list())
-    grid <- pagerank_grid(edges, params, clean_edge_urls = FALSE)
+    grid <- pagerank_grid(edges, params, clean_urls = FALSE)
     expect_equal(unique(grid$model_id), "baseline")
     expect_equal(nrow(grid), 2)
   })
@@ -338,11 +340,60 @@ describe("pagerank_grid basic functionality", {
     # An edge list that, after cleaning, has no valid edges for a model
     edges <- data.frame(from = "A", to = NA)
     params <- list(
-      m1 = list(clean_edge_urls = FALSE, drop_isolates_flag = TRUE)
+      m1 = list(clean_urls = FALSE, drop_isolates_flag = TRUE)
     )
     grid <- pagerank_grid(edges, params)
     # A->NA is not a complete edge, so with drop_isolates=TRUE the result
     # may be empty or contain just A. Either way it should not error.
     expect_s3_class(grid, "data.frame")
+  })
+})
+
+describe("pagerank_grid() with a preset", {
+  edges <- data.frame(from = c("A", "B", "C", "A"), to = c("B", "C", "A", "C"))
+  grid <- function(params, ...) {
+    out <- pagerank_grid(edges, params, ..., clean_urls = FALSE)
+    split(out$pagerank, out$model_id)
+  }
+  plain <- pagerank(edges, clean_urls = FALSE)$pagerank
+
+  it("lets NULL in a model turn off what the preset sets", {
+    prior <- data.frame(url = "B", weight = 1)
+    rules <- prior_rules(verbose = FALSE)
+    set <- list(
+      prior_df = prior, redirects_df = data.frame(from = "C", to = "B"),
+      keep_hosts = "none.com"
+    )
+    for (arg in names(set)) {
+      models <- auto_grid(x = list(off = NULL, on = set[[arg]]))
+      models <- lapply(models, stats::setNames, arg)
+      scores <- grid(models, preset = set[arg], prior_rules = rules)
+      expect_identical(scores[["x=off"]], plain, label = arg)
+    }
+  })
+
+  it("uses the preset's redirects unless the grid or a model names some", {
+    redirects <- data.frame(from = "C", to = "B")
+    preset <- list(redirects_df = redirects)
+    models <- list(theirs = list(), none = list(redirects_df = NULL))
+    folded <- pagerank(edges, redirects, clean_urls = FALSE)$pagerank
+    scores <- grid(models, preset = preset)
+    expect_identical(scores, list(none = plain, theirs = folded))
+    scores <- grid(models["theirs"], redirects_df = NULL, preset = preset)
+    expect_identical(scores, list(theirs = plain))
+  })
+
+  it("stops on a model with a value named twice, or not at all", {
+    twice <- stats::setNames(list(0.5, 0.6), c("damping", "damping"))
+    expect_error(
+      grid(list(a = twice)),
+      "Model 'a' sets `damping` more than once.",
+      fixed = TRUE
+    )
+    expect_error(
+      grid(list(a = list(0.5))),
+      "Every value in model 'a' needs the name of its argument.",
+      fixed = TRUE
+    )
   })
 })

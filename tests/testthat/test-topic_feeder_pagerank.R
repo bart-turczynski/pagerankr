@@ -77,7 +77,7 @@ describe("topic_feeder_pagerank", {
   it("surfaces feeders: F1 (feeds both) outranks F2 (feeds one)", {
     fr <- topic_feeder_pagerank(
       edges, seeds = c("X1", "X2"),
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     feeders <- fr[fr$prior_weight == 0, ]
     # Top feeder by construction is F1; F2 is the weaker feeder.
@@ -94,7 +94,7 @@ describe("topic_feeder_pagerank", {
   it("places the cluster's teleport mass on the seeds only", {
     fr <- topic_feeder_pagerank(
       edges, seeds = c("X1", "X2"),
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     seeds <- fr$node_name[fr$prior_weight > 0]
     expect_setequal(seeds, c("X1", "X2"))
@@ -103,12 +103,12 @@ describe("topic_feeder_pagerank", {
   it("equals pagerank() with the same prior under reverse = TRUE", {
     fr <- topic_feeder_pagerank(
       edges, seeds = c("X1", "X2"),
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     prior <- seed_prior(c("X1", "X2"))
     manual <- pagerank(
       edges, prior_df = prior, reverse = TRUE,
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     a <- fr[order(fr$node_name), ]
     b <- manual[order(manual$node_name), ]
@@ -119,11 +119,11 @@ describe("topic_feeder_pagerank", {
   it("differs from forward topic_sensitive_pagerank (flow direction matters)", {
     feeders <- topic_feeder_pagerank(
       edges, seeds = c("X1", "X2"),
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     auth <- topic_sensitive_pagerank(
       edges, topics = list(cluster = c("X1", "X2")),
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     # Forward (authority) credits the cluster itself; reverse credits feeders.
     top_feeder <- feeders$node_name[feeders$prior_weight == 0][1]
@@ -136,7 +136,7 @@ describe("topic_feeder_pagerank", {
   it("records reverse = TRUE in the transition audit", {
     fr <- topic_feeder_pagerank(
       edges, seeds = c("X1", "X2"),
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     expect_true(attr(fr, "transition_audit")$config$reverse)
   })
@@ -144,7 +144,7 @@ describe("topic_feeder_pagerank", {
   it("is sorted by pagerank descending", {
     fr <- topic_feeder_pagerank(
       edges, seeds = c("X1", "X2"),
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     expect_false(is.unsorted(rev(fr$pagerank)))
   })
@@ -156,7 +156,7 @@ describe("topic_feeder_pagerank", {
         seeds = data.frame(
           url = c("X1", "X2"), weight = c(3, 1)
         ),
-        clean_edge_urls = FALSE, prior_verbose = FALSE
+        clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
       )
     )
     pw <- stats::setNames(fr$prior_weight, fr$node_name)
@@ -166,18 +166,22 @@ describe("topic_feeder_pagerank", {
   it("rejects caller-owned prior and reverse arguments", {
     for (arg in list(
       list(prior_df = data.frame(url = "X1", weight = 1)),
-      list(prior_url_col = "u"),
-      list(prior_weight_col = "w"),
       list(reverse = FALSE)
     )) {
       expect_error(
         do.call(
           topic_feeder_pagerank,
-          c(list(edges, seeds = "X1", clean_edge_urls = FALSE), arg)
+          c(list(edges, seeds = "X1", clean_urls = FALSE), arg)
         ),
         "Do not pass"
       )
     }
+    expect_error(
+      topic_feeder_pagerank(
+        edges, "X1", prior_rules = prior_rules(weight_col = "w")
+      ),
+      "Name your column in `seed_weight_col`."
+    )
   })
 
   it("errors on a non-data-frame edge list", {
@@ -196,7 +200,7 @@ describe("topic_feeder_pagerank", {
       topic_feeder_pagerank(
         nf, seeds = c("X1", "X2"),
         nofollow_col = "nofollow", nofollow_action = "evaporate",
-        clean_edge_urls = FALSE, prior_verbose = FALSE
+        clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
       ),
       "evaporate.*reverse|reverse.*evaporate"
     )
@@ -250,11 +254,11 @@ describe("topic_feeder_pagerank against an explicit reversed walk", {
   seeds <- data.frame(url = c("/e", "/c"), weight = c(2, 1))
   p <- hand_teleport(nodes, seeds$url, seeds$weight)
   want <- walk_scores(nodes, edges$to, edges$from, p, edges$w)
-  # Default prior_verbose (TRUE), so the zero-overlap warning can fire.
+  # `verbose` is TRUE by default, so the zero-overlap warning can fire.
   run_fr <- function(e = edges, s = seeds, ...) {
     suppressMessages(topic_feeder_pagerank(
       e, s,
-      weight_col = "w", clean_edge_urls = FALSE, ...
+      weight_col = "w", clean_urls = FALSE, ...
     ))
   }
 
@@ -285,7 +289,7 @@ describe("topic_feeder_pagerank against an explicit reversed walk", {
     direct <- pagerank(
       edges,
       prior_df = seed_prior(seeds), reverse = TRUE, weight_col = "w",
-      clean_edge_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     expect_s3_class(attr(fr, "convergence"), "pagerank_convergence")
     expect_identical(attr(fr, "convergence"), attr(direct, "convergence"))
@@ -317,8 +321,7 @@ describe("topic_feeder_pagerank against an explicit reversed walk", {
   it("adds the weights of seeds folding onto one vertex", {
     fr <- run_fr(
       s = data.frame(url = c("/old", "/e", "/c"), weight = c(1, 1, 1)),
-      redirects_df = data.frame(from = "/old", to = "/e"),
-      clean_redirect_urls = FALSE
+      redirects_df = data.frame(from = "/old", to = "/e")
     )
     # By hand: /old folds onto /e, so /e carries 2 against /c's 1 (= p).
     expect_walk(fr, "prior_weight", p)

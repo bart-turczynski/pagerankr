@@ -54,7 +54,7 @@ sf_region_from_path(c(
 ))
 }
 \seealso{
-\code{\link[=pagerank]{pagerank()}}, whose \code{placement_col} consumes the result.
+\code{\link[=link_weights]{link_weights()}}, whose \code{placement_col} reads the result.
 
 Other Screaming Frog toolkit:
 \code{\link[=sf_container_from_path]{sf_container_from_path()}},

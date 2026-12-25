@@ -6,19 +6,16 @@ ui_edges <- data.frame(
 
 describe("a redirect table without the named columns", {
   wrong <- data.frame(old = "B", new = "C")
-  needed <- paste0(
-    "`redirects_df` must have 'from' and 'to' columns. It has 'old', 'new'. ",
-    "Name the right ones in `redirect_from_col` and `redirect_to_col`."
-  )
 
   it("stops every function that takes one", {
+    needed <- paste0(
+      "`redirects_df` must have the columns `from` and `to`. ",
+      "It has `old`, `new`. Rename yours."
+    )
     calls <- list(
       function(...) pagerank(ui_edges, ...),
       function(...) hits(ui_edges, ...),
       function(...) salsa(ui_edges, ...),
-      function(...) resolve_links(ui_edges, ...),
-      function(...) resolve_redirects(ui_edges, ...),
-      function(...) build_fold_map(...),
       function(...) cheirank(ui_edges, ...),
       function(...) trustrank(ui_edges, "A", ...),
       function(...) pagerank_grid(ui_edges, list(a = list()), ...),
@@ -27,6 +24,24 @@ describe("a redirect table without the named columns", {
       function(...) {
         simulate_changes(ui_edges, remove_redirects = "B", ...)
       }
+    )
+    right <- stats::setNames(wrong, c("from", "to"))
+    for (call in calls) {
+      expect_error(call(redirects_df = wrong), needed, fixed = TRUE)
+      expect_no_error(call(redirects_df = right))
+    }
+  })
+
+  it("asks a low-level function for the names of its columns", {
+    needed <- paste0(
+      "`redirects_df` must have the columns `from` and `to`. ",
+      "It has `old`, `new`. ",
+      "Name yours in `redirect_from_col` and `redirect_to_col`."
+    )
+    calls <- list(
+      function(...) resolve_links(ui_edges, ...),
+      function(...) resolve_redirects(ui_edges, ...),
+      function(...) build_fold_map(...)
     )
     for (call in calls) {
       expect_error(call(redirects_df = wrong), needed, fixed = TRUE)
@@ -37,7 +52,7 @@ describe("a redirect table without the named columns", {
     }
   })
 
-  it("names the columns asked for, and ten of the columns found", {
+  it("names ten of the columns found", {
     wide <- as.data.frame(as.list(stats::setNames(1:12, letters[1:12])))
     expect_error(
       pagerank(ui_edges, redirects_df = data.frame(row.names = 1:2)),
@@ -45,16 +60,16 @@ describe("a redirect table without the named columns", {
       fixed = TRUE
     )
     expect_error(
-      pagerank(ui_edges, redirects_df = wide, redirect_from_col = "src"),
-      "'src' and 'to' columns. It has 'a', .*'j', \\.\\.\\.\\. Name"
+      pagerank(ui_edges, redirects_df = wide),
+      "It has `a`, .*`j`, \\.\\.\\.\\. Rename"
     )
   })
 
   it("still means no redirects when it is empty", {
-    plain <- pagerank(ui_edges, clean_edge_urls = FALSE)
+    plain <- pagerank(ui_edges, clean_urls = FALSE)
     for (empty in list(wrong[0, ], data.frame())) {
       expect_equal(
-        pagerank(ui_edges, redirects_df = empty, clean_edge_urls = FALSE),
+        pagerank(ui_edges, redirects_df = empty, clean_urls = FALSE),
         plain,
         ignore_attr = TRUE
       )
@@ -67,7 +82,11 @@ describe("a redirect table without the named columns", {
   it("stops a canonical table given to build_fold_map() too", {
     expect_error(
       build_fold_map(canonicals_df = wrong),
-      "`canonicals_df` must have 'from' and 'to' columns.",
+      paste0(
+        "`canonicals_df` must have the columns `from` and `to`. ",
+        "It has `old`, `new`. ",
+        "Name yours in `canonical_from_col` and `canonical_to_col`."
+      ),
       fixed = TRUE
     )
   })
@@ -76,7 +95,8 @@ describe("a redirect table without the named columns", {
 describe("region labels outside the vocabulary", {
   edges <- cbind(ui_edges, region = c("Main", "Navigation", "NAV ", "Main"))
   score <- function(edges, ...) {
-    pagerank(edges, placement_col = "region", clean_edge_urls = FALSE, ...)
+    weights <- link_weights(placement_col = "region", ...)
+    pagerank(edges, link_weights = weights, clean_urls = FALSE)
   }
 
   it("give a warning with the labels and their row counts", {
@@ -125,7 +145,7 @@ describe("a nofollow column that holds text", {
   score <- function(flag, ...) {
     edges <- ui_edges
     edges$nf <- flag
-    pagerank(edges, nofollow_col = "nf", clean_edge_urls = FALSE, ...)
+    pagerank(edges, nofollow_col = "nf", clean_urls = FALSE, ...)
   }
 
   it("stops with the values it needs", {
@@ -170,15 +190,9 @@ describe("a redirect or canonical column given by number", {
       canonicals_df = table, canonical_from_col = 2, canonical_to_col = 3
     )
     expect_identical(canonical$to, "C")
-    for (rank in list(pagerank, hits, salsa)) {
-      score <- function(from, to) {
-        rank(ui_edges, table,
-          redirect_from_col = from, redirect_to_col = to,
-          clean_edge_urls = FALSE, clean_redirect_urls = FALSE
-        )
-      }
-      expect_equal(score(2, 3), score("old", "new"))
-      expect_error(score(2, 4), "`redirects_df` must have '2' and '4' columns")
-    }
+    expect_error(
+      build_fold_map(table, redirect_from_col = 2, redirect_to_col = 4),
+      "`redirects_df` must have the columns `2` and `4`"
+    )
   })
 })

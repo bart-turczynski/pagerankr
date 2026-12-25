@@ -14,8 +14,9 @@ trustrank(
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, typically with
-columns like "from" and "to". Edges are expected to be page-to-page
+\item{edge_list_df}{A data frame with one row per link, from the page in
+column \code{from} to the page in column \code{to}. Edges are expected to be
+page-to-page
 hyperlinks: \code{pagerank()} is graph-agnostic and treats every endpoint as a
 node, so resource links (images, CSS, JS, and other non-HTML references)
 must be filtered upstream or they collect authority as ordinary vertices.
@@ -38,9 +39,8 @@ TrustRank).}
 frame. Defaults \code{"url"} / \code{"weight"}. Ignored for a character vector.}
 
 \item{...}{Additional arguments forwarded to \code{\link[=pagerank]{pagerank()}} (e.g.
-\code{redirects_df}, \code{rurl_params}, \code{prior_transform}, \code{prior_alpha},
-\code{damping}). Passing \code{prior_df}, \code{prior_url_col}, or \code{prior_weight_col} is
-an error.}
+\code{redirects_df}, \code{rurl_params}, \code{prior_rules}, \code{damping}). Passing
+\code{prior_df} is an error.}
 }
 \value{
 The \code{\link[=pagerank]{pagerank()}} result data frame (\code{node_name}, \code{pagerank}, and the
@@ -76,13 +76,12 @@ the reversed graph.
 
 \code{trustrank()} forwards \code{...} to \code{\link[=pagerank]{pagerank()}}, so the full graph-preparation
 surface (redirects, canonicals, URL cleaning, domain/host filtering, edge
-weights, duplicate-edge policy) and the prior-shaping knobs
-(\code{prior_transform}, \code{prior_alpha}) are all available. In particular
-\code{prior_alpha} mixes a uniform teleport baseline back in: \code{prior_alpha = 0}
-(the default) is pure trust teleport (untrusted, unreachable pages get no
-teleport mass), while a small positive value gives every page a floor.
-Because this owns the prior, passing \code{prior_df}, \code{prior_url_col}, or
-\code{prior_weight_col} to \code{trustrank()} is an error — supply \code{seeds}.
+weights, duplicate-edge policy) and \code{\link[=prior_rules]{prior_rules()}} are all available. In
+particular \code{uniform_share} in \code{\link[=prior_rules]{prior_rules()}} mixes a uniform teleport
+baseline back in: \code{0} (the default) is pure trust teleport (untrusted,
+unreachable pages get no teleport mass), while a small positive value gives
+every page a floor. Because this owns the prior, passing \code{prior_df} to
+\code{trustrank()} is an error — supply \code{seeds}.
 }
 \examples{
 edges <- data.frame(
@@ -92,10 +91,10 @@ edges <- data.frame(
 
 # Build a trusted-seed prior, then run it through pagerank() manually.
 prior <- seed_prior(c("/", "/hub"))
-pr <- pagerank(edges, prior_df = prior, clean_edge_urls = FALSE)
+pr <- pagerank(edges, prior_df = prior, clean_urls = FALSE)
 
 # ...or in one call with the convenience wrapper.
-tr <- trustrank(edges, c("/", "/hub"), clean_edge_urls = FALSE)
+tr <- trustrank(edges, c("/", "/hub"), clean_urls = FALSE)
 print(tr)
 }
 \seealso{

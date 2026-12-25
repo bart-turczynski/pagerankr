@@ -7,70 +7,39 @@
 pagerank(
   edge_list_df,
   redirects_df = NULL,
-  clean_edge_urls = TRUE,
-  clean_redirect_urls = TRUE,
-  rurl_params = list(),
-  self_loops = c("drop", "keep"),
-  drop_isolates_flag = TRUE,
-  reverse = FALSE,
-  weight_col = NULL,
-  placement_col = NULL,
-  accepted_placements = NULL,
-  placement_weights = NULL,
-  container_col = NULL,
-  boilerplate_threshold = 0.5,
-  min_container_pages = 10,
-  boilerplate_weight = 0.5,
-  position_col = NULL,
-  position_transform = c("zipf", "rank_linear"),
-  position_alpha = 1,
-  position_floor = 0.01,
-  duplicate_edge_policy = c("collapse", "count_instances"),
-  nofollow_col = NULL,
-  nofollow_action = c("evaporate", "drop", "keep"),
-  indexability_df = NULL,
-  indexability_url_col = "url",
-  indexability_status_col = "indexability_status",
-  status_df = NULL,
-  status_url_col = "url",
-  status_col = "status_code",
-  robots_blocked_action = c("show", "vanish"),
-  edge_from_col = "from",
-  edge_to_col = "to",
-  redirect_from_col = "from",
-  redirect_to_col = "to",
-  duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
-    "prune_source", "resolve_if_consistent"),
-  loop_handling = c("error", "prune_loop", "break_arrow"),
   canonicals_df = NULL,
-  canonical_from_col = "from",
-  canonical_to_col = "to",
-  clean_canonical_urls = TRUE,
-  canonical_duplicate_from_policy = c("strict", "first_wins", "last_wins",
-    "most_frequent", "prune_source", "resolve_if_consistent"),
-  canonical_loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonical_conflict_policy = c("redirect_wins", "error", "canonical_wins"),
-  out_of_scope_fold = c("relabel", "keep", "leak"),
+  indexability_df = NULL,
+  status_df = NULL,
+  prior_df = NULL,
+  clean_urls = TRUE,
+  rurl_params = list(),
+  fold_rules = "strict",
   keep_domains = NULL,
   exclude_domains = NULL,
   keep_hosts = NULL,
   exclude_hosts = NULL,
-  prior_df = NULL,
-  prior_url_col = "url",
-  prior_weight_col = "weight",
-  prior_transform = c("none", "log", "percentile", "minmax", "zipf", "rank_linear"),
-  prior_alpha = 0,
-  prior_inject_unmatched = FALSE,
-  prior_exclude_waste = TRUE,
-  prior_verbose = TRUE,
+  self_loops = c("drop", "keep"),
+  drop_isolates_flag = TRUE,
+  reverse = FALSE,
+  weight_col = NULL,
+  link_weights = NULL,
+  duplicate_edge_policy = c("collapse", "count_instances"),
+  nofollow_col = NULL,
+  nofollow_action = c("evaporate", "drop", "keep"),
+  robots_blocked_action = c("show", "vanish"),
+  prior_rules = NULL,
   damping = 0.85,
+  algo = c("prpack", "arpack"),
+  eps = NULL,
+  niter = NULL,
   ...,
   preset = NULL
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, typically with
-columns like "from" and "to". Edges are expected to be page-to-page
+\item{edge_list_df}{A data frame with one row per link, from the page in
+column \code{from} to the page in column \code{to}. Edges are expected to be
+page-to-page
 hyperlinks: \code{pagerank()} is graph-agnostic and treats every endpoint as a
 node, so resource links (images, CSS, JS, and other non-HTML references)
 must be filtered upstream or they collect authority as ordinary vertices.
@@ -78,15 +47,43 @@ must be filtered upstream or they collect authority as ordinary vertices.
 \code{\link[=sf_graph_eligible]{sf_graph_eligible()}} (\code{Hyperlink} only); a hand-built or non-SF edge list
 should apply the same hyperlink-only filter before scoring.}
 
-\item{redirects_df}{An optional data frame for redirect rules, with the
-columns \code{redirect_from_col} and \code{redirect_to_col} name ("from" and "to"
-by default). \code{NULL} (default) or no rows means no redirects.}
+\item{redirects_df}{An optional data frame of redirects, with the columns
+\code{from} and \code{to}. \code{NULL} (default) or no rows means no redirects.}
 
-\item{clean_edge_urls}{Logical, whether to clean URLs in the edge list.
-Defaults to TRUE.}
+\item{canonicals_df}{An optional data frame of declared \code{rel=canonical}
+links, with the columns \code{from} (a page) and \code{to} (the canonical it
+declares).
+Default \code{NULL} (opt-in; the default preserves current behavior).
+Canonicals are a \strong{distinct, advisory} signal from enforced 3xx
+\code{redirects_df}: they are tracked separately and audited via
+\code{\link[=audit_canonicals]{audit_canonicals()}} / \code{\link[=audit_fold]{audit_fold()}}, then folded into the same composed
+map as redirects (see \code{\link[=build_fold_map]{build_fold_map()}}). Self-canonicals drop as no-ops.}
 
-\item{clean_redirect_urls}{Logical, whether to clean URLs in the redirect
-list. Defaults to TRUE. Only effective if \code{redirects_df} is provided.}
+\item{indexability_df}{Optional data frame mapping URLs to their indexability
+status (e.g., from an SEO crawl export), with the columns \code{url} and
+\code{indexability_status}. Statuses are comma-separated strings. Recognized are
+\code{"Blocked by robots.txt"} and \code{"noindex"} (the latter in any case). See
+Details.}
+
+\item{status_df}{Optional data frame mapping URLs to their HTTP response
+status code (e.g., from an SEO crawl export), with the columns \code{url} and
+\code{status_code}. Codes are integers or text that reads as one. Codes in
+\code{400:599} mark a page response-dead, which would otherwise be scored as an
+ordinary live vertex. See the "HTTP response status" section in Details.}
+
+\item{prior_df}{Optional authority of each page from outside the site, for
+TIPR (authority-weighted teleport): a data frame with the column \code{url} and
+a numeric column \code{weight}, such as the number of referring domains. A
+random visitor then starts on pages in proportion to it, and not on every
+page alike. The URLs are cleaned and folded like the links, and the weights
+of URLs that become one page are summed, so use counts and no ratings; see
+\code{\link[=prior_rules]{prior_rules()}}. Default \code{NULL}.}
+
+\item{clean_urls}{Logical, whether to clean the URLs of every table given.
+Default \code{TRUE}. To clean only some of the links, redirects and canonicals,
+set it to \code{FALSE} and run \code{\link[=clean_url_columns]{clean_url_columns()}} on those, with the same
+\code{rurl_params}. A table with a \code{url} column then needs one row per page,
+named as in the links.}
 
 \item{rurl_params}{A list of parameters to pass to \code{rurl::clean_url}.
 Defaults to an empty list. \code{protocol_handling} defaults to \code{"keep"} and
@@ -98,270 +95,10 @@ domain-filtering step so its comparisons stay consistent with the cleaned
 node keys. (Registrable-domain matching is encoding-independent, so this
 only matters if host-level filtering is involved.)}
 
-\item{self_loops}{A character string specifying how to handle self-loops.
-Either "drop" (default) or "keep".}
-
-\item{drop_isolates_flag}{Logical, whether to drop isolated nodes before
-PageRank computation. Defaults to TRUE.}
-
-\item{reverse}{Logical. If \code{TRUE}, compute \code{\link[=cheirank]{cheirank()}} on the reversed
-link graph. Default \code{FALSE}. See the "CheiRank" section in Details for
-what it measures and which other arguments are compatible.}
-
-\item{weight_col}{Optional name of a numeric column in \code{edge_list_df}
-containing edge weights. Higher weights make edges more likely to be
-followed. If \code{NULL} (default), all edges have equal weight.}
-
-\item{placement_col}{Optional name of a column in \code{edge_list_df} holding the
-page region each link sits in, using the crawler-neutral vocabulary
-\code{"content"}, \code{"nav"}, \code{"header"}, \code{"footer"}, \code{"aside"}. Matching is
-case-insensitive and whitespace is trimmed. Any other label gives a
-warning when \code{accepted_placements} or \code{placement_weights} is set; a
-missing or blank one does not. \code{NULL} (default) means no
-placement handling. Placement is \strong{not} a Screaming Frog concept: a
-per-crawler adapter maps vendor labels onto this vocabulary (see
-\code{\link[=sf_normalize_position]{sf_normalize_position()}}) and \code{pagerank()} only consumes the result, so
-any crawler that reports link regions can drive placement-aware scoring.}
-
-\item{accepted_placements}{Optional character vector of placements to
-retain; edges placed elsewhere (or with a missing placement) are dropped.
-\code{NULL} (default) keeps every edge. Requires \code{placement_col}.}
-
-\item{placement_weights}{Optional named positive numeric vector assigning
-edge weights by placement, e.g.
-\code{c(content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1)}.
-Placements not named keep weight \code{1}, so name all five to state a complete
-recipe. Requires \code{placement_col} and cannot be combined with \code{weight_col},
-which it supersedes by building a weight column of its own. Downweighting
-rather than filtering is deliberate: dropping a region changes the graph's
-\emph{shape} (pages reachable only through nav become teleport-only, pages
-linking out only through nav become dangling), whereas a small weight
-leaves the topology intact and merely stops the region dominating.}
-
-\item{container_col}{Optional name of a column in \code{edge_list_df} identifying
-the \strong{source-side component} each link sits in -- the template element the
-link belongs to, stable across the pages that element appears on. Supplying
-it switches on the boilerplate detector; \code{NULL} (default) leaves it off.
-Like \code{placement_col} this is crawler-neutral data: a per-crawler adapter
-derives component identity from whatever the crawler reports (a DOM path,
-a CSS selector, a template ID) and \code{pagerank()} only consumes the result,
-so any crawler that can identify a link's component can drive the
-detector. Cannot be combined with
-\code{weight_col}, which it supersedes by building a weight column of its own.}
-
-\item{boilerplate_threshold}{The container-conditioned recurrence ratio at
-or above which an edge is \strong{classified} boilerplate, in \verb{(0, 1]}. The
-ratio is the share of pages carrying the container on which that container
-points at this same target, so \code{1} means "every time this component
-appeared, it linked here" and values near \code{0} mean the component chooses a
-different target on each page. Default \code{0.5}. Only consulted when
-\code{container_col} is supplied.}
-
-\item{min_container_pages}{Minimum number of pages a container must appear
-on before any of its edges may be classified. Default \code{10}. Small
-containers are excluded because their ratios are quantized -- a container
-on three pages can only score \code{0.33}, \code{0.67} or \code{1} -- so a high ratio
-there is thin evidence rather than a strong signal. A judgment call, not
-a measured cut.}
-
-\item{boilerplate_weight}{The multiplier applied to an edge \strong{classified}
-boilerplate, in \verb{(0, 1]}. Default \code{0.5}. Note this is a different quantity
-from \code{boilerplate_threshold} despite sharing a default value: the
-threshold is a fraction of pages that decides \emph{whether} an edge is
-boilerplate, this is the discount applied \emph{once it is}. Placement and
-recurrence are two \strong{detectors feeding one graded axis}, not two
-independent axes: a nav link is boilerplate by construction, so the
-factors are not multiplied -- that would discount the same link twice for
-the same fact. The strongest applicable discount wins, giving chrome
-\code{0.1}, repetitive in-content \code{0.5}, and unique in-content \code{1}. Both
-factors are recorded separately in the transition audit.}
-
-\item{position_col}{Optional name of a numeric column in \code{edge_list_df}
-holding each link's \strong{position index} within its source page -- \code{1} for
-the first link, \code{2} for the second, and so on in reading order. Supplying
-it switches on the positional-decay axis; \code{NULL} (default) leaves it off.
-This is the genuinely orthogonal axis of the edge-weighting model: where
-placement and recurrence describe \emph{templatedness} (and feed one graded axis
-combined by minimum), position describes \emph{reading order} and so composes by
-\strong{multiplication} -- an above-the-fold boilerplate CTA (\code{0.5 * 1.0})
-outranks a trailing organic link (\code{1.0 * 0.2}) with no special-casing. Like
-\code{placement_col} and \code{container_col} this is crawler-neutral data: the index
-must be materialized from document order \strong{at ingest}, while it is still
-trustworthy, and never inferred from row order here, where a filter, join
-or dedup may already have destroyed it (for Screaming Frog it is read from
-an \strong{All Outlinks} export, whose row order is document order, never All
-Inlinks, whose row order is destination-alphabetical). Edges with no index
-(\code{NA}) keep position weight \code{1}, so ranking only the source's main-content
-links -- leaving site chrome to the placement axis -- is expressed by
-indexing only those links. Cannot be combined with \code{weight_col}, which it
-supersedes by building a weight column of its own.}
-
-\item{position_transform}{The reading-order decay applied to \code{position_col},
-one of \code{"zipf"} (default) or \code{"rank_linear"}, reusing \code{\link[=transform_weights]{transform_weights()}}
-within each source page's choice set. A page crawled under two spellings,
-such as \verb{/x} and \verb{/x?utm_source=a}, has two sets, each ranked on its own.
-\code{"zipf"} gives
-\code{weight = 1 / rank^position_alpha} (position 1 keeps weight \code{1}, later
-positions drop off as a power law); \code{"rank_linear"} gives
-\code{weight = (n - rank + 1) / n} across a source's \code{n} indexed links. Only
-consulted when \code{position_col} is supplied.}
-
-\item{position_alpha}{The exponent for \code{position_transform = "zipf"}, a
-single positive number. Default \code{1}. Higher values make the drop-off
-steeper, so position 1 dominates its page more. Unused by \code{"rank_linear"}.}
-
-\item{position_floor}{The smallest position weight, in \verb{(0, 1]}. Default
-\code{0.01}. Decayed weights are clamped up to this floor so that compounding
-the two axes can never reach \code{0} -- an "effectively dropped" edge must not
-sneak back in through decay (the same downweight-not-drop rule that governs
-placement and boilerplate). Only consulted when \code{position_col} is supplied.}
-
-\item{duplicate_edge_policy}{How repeated \code{from -> to} rows are represented
-after URL cleaning, redirect/canonical folding, and domain filtering. One
-of:
-\describe{
-\item{\code{"collapse"}}{(default) Destination-level surfer: one edge per
-pair, the common binary PageRank convention. The strongest link
-stands for the pair: a followed link before a nofollow one, then the
-link with the highest weight, whether the weight comes from
-\code{weight_col}, placement, boilerplate or position. A missing weight
-ranks last.}
-\item{\code{"count_instances"}}{Link-slot / edge-level surfer: repeated
-rows increase transition probability. Without weights, a pair counts
-as many times as it has links. With weights, the weights of its links
-are added up. Only the nofollow links of a pair lose their share; its
-followed links still count.}
-}
-The order of the rows never matters.}
-
-\item{nofollow_col}{Optional name of a logical or 0/1 column in
-\code{edge_list_df} indicating nofollow edges. A missing value means followed;
-a text column is an error. If \code{NULL} (default), no nofollow handling is
-performed.}
-
-\item{nofollow_action}{How to handle nofollow edges when \code{nofollow_col} is
-provided. One of:
-\describe{
-\item{\code{"evaporate"}}{(default) Nofollow links remain outgoing slots:
-they consume their weighted share of the source node's outgoing PR
-budget but pass nothing to their targets. Implemented via a sink node
-that absorbs the unpropagated PR.}
-\item{\code{"drop"}}{Remove nofollow edges before allocating the outgoing
-budget. They consume no slots, so followed edges divide the full
-budget among themselves.}
-\item{\code{"keep"}}{Retain and follow these edges normally, so their targets
-receive their allocated shares.}
-}}
-
-\item{indexability_df}{Optional data frame mapping URLs to their indexability
-status (e.g., from an SEO crawl export). See Details.}
-
-\item{indexability_url_col}{Name of the URL column in \code{indexability_df}.
-Default \code{"url"}.}
-
-\item{indexability_status_col}{Name of the status column in
-\code{indexability_df}. Default \code{"indexability_status"}. Values are
-comma-separated strings; recognized statuses are \code{"Blocked by robots.txt"}
-and \code{"noindex"} (case-insensitive for noindex).}
-
-\item{status_df}{Optional data frame mapping URLs to their HTTP response
-status code (e.g., from an SEO crawl export). Lets \code{pagerank()} recognize
-response-dead pages, which would otherwise be scored as ordinary live
-vertices. See the "HTTP response status" section in Details.}
-
-\item{status_url_col}{Name of the URL column in \code{status_df}. Default
-\code{"url"}.}
-
-\item{status_col}{Name of the HTTP status-code column in \code{status_df}.
-Default \code{"status_code"}. Values are HTTP status codes (integer, or
-coercible to integer); codes in \code{400:599} mark a page response-dead.}
-
-\item{robots_blocked_action}{How to present robots.txt-blocked pages in
-results. Both values route the page's throughput to the shared waste sink
-(no self-loop); they differ only in whether the page itself is shown. One
-of:
-\describe{
-\item{\code{"show"}}{(default) Blocked pages appear in results showing the
-authority they collect, useful for seeing wasted PageRank. What they
-would pass on evaporates to the sink.}
-\item{\code{"vanish"}}{Blocked pages are removed from results; their own
-stationary mass is booked as hidden (their throughput still evaporates
-to the sink).}
-}}
-
-\item{edge_from_col, edge_to_col}{Names of from/to columns in \code{edge_list_df}.}
-
-\item{redirect_from_col, redirect_to_col}{Names of from/to columns in
-\code{redirects_df}.}
-
-\item{duplicate_from_policy}{How to handle conflicting redirects in
-\code{redirects_df}. Passed through to \code{\link[=resolve_redirects]{resolve_redirects()}}. Default
-\code{"strict"} (error on conflicts). See \code{\link[=resolve_redirects]{resolve_redirects()}} for all
-available policies.}
-
-\item{loop_handling}{How to handle redirect cycles. Passed through to
-\code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"error"}. See \code{\link[=resolve_redirects]{resolve_redirects()}} for
-all available policies.}
-
-\item{canonicals_df}{An optional data frame of declared \code{rel=canonical}
-links, with \code{from}/\code{to} columns (or as set by \code{canonical_from_col} /
-\code{canonical_to_col}) pairing a source URL with the canonical it declares.
-Default \code{NULL} (opt-in; the default preserves current behavior).
-Canonicals are a \strong{distinct, advisory} signal from enforced 3xx
-\code{redirects_df}: they are tracked separately and audited via
-\code{\link[=audit_canonicals]{audit_canonicals()}} / \code{\link[=audit_fold]{audit_fold()}}, then folded into the same composed
-map as redirects (see \code{\link[=build_fold_map]{build_fold_map()}}). Self-canonicals drop as no-ops.}
-
-\item{canonical_from_col, canonical_to_col}{From/to columns in
-\code{canonicals_df}. Default \code{"from"} / \code{"to"}.}
-
-\item{clean_canonical_urls}{Logical, whether to clean URLs in \code{canonicals_df}
-using the same resolved \code{rurl_params} profile as edge and redirect
-cleaning. Default \code{TRUE}. Only effective when \code{canonicals_df} is provided.}
-
-\item{canonical_duplicate_from_policy}{How to handle a canonical source that
-declares multiple distinct canonicals. Reuses the \code{duplicate_from_policy}
-enum (see \code{\link[=resolve_redirects]{resolve_redirects()}}). Default \code{"strict"}.}
-
-\item{canonical_loop_handling}{How to handle cycles among declared
-canonicals. Reuses the \code{loop_handling} enum. Default \code{"error"}.}
-
-\item{canonical_conflict_policy}{How to resolve a redirect-vs-canonical
-disagreement on the \strong{same source} URL. One of \code{"redirect_wins"} (default;
-the 3xx wins and the canonical on a redirecting source is ignored and
-flagged), \code{"error"} (error on genuine disagreement), or \code{"canonical_wins"}
-(the declared canonical wins for that source, still flagged). See
-\code{\link[=build_fold_map]{build_fold_map()}}.}
-
-\item{out_of_scope_fold}{Policy for composed fold-map entries whose
-\strong{target} (the representative a source folds onto) is not itself a crawled
-node. The crawled node set is the unique, non-\code{NA} edge endpoints captured
-immediately before folding (indexability URLs are not part of scope). Such
-an out-of-scope fold relabels a crawled page onto an uncrawled
-URL, inventing a phantom vertex (e.g. a staging crawl whose canonicals all
-point at the uncrawled production domain). One of:
-\describe{
-\item{\code{"relabel"}}{(Default) Apply the full fold map unchanged,
-relabeling crawled sources onto their out-of-scope targets. Preserves
-historical behavior. A message counts the pages that a canonical
-renames this way.}
-\item{\code{"keep"}}{Drop the out-of-scope entries from the fold map before
-applying it, so crawled source nodes retain their as-crawled identity.
-The same filtered map is applied to the TIPR prior fold, keeping edges
-and prior in one namespace.}
-\item{\code{"leak"}}{Treat each such crawled source like an external redirect:
-route it onto a synthetic \strong{leak sink} node (distinct from the
-nofollow sink) so the equity flowing INTO it leaves the measured graph
-("these pages won't rank; equity goes elsewhere"). The source's own
-teleport prior is routed to the sink too. The evaporated equity is
-reported as \strong{leaked mass} in the \code{mass} section of the
-\code{transition_audit} (\code{reported + sink + hidden + leaked = 1}). The leak
-sink is created whenever there is at least one out-of-scope fold,
-regardless of \code{nofollow_action}.}
-}
-Regardless of policy, the count and list of out-of-scope folds (source,
-target, signal) are recorded in the \code{fold} section of the
-\code{transition_audit} object. See \link{transition_audit}.}
+\item{fold_rules}{What to do when redirects or canonicals are not clear, such
+as a page with two targets or a loop. \code{"strict"} (default) stops with an
+error. \code{"lenient"} takes the first target and skips loops. For single
+rules, and for pages whose target was not crawled, use \code{\link[=fold_rules]{fold_rules()}}.}
 
 \item{keep_domains}{Optional character vector of domains to keep, such as
 \code{"example.com"}, which covers the domain and every subdomain. Only links
@@ -393,68 +130,83 @@ Default \code{NULL}.}
 exactly one host. Links with either endpoint on one of them are removed,
 whatever is kept. Default \code{NULL}.}
 
-\item{prior_df}{Optional per-URL external-authority prior for TIPR
-(authority-weighted teleport). A data frame with one row per URL and a
-numeric weight. The prior URLs are canonicalized with the same
-\code{rurl_params} and folded through the same redirect map as the edges,
-weights for URLs that coalesce are summed, and the result is aligned to the
-final vertex set via \code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} and passed to
-\code{igraph::page_rank(personalized = )}. Default \code{NULL} (uniform teleport).
+\item{self_loops}{A character string specifying how to handle self-loops.
+Either "drop" (default) or "keep".}
 
-The weight column must be an \strong{additive raw count} — the redirect fold
-sums it (see \code{prior_weight_col}), which is only meaningful for quantities
-that add when URLs coalesce. This keeps the prior \strong{source-agnostic}: the
-default is Ahrefs \strong{referring domains}, but any backlink-source count is a
-drop-in swap (Ahrefs \emph{links-to-target} or \emph{dofollow-only referring
-domains}; SEMrush backlink/referring-domain counts; or even non-backlink
-counts such as GA4 entrances), simply by pointing \code{prior_weight_col} at it.
-Do \strong{not} pass a calculated authority \emph{score} (Ahrefs UR / DR, or any
-0–100 rating): scores are not additive (folding two redirect variants is a
-\code{max}, not a \code{sum}), and a per-URL score like UR is itself a PageRank-style
-metric — using it as a teleport prior for PageRank is circular. See
-\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} for the full contract.}
+\item{drop_isolates_flag}{Logical, whether to drop isolated nodes before
+PageRank computation. Defaults to TRUE.}
 
-\item{prior_url_col, prior_weight_col}{Column names in \code{prior_df}. Defaults
-\code{"url"} / \code{"weight"}. Swapping \code{prior_weight_col} between additive count
-columns is the supported way to A/B alternative authority metrics (e.g. via
-\code{\link[=pagerank_grid]{pagerank_grid()}}); see \code{prior_df} for which metrics qualify.}
+\item{reverse}{Logical. If \code{TRUE}, compute \code{\link[=cheirank]{cheirank()}} on the reversed
+link graph. Default \code{FALSE}. See the "CheiRank" section in Details for
+what it measures and which other arguments are compatible.}
 
-\item{prior_transform}{How to shape raw authority before it becomes teleport
-mass. One of \code{"none"} (default, faithful linear share), \code{"log"},
-\code{"percentile"}, \code{"minmax"}, \code{"zipf"}, \code{"rank_linear"}. See
-\code{\link[=transform_weights]{transform_weights()}}. Counts are summed on the raw scale before any
-transform.}
+\item{weight_col}{Optional name of a numeric column in \code{edge_list_df}
+containing edge weights. Higher weights make edges more likely to be
+followed. If \code{NULL} (default), all edges have equal weight.}
 
-\item{prior_alpha}{Mixture weight in \verb{[0, 1]} between uniform and
-authority-weighted teleport (\code{p = alpha * uniform + (1 - alpha) * authority_share}). \code{0} (default) is pure authority teleport: a page
-without weight in \code{prior_df}, such as one without backlinks, gets no
-starting share. It scores only what other pages pass to it: \code{0} when no
-path of links leads to it from a page with weight. Any value above \code{0}
-gives every page a share, except those \code{prior_exclude_waste} leaves out;
-\code{1} reproduces uniform PageRank. When no page has weight, all get the same
-share. A message counts the pages without a share. See
-\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}}.}
+\item{link_weights}{Weights for links by the region of the page they sit in,
+by how often the template repeats them, and by their position on the page:
+the result of \code{\link[=link_weights]{link_weights()}}, such as
+\code{link_weights(placement_col = "region", placement_weights = c(nav = 0.1))}.
+\code{NULL} (default) names no setting, so all links weigh the same unless
+\code{preset} says otherwise. Weights from it can't be combined with
+\code{weight_col}.}
 
-\item{prior_inject_unmatched}{Logical. If \code{TRUE}, authoritative prior URLs
-that do not fold onto any existing vertex are added as edge-less isolate
-vertices so they appear in results carrying their teleport prior. Default
-\code{FALSE} (align-only: such URLs are dropped and logged).}
+\item{duplicate_edge_policy}{How repeated \code{from -> to} rows are represented
+after URL cleaning, redirect/canonical folding, and domain filtering. One
+of:
+\describe{
+\item{\code{"collapse"}}{(default) Destination-level surfer: one edge per
+pair, the common binary PageRank convention. The strongest link
+stands for the pair: a followed link before a nofollow one, then the
+link with the highest weight, from \code{weight_col} or \code{link_weights}. A
+missing weight ranks last.}
+\item{\code{"count_instances"}}{Link-slot / edge-level surfer: repeated
+rows increase transition probability. Without weights, a pair counts
+as many times as it has links. With weights, the weights of its links
+are added up. Only the nofollow links of a pair lose their share; its
+followed links still count.}
+}
+The order of the rows never matters.}
 
-\item{prior_exclude_waste}{Logical. If \code{TRUE} (default), the
-collect-but-cannot-pass class — noindex, robots-blocked, and 4xx/5xx pages
-(see \code{indexability_df} / \code{status_df}) — is excluded from the teleport
-vector: those pages keep the authority that reaches them through inlinks
-but are no longer paid the uniform teleport share for merely existing. This
-stops a page from manufacturing authority by linking to many dead ends
-(Page & Brin 1998 criticize uniform teleport for "valuing pages simply
-because they exist"). Set \code{FALSE} to give every page uniform teleport,
-matching \code{igraph::page_rank()} for canonical comparisons. Has no effect
-unless \code{indexability_df} or \code{status_df} supplies the class; the synthetic
-evaporation and leak sinks are excluded from teleport regardless.}
+\item{nofollow_col}{Optional name of a logical or 0/1 column in
+\code{edge_list_df} indicating nofollow edges. A missing value means followed;
+a text column is an error. If \code{NULL} (default), no nofollow handling is
+performed.}
 
-\item{prior_verbose}{Logical, whether to emit prior-alignment coverage
-diagnostics and the count of pages without a starting share. Default
-\code{TRUE}. Only relevant when \code{prior_df} is supplied.}
+\item{nofollow_action}{How to handle nofollow edges when \code{nofollow_col} is
+provided. One of:
+\describe{
+\item{\code{"evaporate"}}{(default) Nofollow links remain outgoing slots:
+they consume their weighted share of the source node's outgoing PR
+budget but pass nothing to their targets. Implemented via a sink node
+that absorbs the unpropagated PR.}
+\item{\code{"drop"}}{Remove nofollow edges before allocating the outgoing
+budget. They consume no slots, so followed edges divide the full
+budget among themselves.}
+\item{\code{"keep"}}{Retain and follow these edges normally, so their targets
+receive their allocated shares.}
+}}
+
+\item{robots_blocked_action}{How to present robots.txt-blocked pages in
+results. Both values route the page's throughput to the shared waste sink
+(no self-loop); they differ only in whether the page itself is shown. One
+of:
+\describe{
+\item{\code{"show"}}{(default) Blocked pages appear in results showing the
+authority they collect, useful for seeing wasted PageRank. What they
+would pass on evaporates to the sink.}
+\item{\code{"vanish"}}{Blocked pages are removed from results; their own
+stationary mass is booked as hidden (their throughput still evaporates
+to the sink).}
+}}
+
+\item{prior_rules}{How to read \code{prior_df}: how to scale the weights, what
+part of the starts to spread evenly, which column holds the weights, and
+whether noindex, blocked and dead pages can be a start. The result of
+\code{\link[=prior_rules]{prior_rules()}}, such as \code{prior_rules(transform = "log")}. \code{NULL} (default)
+names no rule, so the weights count as they are unless \code{preset} says
+otherwise.}
 
 \item{damping}{The PageRank damping factor \eqn{\alpha} (the random surfer's
 continue probability; the teleport probability is \eqn{1 - \alpha}). A
@@ -468,17 +220,21 @@ count (raise \code{niter} accordingly when using the ARPACK solver). See the
 "Damping factor" section in Details for guidance on choosing it, and
 \code{\link[=damping_sensitivity]{damping_sensitivity()}} to sweep a range of values.}
 
-\item{...}{Additional arguments passed to \code{\link[=compute_pagerank]{compute_pagerank()}} and
-subsequently to \code{igraph::page_rank()}. Besides \code{damping}, the recognized
-convergence controls \code{algo} (\code{"prpack"} / \code{"arpack"}), \code{eps}, and \code{niter}
-are forwarded here; see the "Convergence controls" section below. A name
+\item{algo}{The solver: \code{"prpack"} (default) is exact and fast, \code{"arpack"}
+iterates. See the "Convergence controls" section below.}
+
+\item{eps, niter}{Tolerance and largest number of iterations of the ARPACK
+solver. Naming either one, here or in a preset, switches to that solver
+whatever \code{algo} says. Default \code{NULL}.}
+
+\item{...}{Further arguments of \code{\link[=compute_pagerank]{compute_pagerank()}}, such as
+\code{weight_validation}, and of \code{igraph::page_rank()}, such as \code{vids}. A name
 none of these functions takes is an error.}
 
 \item{preset}{Optional named argument bundle describing a common view of
-the graph: a preset name (\code{"raw"}, \code{"declared"}, \code{"reversed"},
-\code{"content"}), a \code{\link[=pr_preset]{pr_preset()}}
+the graph: a preset name (\code{"raw"} or \code{"content"}), a \code{\link[=pr_preset]{pr_preset()}}
 result, or \code{NULL} (default, no preset). Preset values are applied only to
-arguments you did not name yourself, so precedence is
+arguments and settings you did not name yourself, so precedence is
 \strong{explicit argument > preset > base default}. Must be named in full (it
 sits after \code{...}).
 See \code{\link[=pr_preset]{pr_preset()}} for the exact expansion of each preset.}
@@ -491,7 +247,8 @@ returned scores may sum to less than 1. The difference is not
 undifferentiated "leakage": it is decomposed into \strong{evaporated mass}
 (authority sent to the shared waste sink, i.e. what the class and every
 real nofollowed link passed on but could not deliver), \strong{leaked mass}
-(authority sent to the leak sink under \code{out_of_scope_fold = "leak"}), and
+(authority sent to the leak sink under \code{out_of_scope = "leak"} in
+\code{\link[=fold_rules]{fold_rules()}}), and
 \strong{hidden mass} (the own stationary mass of robots-blocked nodes removed
 from the results). The full breakdown — reported / evaporated (sink) /
 leaked / hidden / total (= 1) — is recorded in the \code{mass} field of the
@@ -538,6 +295,10 @@ Orchestrates the complete PageRank calculation workflow,
 including URL cleaning, redirect resolution, edge deduplication,
 indexability handling, nofollow handling, isolate handling, and
 PageRank computation.
+
+\code{vignette("csv-crawl")} walks through a call for a crawl in CSV files, with
+redirects, regions and backlinks. For Screaming Frog exports see
+\code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}.
 }
 \details{
 \subsection{Damping factor}{
@@ -573,13 +334,15 @@ how much the ranking on \emph{your} graph actually moves.
 \subsection{Convergence controls}{
 
 \code{igraph::page_rank()} is called through one of two solver back-ends, selected
-with \code{algo} (forwarded via \code{...}):
+with \code{algo}:
 \describe{
 \item{\code{"prpack"}}{(default) A fast, exact direct solver. It has \strong{no}
 tunable tolerance or iteration cap, and reports no iteration count.}
 \item{\code{"arpack"}}{An iterative eigensolver that honors \code{eps} (the L1
 tolerance) and \code{niter} (the maximum iterations), and reports how many
-iterations it used.}
+iterations it used. When it finds no valid scores, which happens on some
+very small graphs and long chains of pages, the call stops with an
+error.}
 }
 
 Modern \code{igraph} (2.x) removed the legacy \code{page_rank()} \code{eps} / \code{niter}
@@ -631,16 +394,15 @@ page's throughput to the sink.
 page is both robots-blocked and noindex, it is treated as robots-blocked.
 
 \strong{Which row counts:} URLs in \code{indexability_df} and \code{status_df} are cleaned
-with the same \code{clean_edge_urls} and \code{rurl_params} settings as edge URLs, so
-several rows can name one page. The page's own row decides: the one spelled
-exactly like its name in the result. Cleaning rewrites some normal
-addresses, such as \verb{/s?q=a+b}, so if no row has the exact name, a row with
-the page's normal address and all its parameters is its own. Other
-spellings, such as \verb{/x?utm_source=a}, \verb{/x#top} or \verb{https://EXAMPLE.com/x}
-for \verb{/x}, count only when the page has no row of its own. If several rows
-count, the worst one applies. An own row with a blank indexability status
-keeps its page \code{live}; a row without a status code is skipped. With
-\code{clean_edge_urls = FALSE} only the exact spelling matches.
+with the same settings as edge URLs, so several rows can name one page. The
+page's own row decides: the one spelled exactly like its name in the result.
+Cleaning rewrites some normal addresses, such as \verb{/s?q=a+b}, so if no row
+has the exact name, a row with the page's normal address and all its
+parameters is its own. Other spellings, such as \verb{/x?utm_source=a}, \verb{/x#top}
+or \verb{https://EXAMPLE.com/x} for \verb{/x}, count only when the page has no row of
+its own. If several rows count, the worst one applies. An own row with a
+blank indexability status keeps its page \code{live}; a row without a status code
+is skipped. With \code{clean_urls = FALSE} only the exact spelling matches.
 }
 
 \subsection{HTTP response status}{
@@ -764,13 +526,10 @@ pr_full <- pagerank(
 )
 print(pr_full)
 
-# Run without URL cleaning for edges
+# Run without URL cleaning
 # (warning expected if query params present)
-pr_no_edge_clean <- pagerank(
-  edges,
-  redirects_df = redirects, clean_edge_urls = FALSE
-)
-print(pr_no_edge_clean)
+pr_no_clean <- pagerank(edges, redirects_df = redirects, clean_urls = FALSE)
+print(pr_no_clean)
 
 # Keep isolates
 edges_isol <- rbind(edges, data.frame(from = "ISO", to = "LAND"))
@@ -784,7 +543,7 @@ edges_nf <- data.frame(
 )
 pr_nf <- pagerank(edges_nf,
   nofollow_col = "nofollow",
-  nofollow_action = "evaporate", clean_edge_urls = FALSE
+  nofollow_action = "evaporate", clean_urls = FALSE
 )
 print(pr_nf)
 

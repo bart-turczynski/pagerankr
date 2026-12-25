@@ -1,57 +1,56 @@
 #' @title Report how stable a PageRank ranking is across damping factors
-#' @description Sweeps [pagerank()] over a grid of damping factors with
-#'   [damping_sensitivity()] and compares each \eqn{\alpha}'s ranking against a
-#'   reference \eqn{\alpha} with [compare_pagerank()], returning a one-row-per-
-#'   \eqn{\alpha} stability summary. It answers the open question flagged in the
-#'   "Damping factor" section of [pagerank()]: on *your* graph, how much does
-#'   the ranking actually move as \eqn{\alpha} varies?
+#' @description Sweeps [pagerank()] over several damping factors with
+#'   [damping_sensitivity()], compares each ranking against the one at a
+#'   reference value with [compare_pagerank()], and returns one summary row per
+#'   damping factor. It answers the open question flagged in the "Damping
+#'   factor" section of [pagerank()]: on *your* graph, how much does the ranking
+#'   actually move with the damping factor?
 #'
 #' @details
 #' A Spearman rank correlation near 1 across the whole grid means the choice of
 #' damping factor is immaterial for this graph — the conventional `0.85` is as
 #' good as any nearby value. A low correlation, or a top-\eqn{k} overlap well
-#' below 1, flags a graph whose ranking is genuinely \eqn{\alpha}-sensitive and
-#' worth investigating before trusting any single solve.
+#' below 1, flags a graph whose ranking really depends on the damping factor and
+#' is worth investigating before trusting any single solve.
 #'
 #' This is a thin orchestration layer: it performs no PageRank math of its own,
 #' delegating the solves to [damping_sensitivity()] and the rank-comparison
 #' statistics to [compare_pagerank()]. The `reference` factor is always included
-#' in the sweep (even if absent from `alphas`) so it can serve as the comparison
-#' baseline; its own row is a sanity anchor (`spearman_rho = 1`,
+#' in the sweep (even if absent from `damping`) so it can serve as the
+#' comparison baseline; its own row is a sanity anchor (`spearman_rho = 1`,
 #' `mean_abs_delta = 0`, `top_k_overlap = 1`).
 #'
 #' @inheritParams damping_sensitivity
-#' @param reference The baseline damping factor every other \eqn{\alpha} is
-#'   compared against. A single number strictly between 0 and 1, default `0.85`.
-#'   Included in the sweep automatically if not already in `alphas`.
+#' @param reference The baseline damping factor every other one is compared
+#'   against. A single number strictly between 0 and 1, default `0.85`.
+#'   Included in the sweep automatically if not already in `damping`.
 #' @param top_k Size of the top-scoring set used for the `top_k_overlap`
 #'   churn metric. Positive integer, default `10`.
 #' @param ... Additional arguments forwarded to [damping_sensitivity()] and on
 #'   to [pagerank()] (e.g. `redirects_df`, `weight_col`, `algo`, `prior_df`).
-#'   Passing `damping` is an error, since `alphas` drives the damping factor.
 #'
-#' @return A data frame with one row per swept \eqn{\alpha} (ascending), with
+#' @return A data frame with one row per damping factor (ascending), with
 #'   columns:
 #'   \describe{
-#'     \item{`alpha`}{The damping factor.}
-#'     \item{`spearman_rho`}{Spearman rank correlation of this \eqn{\alpha}'s
-#'       ranking against the reference, on their common nodes (`NA` if fewer
-#'       than 3 common nodes).}
+#'     \item{`damping`}{The damping factor.}
+#'     \item{`spearman_rho`}{Spearman rank correlation of this row's ranking
+#'       against the reference, on their common nodes (`NA` if fewer than 3
+#'       common nodes).}
 #'     \item{`mean_abs_delta`}{Mean absolute score difference vs the reference
 #'       on common nodes.}
 #'     \item{`top_k_overlap`}{Fraction in `[0, 1]` of the reference's top-`k`
-#'       pages that are also in this \eqn{\alpha}'s top-`k` (1 = identical top
-#'       set). The effective `k` shrinks to the node count on small graphs.}
-#'     \item{`nodes_gained`, `nodes_lost`}{Nodes present at this \eqn{\alpha}
-#'       but not the reference, and vice versa. Normally 0: varying
-#'       \eqn{\alpha} changes scores, not the node set.}
+#'       pages that are also in this row's top-`k` (1 = identical top set). The
+#'       effective `k` shrinks to the node count on small graphs.}
+#'     \item{`nodes_gained`, `nodes_lost`}{Nodes present at this damping
+#'       factor but not the reference, and vice versa. Normally 0: the damping
+#'       factor changes scores, not the node set.}
 #'     \item{`algo`, `iters`, `iters_estimate`, `residual`, `tol`, `converged`,
-#'       `n_nodes`}{The per-\eqn{\alpha} convergence metadata carried over from
+#'       `n_nodes`}{The convergence metadata of each solve, carried over from
 #'       [damping_sensitivity()].}
 #'   }
 #'
-#'   The full per-(URL, \eqn{\alpha}) sensitivity frame from
-#'   [damping_sensitivity()] is attached as the `"sensitivity"` attribute, and
+#'   The scores of every page at every damping factor, from
+#'   [damping_sensitivity()], are attached as the `"sensitivity"` attribute, and
 #'   the `reference` and `top_k` used are attached as same-named attributes.
 #'
 #' @seealso [damping_sensitivity()], [compare_pagerank()],
@@ -62,30 +61,29 @@
 #'   from = c("A", "B", "C", "A", "D"),
 #'   to = c("B", "C", "A", "C", "A")
 #' )
-#' stab <- pagerank_stability(edges, clean_edge_urls = FALSE)
+#' stab <- pagerank_stability(edges, clean_urls = FALSE)
 #' print(stab)
 #'
-#' # Drill into the per-(url, alpha) scores behind the summary.
+#' # Drill into the scores behind the summary.
 #' head(attr(stab, "sensitivity"))
 pagerank_stability <- function(edge_list_df,
-                               alphas = c(0.75, 0.80, 0.85, 0.90, 0.95),
+                               damping = c(0.75, 0.80, 0.85, 0.90, 0.95),
                                reference = 0.85,
                                top_k = 10,
                                ...) {
   .check_stability_args(edge_list_df, reference, top_k)
   .check_pagerank_args(
-    c("edge_list_df", "damping", ...names()), pagerank_stability,
-    c(damping = "alphas")
+    c("edge_list_df", "damping", ...names()), pagerank_stability
   )
   top_k <- as.integer(top_k)
 
-  # The reference must be one of the solved alphas so it can serve as baseline.
-  # `alphas` itself is validated inside damping_sensitivity().
-  swept <- sort(unique(c(alphas, reference)))
-  sens <- damping_sensitivity(edge_list_df, alphas = swept, ...)
-  out <- attr(sens, "convergence") # one row per swept alpha, ascending
+  # The reference must be one of the solved values so it can serve as baseline.
+  # `damping` itself is validated inside damping_sensitivity().
+  swept <- sort(unique(c(damping, reference)))
+  sens <- damping_sensitivity(edge_list_df, damping = swept, ...)
+  out <- attr(sens, "convergence") # one row per damping factor, ascending
 
-  ref_rows <- sens[sens$alpha == reference, , drop = FALSE] # score-descending
+  ref_rows <- sens[sens$damping == reference, , drop = FALSE] # score-descending
   ref_frame <- data.frame(
     node_name = ref_rows$url,
     pagerank = ref_rows$score
@@ -157,14 +155,14 @@ pagerank_stability <- function(edge_list_df,
   TRUE
 }
 
-#' Fill the stability metrics for a single row (one swept alpha).
+#' Fill the stability metrics for a single row (one damping factor).
 #'
 #' @return The `out` data frame with row `i` populated.
 #' @noRd
 .stability_fill_row <- function(out, i, sens, ref_rows, ref_frame,
                                 reference, top_k) {
-  a <- out$alpha[i]
-  rows_a <- sens[sens$alpha == a, , drop = FALSE] # score-descending
+  a <- out$damping[i]
+  rows_a <- sens[sens$damping == a, , drop = FALSE] # score-descending
   if (nrow(rows_a) == 0) return(out)
 
   k_eff <- min(top_k, nrow(ref_rows), nrow(rows_a))
@@ -198,7 +196,7 @@ pagerank_stability <- function(edge_list_df,
 
 #' Reorder columns and attach the `pagerank_stability()` result attributes.
 #'
-#' @return The finalized one-row-per-alpha stability data frame.
+#' @return The finalized stability data frame, one row per damping factor.
 #' @noRd
 .finalize_stability_out <- function(out, sens, reference, top_k) {
   # Lead with the stability metrics, then the convergence metadata.
@@ -207,7 +205,7 @@ pagerank_stability <- function(edge_list_df,
     "n_nodes"
   )
   out <- out[, c(
-    "alpha", "spearman_rho", "mean_abs_delta", "top_k_overlap",
+    "damping", "spearman_rho", "mean_abs_delta", "top_k_overlap",
     "nodes_gained", "nodes_lost", conv_cols
   ), drop = FALSE]
   row.names(out) <- NULL

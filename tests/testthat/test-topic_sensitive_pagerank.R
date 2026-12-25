@@ -20,7 +20,7 @@ test_that("returns one column per topic plus a blended column, sorted", {
   res <- run_tspr(
     make_site(),
     topics = list(ai = c("/ai", "/ai-demo"), pricing = "/pricing"),
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
 
   expect_s3_class(res, "data.frame")
@@ -34,7 +34,7 @@ test_that("returns one column per topic plus a blended column, sorted", {
 
 test_that("each topic biases authority toward its own cluster", {
   topics <- list(ai = c("/ai", "/ai-demo"), pricing = "/pricing")
-  res <- run_tspr(make_site(), topics = topics, clean_edge_urls = FALSE)
+  res <- run_tspr(make_site(), topics = topics, clean_urls = FALSE)
 
   ai_score <- function(node) res$ai[res$node_name == node]
   pr_score <- function(node) res$pricing[res$node_name == node]
@@ -51,7 +51,7 @@ test_that("blended equals the weighted combination of per-topic scores", {
   w <- c(ai = 0.7, pricing = 0.3)
   res <- run_tspr(
     make_site(),
-    topics = topics, topic_weights = w, clean_edge_urls = FALSE
+    topics = topics, topic_weights = w, clean_urls = FALSE
   )
 
   expect_equal(
@@ -64,11 +64,11 @@ test_that("blended equals the weighted combination of per-topic scores", {
 
 test_that("equal weights are the default and weights normalize to sum 1", {
   topics <- list(ai = "/ai", pricing = "/pricing")
-  res_default <- run_tspr(make_site(), topics = topics, clean_edge_urls = FALSE)
+  res_default <- run_tspr(make_site(), topics = topics, clean_urls = FALSE)
   # Unnormalized weights with the same ratio give an identical blend.
   res_scaled <- run_tspr(
     make_site(),
-    topics = topics, topic_weights = c(5, 5), clean_edge_urls = FALSE
+    topics = topics, topic_weights = c(5, 5), clean_urls = FALSE
   )
   expect_equal(res_default$blended, res_scaled$blended, tolerance = 1e-12)
   expect_equal(sum(attr(res_default, "topic_weights")), 1)
@@ -78,9 +78,9 @@ test_that("a single topic reproduces the equivalent prior_df pagerank run", {
   edges <- make_site()
   prior <- data.frame(url = "/ai", weight = 1)
   direct <- suppressMessages(
-    pagerank(edges, prior_df = prior, clean_edge_urls = FALSE)
+    pagerank(edges, prior_df = prior, clean_urls = FALSE)
   )
-  res <- run_tspr(edges, topics = list(ai = "/ai"), clean_edge_urls = FALSE)
+  res <- run_tspr(edges, topics = list(ai = "/ai"), clean_urls = FALSE)
 
   merged <- merge(
     direct[, c("node_name", "pagerank")],
@@ -99,7 +99,7 @@ test_that("weighted-seed data-frame topics are accepted", {
     ),
     pricing = "/pricing"
   )
-  res <- run_tspr(make_site(), topics = topics, clean_edge_urls = FALSE)
+  res <- run_tspr(make_site(), topics = topics, clean_urls = FALSE)
   expect_named(res, c("node_name", "ai", "pricing", "blended"))
   expect_true(all(is.finite(res$ai)))
 })
@@ -113,7 +113,7 @@ test_that("custom topic url/weight column names are honored", {
   res <- run_tspr(
     make_site(),
     topics = topics, topic_url_col = "page", topic_weight_col = "w",
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   )
   expect_named(res, c("node_name", "ai", "blended"))
 })
@@ -158,7 +158,7 @@ test_that("reserved topic names are rejected", {
 test_that("a negative seed weight identifies the topic before alignment", {
   seeds <- data.frame(url = c("/ai", "/ai-demo"), weight = c(3, -1))
   expect_error(
-    run_tspr(make_site(), list(ai = seeds), clean_edge_urls = FALSE),
+    run_tspr(make_site(), list(ai = seeds), clean_urls = FALSE),
     "Topic 'ai'.*seed weights must be non-negative"
   )
 
@@ -166,7 +166,7 @@ test_that("a negative seed weight identifies the topic before alignment", {
   expect_error(
     run_tspr(
       make_site(), list(pricing = "/pricing", other = unmatched),
-      topic_url_col = "page", topic_weight_col = "w", clean_edge_urls = FALSE
+      topic_url_col = "page", topic_weight_col = "w", clean_urls = FALSE
     ),
     "Topic 'other'.*seed weights must be non-negative"
   )
@@ -210,8 +210,14 @@ test_that("passing prior args directly is an error", {
     "Do not pass"
   )
   expect_error(
-    topic_sensitive_pagerank(make_site(), topics, prior_url_col = "u"),
-    "Do not pass"
+    topic_sensitive_pagerank(
+      make_site(), topics, prior_rules = prior_rules(weight_col = "w")
+    ),
+    paste(
+      "Leave `weight_col` out of `prior_rules`: `topic_sensitive_pagerank()`",
+      "builds the weights itself. Name your column in `topic_weight_col`."
+    ),
+    fixed = TRUE
   )
 })
 
@@ -262,14 +268,14 @@ test_that("NA and empty-string topic names are rejected", {
 
 test_that("an internal pagerank() result missing expected columns errors", {
   local_mocked_bindings(
-    pagerank = function(edge_list_df, prior_df, clean_edge_urls, ...) {
+    pagerank = function(edge_list_df, prior_df, clean_urls, ...) {
       data.frame(node_name = "a")
     },
     .package = "pagerankr"
   )
   expect_error(
     topic_sensitive_pagerank(
-      make_site(), topics = list(ai = "/ai"), clean_edge_urls = FALSE
+      make_site(), topics = list(ai = "/ai"), clean_urls = FALSE
     ),
     "did not return expected columns"
   )
@@ -279,7 +285,7 @@ test_that("a data-frame topic missing required columns errors", {
   expect_error(
     topic_sensitive_pagerank(
       make_site(),
-      topics = list(ai = data.frame(x = 1)), clean_edge_urls = FALSE
+      topics = list(ai = data.frame(x = 1)), clean_urls = FALSE
     ),
     "must have"
   )
@@ -288,7 +294,7 @@ test_that("a data-frame topic missing required columns errors", {
 test_that("a topic that is neither character nor data frame errors", {
   expect_error(
     topic_sensitive_pagerank(
-      make_site(), topics = list(ai = 123), clean_edge_urls = FALSE
+      make_site(), topics = list(ai = 123), clean_urls = FALSE
     ),
     "must be a character vector of seed URLs or a"
   )
@@ -399,7 +405,7 @@ describe("topic_sensitive_pagerank against explicit walks", {
   run_ts <- function(e = edges, tp = topics, ...) {
     topic_sensitive_pagerank(
       e, tp,
-      weight_col = "w", clean_edge_urls = FALSE, ...
+      weight_col = "w", clean_urls = FALSE, ...
     )
   }
 
@@ -467,36 +473,58 @@ describe("topic_sensitive_pagerank against explicit walks", {
     expect_no_warning(run_ts(tp = list(ok = "/a", also = "/d")))
   })
 
-  it("warns under a uniform floor (prior_alpha > 0) too", {
+  it("warns under a uniform floor (uniform_share > 0) too", {
     uniform <- stats::setNames(rep(1 / 6, 6), nodes)
     got <- warnings_of(
-      run_ts(tp = list(ok = "/a", none = "/zzz"), prior_alpha = 0.1)
+      run_ts(
+        tp = list(ok = "/a", none = "/zzz"),
+        prior_rules = prior_rules(uniform_share = 0.1)
+      )
     )
     expect_identical(got$warnings, fallback_warning("none"))
     expect_walk(
       got$value, "none",
       walk_scores(nodes, edges$from, edges$to, uniform, edges$w)
     )
+    # The floor may come from a preset, and so may the messages.
+    floor <- function(...) {
+      list(prior_rules = prior_rules(uniform_share = 0.1, ...))
+    }
+    preset <- warnings_of(
+      run_ts(tp = list(ok = "/a", none = "/zzz"), preset = floor())
+    )
+    expect_identical(preset$warnings, got$warnings)
+    expect_identical(preset$value$none, got$value$none)
+    expect_message(
+      run_ts(tp = list(ok = "/a"), preset = floor(verbose = TRUE)),
+      "TIPR prior aligned"
+    )
     # A seed that matches with weight 0 adds no authority either.
     zero <- data.frame(url = "/a", weight = 0)
-    got <- warnings_of(run_ts(tp = list(zero = zero), prior_alpha = 0.1))
+    got <- warnings_of(run_ts(
+      tp = list(zero = zero), prior_rules = prior_rules(uniform_share = 0.1)
+    ))
     expect_identical(got$warnings, fallback_warning("zero"))
   })
 
   it("does not warn when equal seeds cover every vertex (a flat teleport)", {
     every <- list(all = nodes, ok = "/a")
-    for (alpha in c(0, 0.1)) {
+    for (share in c(0, 0.1)) {
       expect_no_message(
-        got <- warnings_of(run_ts(tp = every, prior_alpha = alpha))
+        got <- warnings_of(run_ts(
+          tp = every, prior_rules = prior_rules(uniform_share = share)
+        ))
       )
       expect_identical(got$warnings, character(0))
     }
   })
 
-  it("keeps coverage messages under prior_verbose = TRUE and still warns", {
+  it("keeps coverage messages under verbose = TRUE and still warns", {
     expect_message(
       got <- warnings_of(
-        run_ts(tp = list(none = "/zzz"), prior_verbose = TRUE)
+        run_ts(
+          tp = list(none = "/zzz"), prior_rules = prior_rules(verbose = TRUE)
+        )
       ),
       "TIPR prior aligned"
     )
@@ -505,12 +533,13 @@ describe("topic_sensitive_pagerank against explicit walks", {
 
   it("keeps the probe's messages and warnings out of a verbose run", {
     # `eps` adds a solver message to every walk, and the `?` URL with
-    # clean_edge_urls = FALSE a core warning, so a leak from the probe shows.
+    # clean_urls = FALSE a core warning, so a leak from the probe shows.
     q_edges <- rbind(edges, data.frame(from = "/b", to = "/q?x=1", w = 1))
     got <- conditions_of(
       run_ts(
         e = q_edges, tp = list(none = "/zzz"),
-        prior_verbose = TRUE, prior_alpha = 0.1, eps = 1e-12
+        prior_rules = prior_rules(uniform_share = 0.1, verbose = TRUE),
+        eps = 1e-12
       )
     )
     expect_length(got$messages, 2L)
@@ -521,42 +550,26 @@ describe("topic_sensitive_pagerank against explicit walks", {
     expect_identical(got$warnings[2], fallback_warning("none"))
   })
 
-  it("reads prior_verbose as pagerank()'s `if (prior_verbose)` does", {
-    seedless <- list(none = "/zzz")
-    for (shown in list(1, "TRUE", "T")) {
-      got <- conditions_of(run_ts(tp = seedless, prior_verbose = shown))
-      expect_length(got$messages, 1L)
-      expect_true(startsWith(got$messages, "TIPR prior aligned"))
-      expect_identical(got$warnings, fallback_warning("none"))
-    }
-    for (silent in list(0, "false")) {
-      got <- conditions_of(run_ts(tp = seedless, prior_verbose = silent))
-      expect_identical(got$messages, character(0))
-      expect_identical(got$warnings, fallback_warning("none"))
-    }
-    for (bad in list("yes", NA, logical(0), c(TRUE, FALSE))) {
-      expect_error(
-        run_ts(prior_verbose = bad),
-        "`prior_verbose` must be TRUE or FALSE"
-      )
-    }
-  })
-
-  it("binds abbreviated prior_alpha and prior_verbose as pagerank() does", {
+  it("binds an abbreviated prior_rules as pagerank() does", {
     tp <- list(ok = "/a", none = "/zzz")
-    full <- warnings_of(run_ts(tp = tp, prior_alpha = 0.1))
-    short <- warnings_of(run_ts(tp = tp, prior_al = 0.1))
+    rules <- prior_rules(uniform_share = 0.1)
+    full <- warnings_of(run_ts(tp = tp, prior_rules = rules))
+    short <- warnings_of(run_ts(tp = tp, prior_r = rules))
     expect_identical(short$warnings, fallback_warning("none"))
     expect_identical(short$value, full$value)
-    got <- conditions_of(run_ts(tp = list(none = "/zzz"), prior_verb = TRUE))
+    got <- conditions_of(run_ts(
+      tp = list(none = "/zzz"), prior_r = prior_rules(verbose = TRUE)
+    ))
     expect_length(got$messages, 1L)
     expect_true(startsWith(got$messages, "TIPR prior aligned"))
     expect_identical(got$warnings, fallback_warning("none"))
   })
 
-  it("binds prior_verb before forwarding solver options", {
+  it("binds prior_rules before forwarding solver options", {
     selected <- c("/a", "/d")
-    got <- conditions_of(run_ts(prior_verb = TRUE, vids = selected))
+    got <- conditions_of(run_ts(
+      prior_r = prior_rules(verbose = TRUE), vids = selected
+    ))
     expect_identical(got$warnings, character(0))
     # One line per topic, and one note on starting shares for the whole call.
     coverage <- startsWith(got$messages, "TIPR prior aligned")
@@ -565,12 +578,8 @@ describe("topic_sensitive_pagerank against explicit walks", {
     expect_walk(got$value, "graded", want_graded[selected])
     expect_walk(got$value, "plain", want_plain[selected])
 
-    expect_error(
-      run_ts(prior_verb = NA),
-      "`prior_verbose` must be TRUE or FALSE"
-    )
     expect_warning(
-      run_ts(tp = list(ok = "/a"), prior_verb = FALSE, vids = "/missing"),
+      run_ts(tp = list(ok = "/a"), vids = "/missing"),
       "igraph::page_rank computation failed: Invalid vertex names"
     )
   })

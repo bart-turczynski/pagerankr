@@ -47,26 +47,26 @@ describe("transform_weights: rank_linear", {
 
 
 describe("transform_weights: zipf", {
-  it("applies Zipf's law with alpha = 1", {
+  it("applies Zipf's law with exponent = 1", {
     x <- c(100, 50, 10) # descending: 100 is rank 1
-    result <- transform_weights(x, "zipf", alpha = 1, descending = TRUE)
+    result <- transform_weights(x, "zipf", exponent = 1, descending = TRUE)
     expect_equal(result[1], 1.0) # rank 1: weight is 1
     expect_equal(result[2], 0.5) # rank 2: weight is 0.5
     expect_lt(result[3], result[2]) # rank 3: even smaller
   })
 
-  it("steeper drop-off with higher alpha", {
+  it("steeper drop-off with higher exponent", {
     x <- c(100, 50, 10)
-    r1 <- transform_weights(x, "zipf", alpha = 1, descending = TRUE)
-    r2 <- transform_weights(x, "zipf", alpha = 2, descending = TRUE)
-    # Higher alpha = steeper, so ratio between rank 1 and rank 2 is larger
+    r1 <- transform_weights(x, "zipf", exponent = 1, descending = TRUE)
+    r2 <- transform_weights(x, "zipf", exponent = 2, descending = TRUE)
+    # Higher exponent = steeper, so ratio between rank 1 and rank 2 is larger
     expect_lt(r1[1] / r1[2], r2[1] / r2[2])
   })
 
   it("works with descending = FALSE for positions", {
     positions <- c(1, 2, 3)
     result <- transform_weights(positions, "zipf",
-      alpha = 1,
+      exponent = 1,
       descending = FALSE
     )
     # Position 1 (smallest) should get rank 1 (highest weight)
@@ -172,8 +172,10 @@ describe("transform_weights: input validation", {
     expect_error(transform_weights("abc", "log"), "must be a numeric")
   })
 
-  it("errors on invalid alpha", {
-    expect_error(transform_weights(1:3, "zipf", alpha = -1), "positive number")
+  it("errors on invalid exponent", {
+    expect_error(
+      transform_weights(1:3, "zipf", exponent = -1), "positive number"
+    )
   })
 
   it("errors on invalid offset", {
@@ -194,16 +196,16 @@ describe("transform_weights: input validation", {
     )
   })
 
-  it("errors on non-numeric alpha", {
+  it("errors on non-numeric exponent", {
     expect_error(
-      transform_weights(1:3, "zipf", alpha = "bad"),
+      transform_weights(1:3, "zipf", exponent = "bad"),
       "positive number"
     )
   })
 
-  it("errors on alpha with length != 1", {
+  it("errors on exponent with length != 1", {
     expect_error(
-      transform_weights(1:3, "zipf", alpha = c(1, 2)),
+      transform_weights(1:3, "zipf", exponent = c(1, 2)),
       "positive number"
     )
   })
@@ -246,7 +248,7 @@ describe("transform_weights integration with pagerank", {
       clicks = c(1000, 50, 200, 300)
     )
     edges$weight <- transform_weights(edges$clicks, "zipf")
-    pr <- pagerank(edges, weight_col = "weight", clean_edge_urls = FALSE)
+    pr <- pagerank(edges, weight_col = "weight", clean_urls = FALSE)
     expect_s3_class(pr, "data.frame")
     expect_gt(nrow(pr), 0)
   })

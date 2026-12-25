@@ -41,7 +41,7 @@ describe("a mistyped argument", {
     # A query string would warn if the edges were looked at first.
     q <- rbind(e, data.frame(from = "A", to = "D?x=1"))
     expect_identical(
-      ua_error(pagerank(q, dampng = 0.5, clean_edge_urls = FALSE)), damping
+      ua_error(pagerank(q, dampng = 0.5, clean_urls = FALSE)), damping
     )
     expect_identical(ua_error(compute_pagerank(e, dampng = 0.5)), damping)
     expect_identical(ua_error(cheirank(e, dampng = 0.5)), damping)
@@ -124,10 +124,10 @@ describe("a mistyped argument", {
     ))
   })
 
-  it("points a damping sweep to `alphas`", {
-    alphas <- "Unknown argument `dampng`. Did you mean `alphas`?"
+  it("suggests `damping` in a sweep", {
+    damping <- "Unknown argument `dampng`. Did you mean `damping`?"
     for (sweep in list(damping_sensitivity, pagerank_stability)) {
-      expect_identical(ua_error(sweep(ua_edges, dampng = 0.5)), alphas)
+      expect_identical(ua_error(sweep(ua_edges, dampng = 0.5)), damping)
     }
   })
 
@@ -193,8 +193,8 @@ describe("a mistyped argument", {
       )
     )
     expect_match(
-      ua_error(pagerank(ua_edges, from_col = "from")),
-      "Did you mean `edge_from_col`?",
+      ua_error(pagerank(ua_edges, isolates_flag = FALSE)),
+      "Did you mean `drop_isolates_flag`?",
       fixed = TRUE
     )
   })
@@ -215,7 +215,7 @@ describe("a mistyped argument", {
     late <- list(
       list(list(vid = "B"), list(vids = "A")),
       list(list(dir = FALSE), list(directed = TRUE)),
-      list(list(alg = "arpack"), list(algo = "prpack")),
+      list(list(pr_node = "x"), list(pr_node_col = "url")),
       list(list(weight_v = "none"), list(weight_validation = "none"))
     )
     for (case in late) {
@@ -231,7 +231,7 @@ describe("a mistyped argument", {
 
   it("is found before any value in `...` is computed", {
     e <- ua_edges
-    sweep <- "Unknown argument `dampng`. Did you mean `alphas`?"
+    sweep <- "Unknown argument `dampng`. Did you mean `damping`?"
     expect_identical(ua_error(damping_sensitivity(e, dampng = stop())), sweep)
     expect_identical(ua_error(pagerank_stability(e, dampng = stop())), sweep)
     expect_identical(ua_error(trustrank(e, "A", dampng = stop())), damping)
@@ -255,7 +255,7 @@ describe("a mistyped argument", {
 
 describe("the names `...` accepts", {
   it("keep working, in full and abbreviated", {
-    score <- function(...) pagerank(ua_edges, clean_edge_urls = FALSE, ...)
+    score <- function(...) pagerank(ua_edges, clean_urls = FALSE, ...)
     options <- list(
       list(algo = "arpack"), list(al = "arpack"),
       list(algo = "arpack", eps = 1e-8, niter = 500L),
@@ -282,13 +282,17 @@ describe("the names `...` accepts", {
       if (identical(x[[1L]], quote(compute_pagerank))) return(names(x))
       unlist(lapply(as.list(x), find))
     }
-    free <- setdiff(names(formals(compute_pagerank)), c(find(solve), "..."))
+    # The solver settings are arguments of pagerank() too, by the same name.
+    free <- setdiff(
+      names(formals(compute_pagerank)),
+      c(find(solve), names(formals(pagerank)))
+    )
     expect_setequal(.compute_pagerank_free_args, free)
   })
 
   it("leave R's own error for an ambiguous one", {
     expect_error(
-      pagerank_grid(ua_edges, list(a = list(clean = FALSE))),
+      pagerank_grid(ua_edges, list(a = list(nofollow = "drop"))),
       "matches multiple formal arguments"
     )
   })

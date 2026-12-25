@@ -96,7 +96,7 @@
 #' transitions <- ga4_page_transitions(events)
 #' transitions
 #' # Feed to pagerank() as a behavioral transition model:
-#' # pagerank(transitions, weight_col = "n", clean_edge_urls = FALSE)
+#' # pagerank(transitions, weight_col = "n", clean_urls = FALSE)
 ga4_page_transitions <- function(events_df,
                                  user_id_col = "user_pseudo_id",
                                  session_id_col = "ga_session_id",

@@ -67,7 +67,7 @@ test_that("seed_prior() validates input", {
 
 test_that("seed URLs align onto graph vertices and carry teleport weight", {
   edges <- make_trust_site()
-  tr <- run_tr(edges, c("/", "/hub"), clean_edge_urls = FALSE)
+  tr <- run_tr(edges, c("/", "/hub"), clean_urls = FALSE)
 
   expect_true(all(c("/", "/hub") %in% tr$node_name))
   # The prior path attaches a per-vertex teleport weight; seeds carry it.
@@ -80,7 +80,7 @@ test_that("seed URLs align onto graph vertices and carry teleport weight", {
 
 test_that("a non-seed page reachable from seeds receives trust", {
   edges <- make_trust_site()
-  tr <- run_tr(edges, c("/", "/hub"), clean_edge_urls = FALSE)
+  tr <- run_tr(edges, c("/", "/hub"), clean_urls = FALSE)
 
   # /deep is not a seed but is linked directly from the trusted /hub.
   deep <- tr$pagerank[tr$node_name == "/deep"]
@@ -92,8 +92,8 @@ test_that("a non-seed page reachable from seeds receives trust", {
 
 test_that("seed bias lifts the trusted core above uniform PageRank", {
   edges <- make_trust_site()
-  uni <- pagerank(edges, clean_edge_urls = FALSE)
-  tr <- run_tr(edges, c("/", "/hub"), clean_edge_urls = FALSE)
+  uni <- pagerank(edges, clean_urls = FALSE)
+  tr <- run_tr(edges, c("/", "/hub"), clean_urls = FALSE)
 
   hub_uni <- uni$pagerank[uni$node_name == "/hub"]
   hub_tr <- tr$pagerank[tr$node_name == "/hub"]
@@ -104,9 +104,9 @@ test_that("trustrank() equals pagerank() with the equivalent seed prior", {
   edges <- make_trust_site()
   prior <- seed_prior(c("/", "/hub"))
   direct <- suppressMessages(
-    pagerank(edges, prior_df = prior, clean_edge_urls = FALSE)
+    pagerank(edges, prior_df = prior, clean_urls = FALSE)
   )
-  tr <- run_tr(edges, c("/", "/hub"), clean_edge_urls = FALSE)
+  tr <- run_tr(edges, c("/", "/hub"), clean_urls = FALSE)
   expect_equal(tr$pagerank, direct$pagerank, tolerance = 1e-12)
 })
 
@@ -119,7 +119,7 @@ test_that("trusted seeds on redirect sources fold onto their targets", {
   tr <- run_tr(
     edges, "s",
     redirects_df = redirects,
-    clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+    clean_urls = FALSE
   )
   expect_false("s" %in% tr$node_name)
   expect_gt(tr$prior_weight[tr$node_name == "t"], 0)
@@ -133,17 +133,37 @@ test_that("trustrank() rejects caller-supplied prior args", {
     "Do not pass"
   )
   expect_error(
-    trustrank(edges, "/", prior_weight_col = "w"),
-    "Do not pass"
+    trustrank(edges, "/", prior_rules = prior_rules(weight_col = "w")),
+    "Name your column in `seed_weight_col`."
+  )
+  # Also under a short name, and from a preset.
+  expect_error(
+    trustrank(edges, "/", prior_r = prior_rules(weight_col = "w")),
+    "Name your column in `seed_weight_col`."
+  )
+  expect_error(
+    trustrank(
+      edges, "/", preset = list(prior_rules = prior_rules(weight_col = "w"))
+    ),
+    "Name your column in `seed_weight_col`."
+  )
+  # The refused argument keeps its own advice beside an old name.
+  expect_error(
+    trustrank(edges, "/", prior_weight_col = "w", prior_alpha = 0.1),
+    paste0(
+      "^`prior_alpha` is now `prior_rules = prior_rules\\(uniform_share = \\)`",
+      ".\nUnknown argument `prior_weight_col`. ",
+      "Did you mean `seed_weight_col`\\?$"
+    )
   )
 })
 
-test_that("prior_alpha gives untrusted pages a teleport floor", {
+test_that("uniform_share gives untrusted pages a teleport floor", {
   edges <- make_trust_site()
-  tr0 <- run_tr(edges, c("/", "/hub"), clean_edge_urls = FALSE)
+  tr0 <- run_tr(edges, c("/", "/hub"), clean_urls = FALSE)
   tr_floor <- run_tr(
     edges, c("/", "/hub"),
-    prior_alpha = 0.2, clean_edge_urls = FALSE
+    prior_rules = prior_rules(uniform_share = 0.2), clean_urls = FALSE
   )
   expect_equal(tr0$prior_weight[tr0$node_name == "/spam"], 0)
   expect_gt(tr_floor$prior_weight[tr_floor$node_name == "/spam"], 0)
@@ -202,7 +222,7 @@ test_that("trustrank() matches the explicit walk, graded and weighted", {
   p <- hand_teleport(walk_nodes, graded_seeds$url, graded_seeds$weight)
   want <- walk_scores(walk_nodes, edges$from, edges$to, p, edges$w)
 
-  tr <- run_tr(edges, graded_seeds, weight_col = "w", clean_edge_urls = FALSE)
+  tr <- run_tr(edges, graded_seeds, weight_col = "w", clean_urls = FALSE)
   expect_walk(tr, "pagerank", want)
   expect_walk(tr, "prior_weight", p)
 
@@ -210,7 +230,7 @@ test_that("trustrank() matches the explicit walk, graded and weighted", {
   direct <- suppressMessages(pagerank(
     edges,
     prior_df = seed_prior(graded_seeds), weight_col = "w",
-    clean_edge_urls = FALSE
+    clean_urls = FALSE
   ))
   expect_identical(tr$node_name, direct$node_name)
   expect_true(attr(tr, "convergence")$tol_met)
@@ -228,7 +248,7 @@ test_that("trustrank() agrees with igraph::page_rank on a hand-built graph", {
     personalized = unname(p[igraph::V(g)$name]),
     damping = 0.85, weights = edges$w
   )$vector
-  tr <- run_tr(edges, graded_seeds, weight_col = "w", clean_edge_urls = FALSE)
+  tr <- run_tr(edges, graded_seeds, weight_col = "w", clean_urls = FALSE)
   expect_walk(tr, "pagerank", ref)
 })
 
@@ -236,7 +256,7 @@ test_that("a perturbed score fails the explicit-walk comparison", {
   edges <- make_walk_site()
   p <- hand_teleport(walk_nodes, graded_seeds$url, graded_seeds$weight)
   want <- walk_scores(walk_nodes, edges$from, edges$to, p, edges$w)
-  tr <- run_tr(edges, graded_seeds, weight_col = "w", clean_edge_urls = FALSE)
+  tr <- run_tr(edges, graded_seeds, weight_col = "w", clean_urls = FALSE)
   bad <- oracle_perturb(named_col(tr, "pagerank"), "/a", "/e")
   expect_gt(max(abs(bad[names(want)] - want)), oracle_perturb_floor)
 })
@@ -247,7 +267,7 @@ test_that("two seeds folding onto one vertex add their weights", {
   tr <- run_tr(
     edges, seeds,
     redirects_df = data.frame(from = "/old", to = "/a"),
-    clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+    clean_urls = FALSE
   )
   # By hand: /old folds onto /a, so /a carries 2 + 1 against /d's 1.
   p <- hand_teleport(walk_nodes, c("/a", "/a", "/d"), c(2, 1, 1))
@@ -260,7 +280,7 @@ test_that("seeds matching no vertex warn and score as uniform PageRank", {
   edges <- make_walk_site()
   uniform <- stats::setNames(rep(1 / 6, 6), walk_nodes)
   expect_warning(
-    tr <- run_tr(edges, c("/zzz", "/yyy"), clean_edge_urls = FALSE),
+    tr <- run_tr(edges, c("/zzz", "/yyy"), clean_urls = FALSE),
     "Prior matched no vertices"
   )
   expect_walk(tr, "prior_weight", uniform)
@@ -273,10 +293,10 @@ test_that("seeds matching no vertex warn and score as uniform PageRank", {
 test_that("edge and seed row order do not change scores or prior shares", {
   edges <- make_walk_site()
   seeds <- data.frame(url = c("/a", "/d", "/f"), weight = c(3, 1, 2))
-  base <- run_tr(edges, seeds, weight_col = "w", clean_edge_urls = FALSE)
+  base <- run_tr(edges, seeds, weight_col = "w", clean_urls = FALSE)
   perm <- run_tr(
     edges[c(7, 3, 5, 1, 6, 2, 4), ], seeds[c(3, 1, 2), ],
-    weight_col = "w", clean_edge_urls = FALSE
+    weight_col = "w", clean_urls = FALSE
   )
   for (col in c("pagerank", "prior_weight")) {
     got <- named_col(perm, col)
@@ -292,7 +312,7 @@ test_that("an NA seed weight carries no teleport mass", {
   edges <- make_walk_site()
   seeds <- data.frame(url = c("/a", "/d"), weight = c(NA, 1))
   expect_true(is.na(seed_prior(seeds)$weight[1]))
-  tr <- run_tr(edges, seeds, clean_edge_urls = FALSE)
+  tr <- run_tr(edges, seeds, clean_urls = FALSE)
   p <- hand_teleport(walk_nodes, "/d", 1)
   expect_walk(tr, "prior_weight", p)
   expect_walk(tr, "pagerank", walk_scores(walk_nodes, edges$from, edges$to, p))
@@ -305,8 +325,8 @@ test_that("empty, factor and non-ASCII seeds align by name", {
   p <- hand_teleport(nodes, c("/café", "/a"), c(1, 1))
   want <- walk_scores(nodes, edges$from, edges$to, p)
 
-  chr <- run_tr(edges, c("/café", "", "/a"), clean_edge_urls = FALSE)
-  fct <- run_tr(edges, factor(c("/café", "/a")), clean_edge_urls = FALSE)
+  chr <- run_tr(edges, c("/café", "", "/a"), clean_urls = FALSE)
+  fct <- run_tr(edges, factor(c("/café", "/a")), clean_urls = FALSE)
   for (res in list(chr, fct)) {
     expect_walk(res, "prior_weight", p)
     expect_walk(res, "pagerank", want)

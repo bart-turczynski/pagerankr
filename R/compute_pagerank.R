@@ -21,7 +21,9 @@
 #'   `eps` / `niter` and reports its iteration count). Supplying `eps` or
 #'   `niter` while leaving `algo` at its default transparently switches to
 #'   `"arpack"`, since PRPACK ignores those controls. See [pagerank_convergence]
-#'   for the trade-offs.
+#'   for the trade-offs. When ARPACK finds no valid scores, which happens on
+#'   some very small graphs and long chains of pages, the call stops with an
+#'   error.
 #' @param eps Optional convergence tolerance (L1, the ARPACK `options$tol`).
 #'   When supplied, the solver switches to `"arpack"` and iterates until the
 #'   residual is at or below `eps`. A single finite positive number, or `NULL`
@@ -70,11 +72,12 @@
 #'   that. Default `NULL` (uniform teleport).
 #' @param prior_url_col,prior_weight_col Column names in `prior_df`. Defaults
 #'   `"url"` / `"weight"`.
-#' @param prior_transform,prior_alpha,prior_exclude_nodes,prior_verbose Passed
-#'   to [align_prior_to_vertices()] as `transform`, `alpha`, `exclude_nodes`,
-#'   `verbose`. See that function for semantics. When `prior_df` is `NULL`,
-#'   `prior_exclude_nodes` still applies: the teleport is uniform over the
-#'   vertices it does not name (empty vector => plain uniform teleport).
+#' @param prior_transform,prior_uniform_share,prior_exclude_nodes,prior_verbose
+#'   Passed to [align_prior_to_vertices()] as `transform`, `uniform_share`,
+#'   `exclude_nodes`, `verbose`. See that function for semantics. When
+#'   `prior_df` is `NULL`, `prior_exclude_nodes` still applies: the teleport is
+#'   uniform over the vertices it does not name (empty vector => plain uniform
+#'   teleport).
 #' @param ... Additional arguments passed to `igraph::page_rank()`. With
 #'   `vids`, the full graph is scored and the selected scores are returned
 #'   in `vids` order, without rescaling; the `"convergence"` residual
@@ -160,7 +163,7 @@ compute_pagerank <- function(edge_list_df,
                              prior_url_col = "url",
                              prior_weight_col = "weight",
                              prior_transform = "none",
-                             prior_alpha = 0,
+                             prior_uniform_share = 0,
                              prior_exclude_nodes = character(0),
                              prior_verbose = TRUE,
                              ...) {
@@ -205,7 +208,8 @@ compute_pagerank <- function(edge_list_df,
     niter = niter, pr_node_col = pr_node_col, pr_value_col = pr_value_col,
     empty_pr_result = empty_pr_result, prior_df = prior_df,
     prior_url_col = prior_url_col, prior_weight_col = prior_weight_col,
-    prior_transform = prior_transform, prior_alpha = prior_alpha,
+    prior_transform = prior_transform,
+    prior_uniform_share = prior_uniform_share,
     prior_exclude_nodes = prior_exclude_nodes, prior_verbose = prior_verbose
   )
 }
@@ -282,11 +286,11 @@ compute_pagerank <- function(edge_list_df,
 .finalize_pagerank <- function(graph, algo, damping, eps, niter,
                                pr_node_col, pr_value_col, empty_pr_result,
                                prior_df, prior_url_col, prior_weight_col,
-                               prior_transform, prior_alpha,
+                               prior_transform, prior_uniform_share,
                                prior_exclude_nodes, prior_verbose, ...) {
   personalized_vec <- .compute_personalization(
     graph, prior_df, prior_url_col, prior_weight_col,
-    prior_transform, prior_alpha, prior_exclude_nodes, prior_verbose
+    prior_transform, prior_uniform_share, prior_exclude_nodes, prior_verbose
   )
 
   # Read the walk from `...` once, matched as igraph matches it. `vids` is
@@ -355,6 +359,7 @@ compute_pagerank <- function(edge_list_df,
     eps, niter, pr_igraph_output$options,
     directed = walk$directed, weights = walk$weights
   )
+  .stop_on_wrong_arpack(full_vector, convergence, damping)
 
   pagerank_df <- .format_pagerank_output(
     pr_igraph_output, pr_node_col, pr_value_col, personalized_vec, graph,
@@ -363,6 +368,41 @@ compute_pagerank <- function(edge_list_df,
   attr(pagerank_df, "convergence") <- convergence
 
   pagerank_df
+}
+
+#' Stop when ARPACK's answer is no probability vector.
+#'
+#' On some graphs ARPACK gives a vector for another eigenvalue than 1 and
+#' reports success. Such a vector sums to 0, so scaling it to a sum of 1 gives
+#' scores up to 1e15, negative ones among them. The answer is refused when it
+#' is not finite, or when a score is negative or the residual large by more
+#' than 100 times the tolerance. A tolerance is counted as at least 1.5e-8,
+#' far above rounding noise.
+#' @param x The full score vector.
+#' @param convergence From `.build_convergence_attr()`.
+#' @keywords internal
+#' @noRd
+.stop_on_wrong_arpack <- function(x, convergence, damping) {
+  if (convergence$algo != "arpack") {
+    return(invisible(NULL))
+  }
+  limit <- 100 * max(convergence$tol, sqrt(.Machine$double.eps))
+  # A loose `eps` must not pass a clearly negative score.
+  is_wrong <- !all(is.finite(x)) || min(x) < -min(limit, 1e-3) ||
+    convergence$residual > limit
+  if (is_wrong) {
+    shown <- function(value) format(value, digits = 3)
+    stop(
+      "The ARPACK solver found no valid scores for this graph: they run from ",
+      shown(min(x)), " to ", shown(max(x)), ", with a residual of ",
+      shown(convergence$residual), ". Use the default solver",
+      if (damping == 1) " and a `damping` below 1",
+      ": leave out `algo`, `eps` and `niter`, as `eps` and `niter` select ",
+      "ARPACK too.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
 }
 
 #' Read the walk settings from the `...` forwarded to `igraph::page_rank()`.
@@ -910,13 +950,13 @@ compute_pagerank <- function(edge_list_df,
                                      prior_url_col,
                                      prior_weight_col,
                                      prior_transform,
-                                     prior_alpha,
+                                     prior_uniform_share,
                                      prior_exclude_nodes,
                                      prior_verbose) {
   if (is.null(prior_df)) {
     # No external-authority prior: teleport is uniform. When some nodes must be
     # excluded (the synthetic sinks always; the waste class under
-    # `prior_exclude_waste`), spread the uniform teleport over the eligible
+    # `exclude_waste`), spread the uniform teleport over the eligible
     # nodes only; with nothing to exclude, return NULL so igraph uses its
     # built-in uniform 1/n fast path (and no prior_weight column is attached).
     return(.uniform_excluding_teleport(
@@ -930,7 +970,7 @@ compute_pagerank <- function(edge_list_df,
     prior_url_col = prior_url_col,
     prior_weight_col = prior_weight_col,
     transform = prior_transform,
-    alpha = prior_alpha,
+    uniform_share = prior_uniform_share,
     exclude_nodes = prior_exclude_nodes,
     verbose = prior_verbose
   )
@@ -944,7 +984,7 @@ compute_pagerank <- function(edge_list_df,
 #'
 #' Returns a personalization vector placing equal mass on every eligible vertex
 #' and zero on the excluded ones (the synthetic sinks, and the waste class under
-#' `prior_exclude_waste`). Excluded vertices still receive rank via inlinks;
+#' `exclude_waste`). Excluded vertices still receive rank via inlinks;
 #' only their uniform teleport share is removed. Returns `NULL` when nothing in
 #' the graph is excluded — the caller then lets igraph use its built-in uniform
 #' `1/n` teleport — and also in the degenerate case where every vertex would be

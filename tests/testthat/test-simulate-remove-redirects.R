@@ -9,19 +9,21 @@ describe("removing baseline redirects", {
 
   it("removes all matching rules and retains the other hops in order", {
     rules <- data.frame(
-      src = factor(url(c("b", "a", "a/", "old"))),
-      dst = url(c("a", "c", "", "a"))
+      from = factor(url(c("b", "a", "a/", "old"))),
+      to = url(c("a", "c", "", "a"))
     )
     score <- function(rules) {
       pagerank(
-        edges, redirects_df = rules, duplicate_from_policy = "first_wins",
-        redirect_from_col = "src", redirect_to_col = "dst",
+        edges,
+        redirects_df = rules,
+        fold_rules = fold_rules(duplicates = "first_wins"),
         rurl_params = list(trailing_slash_handling = "strip")
       )
     }
     result <- simulate_changes(
-      edges, redirects_df = rules, duplicate_from_policy = "first_wins",
-      redirect_from_col = "src", redirect_to_col = "dst",
+      edges,
+      redirects_df = rules,
+      fold_rules = fold_rules(duplicates = "first_wins"),
       preset = list(rurl_params = list(trailing_slash_handling = "strip")),
       remove_redirects = factor(c(upper("a/"), NA, url("a")))
     )
@@ -43,7 +45,7 @@ describe("removing baseline redirects", {
   it("keeps raw redirect identity independent of edge cleaning", {
     expect_warning(
       result <- simulate_changes(
-        edges, redirects_df = base, clean_redirect_urls = FALSE,
+        edges, redirects_df = base, clean_urls = FALSE,
         remove_redirects = c(upper("a"), url("a"))
       ),
       "no matching baseline redirect.*EXAMPLE.com/a[.]$"
@@ -53,7 +55,7 @@ describe("removing baseline redirects", {
     expect_warning(
       raw <- simulate_changes(
         edges, redirects_df = base, remove_redirects = upper("a"),
-        clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+        clean_urls = FALSE
       ),
       "no matching baseline redirect"
     )
@@ -115,18 +117,19 @@ describe("removing baseline redirects", {
     conflict <- rbind(self, base, data.frame(from = url("a"), to = url("c")))
     expect_warning(expect_error(
       simulate_changes(
-        edges, redirect_urls_df = conflict, duplicate_from_policy = "first_wins"
+        edges,
+        redirect_urls_df = conflict,
+        fold_rules = fold_rules(duplicates = "first_wins")
       ), "Ambiguous redirect"
     ), "same node")
   })
 
   it("rejects a 404 when dropping a redirect exposes a canonical", {
-    canon <- data.frame(src = upper("a"), dst = url("c"))
+    canon <- data.frame(from = upper("a"), to = url("c"))
     simulate <- function(target, removed) {
-      canon$dst <- target
+      canon$to <- target
       simulate_changes(
         edges, redirects_df = base, canonicals_df = canon,
-        canonical_from_col = "src", canonical_to_col = "dst",
         remove_redirects = url("a"), remove_urls = removed
       )
     }
@@ -182,5 +185,33 @@ describe("removing baseline redirects", {
         bundle, apply_redirects = FALSE, remove_redirects = url("a")
       ), "no matching baseline redirect"
     )
+  })
+})
+
+describe("redirects that a preset sets", {
+  edges <- data.frame(from = c("A", "B", "C", "A"), to = c("B", "C", "A", "C"))
+  redirects <- data.frame(from = "C", to = "B")
+  change <- function(...) {
+    simulate_changes(edges,
+      preset = list(redirects_df = redirects), clean_urls = FALSE, ...
+    )
+  }
+  folded <- pagerank(edges, redirects, clean_urls = FALSE)$pagerank
+  plain <- pagerank(edges, clean_urls = FALSE)$pagerank
+
+  it("count in both models, so that no change shows none", {
+    result <- change()
+    expect_identical(result$pagerank_baseline, folded)
+    expect_identical(result$delta, c(0, 0))
+  })
+
+  it("can be removed, or turned off for both models", {
+    result <- change(remove_redirects = "C")
+    result <- result[order(result$node_name), ]
+    expect_identical(result$pagerank_baseline, c(folded, NA))
+    expect_identical(result$pagerank_proposed, plain)
+    result <- change(redirects_df = NULL)
+    expect_setequal(result$pagerank_baseline, plain)
+    expect_identical(result$delta, c(0, 0, 0))
   })
 })

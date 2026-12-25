@@ -107,10 +107,11 @@ host. Excluded values always win.\tabular{lll}{
 A value that cannot be used is an error that lists every such value with a
 fix: an empty or missing value, a wildcard, and in a domain option a single
 host, a public suffix such as \code{"co.uk"}, an IP address or a name like
-\code{"localhost"}. So is a kept host that does nothing, because its domain is
-kept or excluded as well. A bare host or domain works under every
-\code{scheme_policy}. A full URL stands for its host, whatever its port and path.
-\code{\link[=pagerank]{pagerank()}}, \code{\link[=hits]{hits()}} and \code{\link[=salsa]{salsa()}} follow the same rules.
+\code{"localhost"}. So is a kept value that does nothing: a domain or host that
+is excluded as well, or a host whose domain is kept or excluded. A bare host
+or domain works under every \code{scheme_policy}. A full URL stands for its host,
+whatever its port and path. \code{\link[=pagerank]{pagerank()}}, \code{\link[=hits]{hits()}} and \code{\link[=salsa]{salsa()}} follow the
+same rules.
 }
 
 \examples{

@@ -8,7 +8,9 @@ auto_grid(...)
 }
 \arguments{
 \item{...}{Named arguments where each value is a vector of options to
-sweep. Parameter names must match \code{\link[=pagerank]{pagerank()}} arguments.}
+sweep. Parameter names must match \code{\link[=pagerank]{pagerank()}} arguments. For a settings
+object, such as the result of \code{\link[=fold_rules]{fold_rules()}}, pass a list of options. The
+names in the list, if any, go into the model IDs.}
 }
 \value{
 A named list of named lists, ready to pass as \code{params_grid} to
@@ -39,6 +41,14 @@ edges <- data.frame(
   from = c("A", "B"), to = c("B", "A")
 )
 results <- pagerank_grid(edges, auto_grid(damping = c(0.5, 0.85, 0.95)),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
+
+# Sweep rules for redirects, with names for the model IDs
+names(auto_grid(
+  fold_rules = list(
+    first = fold_rules(duplicates = "first_wins"),
+    last = fold_rules(duplicates = "last_wins")
+  )
+))
 }

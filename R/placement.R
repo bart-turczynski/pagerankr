@@ -1,6 +1,6 @@
 #' The placement vocabulary
 #'
-#' The five region terms `pagerank()` accepts in `accepted_placements` and
+#' The five region terms `link_weights()` accepts in `accepted_placements` and
 #' `placement_weights`. Deliberately crawler-neutral: a per-crawler adapter
 #' (e.g. [sf_normalize_position()]) maps vendor labels onto these, so the
 #' fuzziness of detection stays in the adapter instead of leaking into the
@@ -87,101 +87,6 @@
   x
 }
 
-#' Validate the placement argument trio against each other
-#'
-#' `accepted_placements` / `placement_weights` are meaningless without a column
-#' to read placements from, and `placement_weights` builds a weight column of
-#' its own, so it cannot be combined with a caller-supplied `weight_col`.
-#'
-#' @keywords internal
-#' @noRd
-.pr_validate_placement_args <- function(placement_col,
-                                        accepted_placements,
-                                        placement_weights,
-                                        weight_col,
-                                        edge_list_df,
-                                        preset_source = NULL) {
-  .pr_check_weight_col_exclusivity(weight_col, placement_weights)
-  accepted_placements <- .pr_validate_accepted_placements(accepted_placements)
-  placement_weights <- .pr_validate_placement_weights(placement_weights)
-  if (is.null(placement_col)) {
-    dependent <- c(
-      accepted_placements = !is.null(accepted_placements),
-      placement_weights = !is.null(placement_weights)
-    )
-    if (any(dependent)) {
-      stop(
-        "`", toString(names(dependent)[dependent]),
-        "` requires `placement_col`.",
-        .pr_placement_preset_hint(preset_source),
-        call. = FALSE
-      )
-    }
-  } else {
-    .assert_col_or_null(placement_col, "placement_col", edge_list_df)
-  }
-  list(
-    accepted_placements = accepted_placements,
-    placement_weights = placement_weights
-  )
-}
-
-#' Which preset, if any, supplied the placement arguments
-#'
-#' A preset sets *policy*; `placement_col` is *data* the caller must supply. So
-#' `preset = "content"` on an edge list with no placement column errors on an
-#' argument the caller never typed -- this reports the preset it came from.
-#' Returns `NULL` unless the preset is what set one of `placement_args`.
-#'
-#' @keywords internal
-#' @noRd
-.pr_placement_preset_source <- function(
-  preset, applied,
-  placement_args = c("accepted_placements", "placement_weights")
-) {
-  if (!any(placement_args %in% applied)) {
-    return(NULL)
-  }
-  .pr_preset_label(preset)
-}
-
-#' @keywords internal
-#' @noRd
-.pr_placement_preset_hint <- function(preset_source) {
-  if (is.null(preset_source)) {
-    return("")
-  }
-  paste0(
-    " It was set by `preset = \"", preset_source,
-    "\"`, which sets policy but not data: name the column holding each",
-    " edge's page region."
-  )
-}
-
-#' `placement_weights` supersedes `weight_col`, so the two are exclusive
-#'
-#' Checked on its own so callers that validate `weight_col` against their own
-#' edge table first (e.g. [pagerank_screaming_frog()]) can still report the
-#' clearer of the two errors. `preset_source` names the preset that
-#' `placement_weights` came from, if any (see `.pr_placement_preset_source()`).
-#'
-#' @keywords internal
-#' @noRd
-.pr_check_weight_col_exclusivity <- function(weight_col, placement_weights,
-                                             preset_source = NULL) {
-  if (!is.null(weight_col) && !is.null(placement_weights)) {
-    stop(
-      "`weight_col` cannot be combined with `placement_weights`",
-      if (!is.null(preset_source)) {
-        paste0(", which `preset = \"", preset_source, "\"` sets")
-      },
-      ".",
-      call. = FALSE
-    )
-  }
-  invisible(NULL)
-}
-
 #' Name of the synthetic weight column `placement_weights` builds
 #' @keywords internal
 #' @noRd
@@ -209,18 +114,10 @@
                                 placement_col,
                                 accepted_placements,
                                 placement_weights,
-                                weight_col,
-                                preset_source = NULL) {
-  validated <- .pr_validate_placement_args(
-    placement_col = placement_col,
-    accepted_placements = accepted_placements,
-    placement_weights = placement_weights,
-    weight_col = weight_col,
-    edge_list_df = edge_list_df,
-    preset_source = preset_source
-  )
-  accepted_placements <- validated$accepted_placements
-  placement_weights <- validated$placement_weights
+                                weight_col) {
+  accepted_placements <- .pr_validate_accepted_placements(accepted_placements)
+  placement_weights <- .pr_validate_placement_weights(placement_weights)
+  .assert_col_or_null(placement_col, "placement_col", edge_list_df)
   if (is.null(placement_col)) {
     return(
       list(

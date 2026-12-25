@@ -14,8 +14,9 @@ topic_sensitive_pagerank(
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, typically with
-columns like "from" and "to". Edges are expected to be page-to-page
+\item{edge_list_df}{A data frame with one row per link, from the page in
+column \code{from} to the page in column \code{to}. Edges are expected to be
+page-to-page
 hyperlinks: \code{pagerank()} is graph-agnostic and treats every endpoint as a
 node, so resource links (images, CSS, JS, and other non-HTML references)
 must be filtered upstream or they collect authority as ordinary vertices.
@@ -48,14 +49,12 @@ given as plain character vectors.}
 
 \item{...}{Additional arguments forwarded to \code{\link[=pagerank]{pagerank()}} and onward to
 \code{igraph::page_rank} (e.g. \code{redirects_df}, \code{canonicals_df}, \code{rurl_params},
-\code{weight_col}, \code{prior_transform}, \code{prior_alpha}, \code{damping}). Because this
-function owns the teleport prior, passing \code{prior_df}, \code{prior_url_col}, or
-\code{prior_weight_col} here is an error — supply \code{topics} instead. Inner
-per-topic alignment diagnostics are silenced by default
-(\code{prior_verbose = FALSE}); pass \code{prior_verbose = TRUE} to re-enable them.
-Whatever \code{prior_verbose} and \code{prior_alpha} say, a topic whose seeds match
-no graph vertex warns, naming the topic: its column then falls back to
-uniform teleport, that is plain PageRank.}
+\code{weight_col}, \code{prior_rules}, \code{damping}). Because this function owns the
+teleport prior, passing \code{prior_df} here is an error — supply \code{topics}
+instead. Messages about each topic's prior are off by default; turn them
+on with \code{verbose = TRUE} in \code{\link[=prior_rules]{prior_rules()}}. Whatever the rules say, a
+topic whose seeds match no graph vertex warns, naming the topic: its column
+then falls back to uniform teleport, that is plain PageRank.}
 }
 \value{
 A data frame with one row per node, sorted by \code{blended} descending:
@@ -95,8 +94,9 @@ and isolate handling) depends only on \code{edge_list_df} and the forwarded
 options, never on the teleport prior, so the vertex set is identical across
 topics. The per-topic results are combined with a full outer join on
 \code{node_name}; any node missing from a topic (which can only happen if you opt
-into \code{prior_inject_unmatched = TRUE}, where unmatched seed URLs are injected
-as topic-specific isolates) is filled with score \code{0} for that topic.
+into \code{inject_unmatched = TRUE} in \code{\link[=prior_rules]{prior_rules()}}, where unmatched seed URLs
+are injected as topic-specific isolates) is filled with score \code{0} for that
+topic.
 
 The \code{blended} column is the weight-normalized linear combination
 \eqn{\sum_t w_t \cdot score_t}. Each per-topic column carries the same mass
@@ -118,7 +118,7 @@ res <- topic_sensitive_pagerank(
     ai_agent = c("/ai", "/ai-demo"),
     pricing = "/pricing"
   ),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(res)
 
@@ -130,7 +130,7 @@ res2 <- topic_sensitive_pagerank(
     pricing = "/pricing"
   ),
   topic_weights = c(ai_agent = 0.7, pricing = 0.3),
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 attr(res2, "topic_weights")
 }

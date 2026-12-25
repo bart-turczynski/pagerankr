@@ -28,7 +28,7 @@ dead_urls <- function(k) {
 run <- function(k, exclude_teleport = FALSE) {
   e <- make_edges(k)
   d <- dead_urls(k)
-  args <- list(edge_list_df = e, clean_edge_urls = FALSE)
+  args <- list(edge_list_df = e, clean_urls = FALSE)
   if (exclude_teleport && k > 0) {
     # Teleport only to live pages: weight 1 for real, 0 for dead.
     live <- setdiff(unique(c(e$from, e$to)), d)
@@ -37,8 +37,8 @@ run <- function(k, exclude_teleport = FALSE) {
       weight = c(rep(1, length(live)), rep(0, length(d))),
       stringsAsFactors = FALSE
     )
-    args$prior_alpha <- 0 # 0 = pure prior teleport; 1 would be uniform
-    args$prior_verbose <- FALSE
+    # 0 = pure prior teleport; 1 would be uniform
+    args$prior_rules <- prior_rules(uniform_share = 0, verbose = FALSE)
   }
   res <- do.call(pagerank, args)
   list(res = res, dead = d)

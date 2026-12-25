@@ -11,9 +11,8 @@ simulate_changes_screaming_frog(
   redirect_urls_df = NULL,
   remove_urls = NULL,
   on_unknown_target = c("warn", "error", "allow"),
-  accepted_placements = NULL,
+  link_weights = NULL,
   link_origins = NULL,
-  placement_weights = NULL,
   weight_col = NULL,
   apply_canonicals = TRUE,
   apply_redirects = TRUE,
@@ -37,11 +36,10 @@ the bundle's real crawled status.}
 \item{on_unknown_target}{How to treat a redirect or link target absent from
 the current graph. See \code{\link[=simulate_changes]{simulate_changes()}}.}
 
-\item{accepted_placements, link_origins, placement_weights, weight_col}{Bundle
-scoring controls forwarded to the shared adapter, identical to
-\code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}. \code{link_origins} takes \code{"html_only"} (links in
-the raw HTML only), \code{"rendered_only"} (in the rendered page only) and
-\code{"both"}.}
+\item{link_weights, link_origins, weight_col}{Bundle scoring controls forwarded
+to the shared adapter, identical to \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}.
+\code{link_origins} takes \code{"html_only"} (links in the raw HTML only),
+\code{"rendered_only"} (in the rendered page only) and \code{"both"}.}
 
 \item{apply_canonicals, apply_redirects, preset}{Fold and view controls
 forwarded to the shared adapter, identical to \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}.
@@ -49,7 +47,7 @@ All of these shape the baseline and the proposed model equally, so the two
 differ only by the changeset.}
 
 \item{...}{Additional scoring controls passed through to both \code{\link[=pagerank]{pagerank()}}
-calls (e.g. \code{self_loops}, \code{nofollow_action}, \code{damping}, \code{position_col}).}
+calls (e.g. \code{self_loops}, \code{nofollow_action}, \code{damping}).}
 
 \item{label_baseline, label_proposed}{Labels for the two models in the
 comparison output. Defaults \code{"baseline"} / \code{"proposed"}.}

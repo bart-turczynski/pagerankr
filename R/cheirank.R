@@ -14,7 +14,7 @@
 #'   and attributes preserved.
 #' @examples
 #' edges <- data.frame(from = c("A", "A", "B"), to = c("B", "C", "C"))
-#' scores <- cheirank(edges, clean_edge_urls = FALSE)
+#' scores <- cheirank(edges, clean_urls = FALSE)
 #' scores[which.max(scores$pagerank), "node_name"]
 #' @export
 cheirank <- function(edge_list_df, ...) {

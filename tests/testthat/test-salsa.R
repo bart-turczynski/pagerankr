@@ -388,7 +388,7 @@ describe("salsa wrapper", {
       data.frame(from = "A", to = "B"),
       data.frame(from = "ISO", to = "LAND")
     )
-    s <- salsa(edges, drop_isolates_flag = FALSE, clean_edge_urls = FALSE)
+    s <- salsa(edges, drop_isolates_flag = FALSE, clean_urls = FALSE)
     expect_true(all(c("A", "B", "ISO", "LAND") %in% s$node_name))
   })
 
@@ -474,31 +474,18 @@ describe("salsa wrapper input validation", {
     )
   })
 
-  it("errors on a non-logical clean_canonical_urls", {
-    edges <- data.frame(from = "A", to = "B")
-    expect_error(
-      salsa(edges, clean_canonical_urls = "yes"),
-      "single logical value"
-    )
-  })
-
   it("errors when nonempty canonicals_df is missing required columns", {
     edges <- data.frame(from = "A", to = "B")
     canonicals <- data.frame(bad_col = "A")
-    expect_error(salsa(edges, canonicals_df = canonicals), "must have '")
-  })
-
-  it("errors on a non-logical clean_edge_urls", {
-    edges <- data.frame(from = "A", to = "B")
-    expect_error(salsa(edges, clean_edge_urls = "yes"), "single logical value")
-  })
-
-  it("errors on a non-logical clean_redirect_urls", {
-    edges <- data.frame(from = "A", to = "B")
     expect_error(
-      salsa(edges, clean_redirect_urls = "yes"),
-      "single logical value"
+      salsa(edges, canonicals_df = canonicals),
+      "columns `from` and `to`. It has `bad_col`", fixed = TRUE
     )
+  })
+
+  it("errors on a non-logical clean_urls", {
+    edges <- data.frame(from = "A", to = "B")
+    expect_error(salsa(edges, clean_urls = "yes"), "single logical value")
   })
 
   it("errors on a non-list rurl_params", {
@@ -534,10 +521,10 @@ describe("salsa wrapper canonicals_df path", {
 })
 
 describe("salsa wrapper edge-case branch coverage", {
-  it("errors on a clean_canonical_urls of length != 1", {
+  it("errors on a clean_urls of length != 1", {
     edges <- data.frame(from = "A", to = "B")
     expect_error(
-      salsa(edges, clean_canonical_urls = c(TRUE, FALSE)),
+      salsa(edges, clean_urls = c(TRUE, FALSE)),
       "single logical value"
     )
   })

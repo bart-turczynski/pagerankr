@@ -105,7 +105,7 @@ describe("resolve_links input validation", {
 
 
 describe("resolve_links policy passthrough", {
-  it("passes duplicate_from_policy to resolve_redirects", {
+  it("passes duplicates to resolve_redirects", {
     edges <- data.frame(from = "X", to = "A")
     redirects <- data.frame(
       from = c("A", "A"), to = c("B", "C")
@@ -118,12 +118,12 @@ describe("resolve_links policy passthrough", {
     # first_wins should not error
     result <- resolve_links(edges, redirects,
       clean_urls = FALSE,
-      duplicate_from_policy = "first_wins"
+      fold_rules = fold_rules(duplicates = "first_wins")
     )
     expect_equal(result$to, "B")
   })
 
-  it("passes loop_handling to resolve_redirects", {
+  it("passes loops to resolve_redirects", {
     edges <- data.frame(from = "X", to = "A")
     redirects <- data.frame(
       from = c("A", "B"), to = c("B", "A")
@@ -136,7 +136,7 @@ describe("resolve_links policy passthrough", {
     # prune_loop should not error
     result <- resolve_links(edges, redirects,
       clean_urls = FALSE,
-      loop_handling = "prune_loop"
+      fold_rules = fold_rules(loops = "prune_loop")
     )
     expect_s3_class(result, "data.frame")
   })

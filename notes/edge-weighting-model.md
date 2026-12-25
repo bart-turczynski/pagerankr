@@ -676,7 +676,7 @@ from ≤10-page containers.
 
 **Open question, not a settled result.** Surfaced by the question "can we reverse on content
 only?" while shipping the `content` preset. The answer is yes mechanically —
-`pagerank(edges, preset = "content", placement_col = ..., reverse = TRUE)`, and it is a coherent
+`pagerank(edges, preset = "content", link_weights = link_weights(placement_col = ...), reverse = TRUE)`, and it is a coherent
 operator. But it is **not the same claim** as the forward view, it has a site-dependent blind
 spot, and the empirical behavior was not what anyone predicted.
 
@@ -771,7 +771,7 @@ that were themselves crawled.
 2. **It is a general property of weighted PageRank**, not of placement specifically. Any
    row-normalized edge weight — boilerplate (§5), position (§6 constant 6), anything fitted —
    inherits the same asymmetry. It therefore bears on the whole two-axis model, not one preset.
-3. **The reversed view is a shipped feature** (`preset = "reversed"`, `topic_feeder_pagerank()`)
+3. **The reversed view is a shipped feature** (`cheirank()`, `topic_feeder_pagerank()`)
    and composes with `content` today. The composition is *usable* — operator A is coherent — but
    it has a site-dependent blind spot the package does not currently surface.
 4. **The asymmetry is measurable and varies by site**, so it is an empirical claim with a number

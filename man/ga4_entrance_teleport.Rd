@@ -10,9 +10,10 @@ ga4_entrance_teleport(
   entrances_col = "entrances",
   vertex_names = NULL,
   transform = c("none", "log", "percentile", "minmax", "zipf", "rank_linear"),
-  alpha = 0,
+  uniform_share = 0,
   exclude_nodes = character(0),
-  verbose = TRUE
+  verbose = TRUE,
+  ...
 )
 }
 \arguments{
@@ -34,22 +35,26 @@ meaningful sum. This mirrors the TIPR additive-count contract in
 \item{vertex_names}{Optional character vector of the graph's vertex names, in
 graph order (e.g. \code{igraph::V(graph)$name}). When supplied, the adapter
 returns the \strong{aligned teleport vector} directly by delegating to
-\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} (passing \code{transform}, \code{alpha},
-\code{exclude_nodes}, \code{verbose}). The \code{vertex_names} you pass
-must already be canonicalized + redirect-folded like the edges; pass
-\code{NULL} (the default) to get back a \code{prior_df}-shaped data frame
-and let \code{\link[=pagerank]{pagerank()}} perform that canonicalization + fold (the recommended
-path — single source of truth for folding).}
+\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} (passing \code{transform},
+\code{uniform_share}, \code{exclude_nodes}, \code{verbose}). The
+\code{vertex_names} you pass must already be canonicalized +
+redirect-folded like the edges; pass \code{NULL} (the default) to get back
+a \code{prior_df}-shaped data frame and let \code{\link[=pagerank]{pagerank()}} perform that
+canonicalization + fold (the recommended path — single source of truth for
+folding).}
 
-\item{transform, alpha, exclude_nodes, verbose}{Passed through to
+\item{transform, uniform_share, exclude_nodes, verbose}{Passed through to
 \code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} when \code{vertex_names} is supplied; ignored
-otherwise. See that function for semantics. \code{alpha = 1} recovers the
-standard uniform teleport.}
+otherwise. See that function for semantics. \code{uniform_share = 1}
+recovers the standard uniform teleport.}
+
+\item{...}{Not used. The argument name \code{alpha}, from before version
+0.2.0, stops with its new name.}
 }
 \value{
 If \code{vertex_names} is \code{NULL} (default), a data frame with
 columns \code{url} and \code{weight} (one row per unique landing-page URL,
-entrances summed) ready to pass to \code{pagerank(prior_df = , alpha = )}.
+entrances summed) ready to pass to \code{\link[=pagerank]{pagerank()}} as \code{prior_df}.
 If \code{vertex_names} is supplied, a numeric teleport vector the same
 length and order as \code{vertex_names}, summing to 1 (the return value of
 \code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}}).

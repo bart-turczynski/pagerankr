@@ -53,7 +53,7 @@ describe("pagerank canonical folding integration", {
     can <- data.frame(from = "http://a/", to = "http://d/")
     pr <- pagerank(edges,
       redirects_df = r, canonicals_df = can,
-      canonical_conflict_policy = "canonical_wins",
+      fold_rules = fold_rules(conflicts = "canonical_wins"),
       drop_isolates_flag = FALSE
     )
     nodes <- pr[[1]]
@@ -61,13 +61,13 @@ describe("pagerank canonical folding integration", {
     expect_false("http://b/" %in% nodes)
   })
 
-  it("canonical_conflict_policy='error' surfaces the disagreement", {
+  it("conflicts = 'error' surfaces the disagreement", {
     r <- data.frame(from = "http://a/", to = "http://b/")
     can <- data.frame(from = "http://a/", to = "http://d/")
     expect_error(
       pagerank(edges,
         redirects_df = r, canonicals_df = can,
-        canonical_conflict_policy = "error", drop_isolates_flag = FALSE
+        fold_rules = fold_rules(conflicts = "error"), drop_isolates_flag = FALSE
       ),
       "conflict"
     )
@@ -117,7 +117,8 @@ describe("acceptance contract: composed-map parity", {
     prior <- data.frame(url = "http://a/", weight = 100)
     pr <- pagerank(edges,
       redirects_df = redirects, canonicals_df = canonicals,
-      prior_df = prior, prior_alpha = 0, prior_verbose = FALSE,
+      prior_df = prior,
+      prior_rules = prior_rules(uniform_share = 0, verbose = FALSE),
       self_loops = "keep", drop_isolates_flag = FALSE
     )
     rep_a <- unname(map[["http://a/"]])

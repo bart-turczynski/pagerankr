@@ -139,31 +139,39 @@
   )
 }
 
-#' Stop when a kept host does nothing beside a kept or excluded domain.
+#' Stop when a kept value does nothing beside another value.
+#'
+#' That is a domain or host that is excluded too, and a host whose domain is
+#' kept or excluded.
 #' @noRd
 .stop_on_idle_filters <- function(values) {
-  hosts <- unique(values[values$option == "keep_hosts", , drop = FALSE])
-  reasons <- c(
-    exclude_domains = paste(
-      "excludes the whole domain, and excluded values always win. Drop one",
-      "of the two."
-    ),
-    keep_domains = paste(
+  wins <- "and excluded values always win. Drop one of the two."
+  # The kept option, the option that overrules it, the column of the kept
+  # value to compare with the other's key, and what the other one does.
+  rules <- list(
+    list("keep_domains", "exclude_domains", "key", paste("excludes it,", wins)),
+    list("keep_hosts", "exclude_hosts", "key", paste("excludes it,", wins)),
+    list("keep_hosts", "exclude_domains", "key_domain",
+         paste("excludes the whole domain,", wins)),
+    list("keep_hosts", "keep_domains", "key_domain", paste(
       "covers it already. Drop the host to keep the domain, or the domain to",
       "keep only the host."
-    )
+    ))
   )
+  values <- unique(values)
   idle <- character(0)
-  for (option in names(reasons)) {
-    domains <- values[values$option == option, , drop = FALSE]
-    at <- match(hosts$key_domain, domains$key, incomparables = NA)
-    hit <- which(!is.na(at))
+  for (rule in rules) {
+    kept <- which(values$option == rule[[1]])
+    others <- values[values$option == rule[[2]], , drop = FALSE]
+    at <- match(values[[rule[[3]]]][kept], others$key, incomparables = NA)
+    hit <- !is.na(at)
     idle <- c(idle, sprintf(
       "* %s does nothing: %s %s",
-      .filter_setting("keep_hosts", hosts$value[hit]),
-      .filter_setting(option, domains$value[at[hit]]), reasons[[option]]
+      .filter_setting(rule[[1]], values$value[kept[hit]]),
+      .filter_setting(rule[[2]], others$value[at[hit]]), rule[[4]]
     ))
-    hosts <- hosts[is.na(at), , drop = FALSE]
+    # Each value is listed once. It still counts against the hosts under it.
+    values$option[kept[hit & rule[[1]] == "keep_hosts"]] <- "listed"
   }
   if (length(idle) > 0L) {
     stop(

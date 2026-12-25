@@ -211,6 +211,53 @@ describe("filters that repeat or contradict each other", {
     )
   })
 
+  it("stops on a domain or host that is both kept and excluded", {
+    expect_filter_error(
+      list(keep_domains = "example.com", exclude_domains = "example.com"),
+      "`keep_domains = \"example.com\"` does nothing",
+      "`exclude_domains = \"example.com\"` excludes it"
+    )
+    # Also beside other values, and in two spellings of one value.
+    expect_filter_error(
+      list(
+        keep_domains = c("example.net", "EXAMPLE.com"),
+        exclude_domains = c("b\u00fccher.de", "https://example.com/a"),
+        keep_hosts = "xn--bcher-kva.at", exclude_hosts = "B\u00fccher.at"
+      ),
+      paste(
+        "`keep_domains = \"EXAMPLE.com\"` does nothing:",
+        "`exclude_domains = \"https://example.com/a\"` excludes it"
+      ),
+      paste(
+        "`keep_hosts = \"xn--bcher-kva.at\"` does nothing:",
+        "`exclude_hosts = \"B\u00fccher.at\"` excludes it"
+      )
+    )
+    expect_filter_error(
+      list(keep_hosts = "www.example.com", exclude_hosts = "example.com"),
+      "`exclude_hosts = \"example.com\"` excludes it",
+      rurl_params = list(www_handling = "strip")
+    )
+  })
+
+  it("takes a kept domain with an excluded host, and two different hosts", {
+    for (name in names(filtering)) {
+      expect_equal(
+        pages_left(
+          name, keep_domains = "example.com", exclude_hosts = "blog.example.com"
+        ),
+        c("example.com/", "www.example.com/a")
+      )
+      expect_equal(
+        pages_left(
+          name, keep_hosts = c("example.com", "www.example.com"),
+          exclude_hosts = "blog.example.com"
+        ),
+        c("example.com/", "www.example.com/a")
+      )
+    }
+  })
+
   it("does not tie together hosts that have no domain", {
     for (name in names(filtering)) {
       expect_equal(
@@ -327,5 +374,75 @@ describe("what a filter covers", {
     expect_equal(report$keep_domains, c("example.com", "example.net"))
     expect_equal(report$exclude_hosts, "blog.example.com")
     expect_equal(report$exclude_domains, character(0))
+  })
+})
+
+describe("a host with an underscore", {
+  edges <- data.frame(
+    from = c(
+      "https://my_site.example.com/a", "https://my_site.example.com/b",
+      "https://www.a_b.co.uk/", "https://example.net/"
+    ),
+    to = c(
+      "https://my_site.example.com/b", "https://example.com/",
+      "https://a_b.co.uk/", "https://my_site.example.net/"
+    )
+  )
+  site <- c("example.com/", "my_site.example.com/a", "my_site.example.com/b")
+  other <- c("a_b.co.uk/", "www.a_b.co.uk/")
+
+  it("belongs to its domain in every function", {
+    for (name in names(filtering)) {
+      left <- function(...) pages_left(name, ..., edges = edges)
+      expect_equal(left(keep_domains = "example.com"), site, info = name)
+      expect_equal(left(keep_domains = "a_b.co.uk"), other, info = name)
+      expect_equal(
+        left(exclude_domains = c("example.com", "example.net")), other,
+        info = name
+      )
+      expect_equal(left(keep_hosts = "my_site.example.com"), site[2:3])
+    }
+  })
+
+  it("is refused as a domain for the right reason", {
+    expect_filter_error(
+      list(keep_domains = "my_site.example.com"),
+      "is one host. Use `keep_hosts = \"my_site.example.com\"`",
+      "`keep_domains = \"example.com\"` for the domain and every subdomain"
+    )
+    expect_filter_error(
+      list(exclude_domains = "my_site.ck"), "is a public suffix"
+    )
+    expect_filter_error(
+      list(keep_domains = "my_site.example.notatld"),
+      "is under no known public suffix"
+    )
+    expect_filter_error(
+      list(keep_domains = "example.com", keep_hosts = "my_site.example.com"),
+      "`keep_domains = \"example.com\"` covers it already"
+    )
+  })
+
+  it("follows the suffix list section and the spelling of the crawl", {
+    urls <- c("https://my_site.github.io/", "https://MY_shop.b\u00fccher.de/")
+    links <- data.frame(from = urls, to = urls)
+    kept <- function(...) filter_links_by_domain(links, ...)$from
+    expect_equal(kept(keep_domains = "my_site.github.io"), urls[1])
+    expect_equal(
+      kept(keep_domains = "github.io", psl_section = "icann"), urls[1]
+    )
+    expect_equal(kept(keep_domains = "b\u00fccher.de"), urls[2])
+  })
+
+  it("keeps its own name under a wildcard suffix and in a long host", {
+    urls <- paste0("https://", c(
+      "www.a_b.sch.uk", "www.c_d.sch.uk",
+      paste0(strrep("a_b.", 55), "example.com")
+    ), "/")
+    links <- data.frame(from = urls, to = urls)
+    kept <- function(...) filter_links_by_domain(links, ...)$from
+    expect_equal(kept(keep_domains = "www.a_b.sch.uk"), urls[1])
+    expect_equal(kept(exclude_domains = "www.a_b.sch.uk"), urls[2:3])
+    expect_equal(kept(keep_domains = "example.com"), urls[3])
   })
 })

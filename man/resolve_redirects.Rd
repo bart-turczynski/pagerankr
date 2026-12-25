@@ -11,9 +11,8 @@ resolve_redirects(
   edge_to_col = "to",
   redirect_from_col = "from",
   redirect_to_col = "to",
-  duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
-    "prune_source", "resolve_if_consistent"),
-  loop_handling = c("error", "prune_loop", "break_arrow")
+  fold_rules = "strict",
+  ...
 )
 }
 \arguments{
@@ -34,30 +33,11 @@ containing source URLs of redirects. Default "from".}
 \item{redirect_to_col}{Character, the name of the column in \code{redirects_df}
 containing target URLs of redirects. Default "to".}
 
-\item{duplicate_from_policy}{Character, how to handle conflicting redirects
-(same source URL mapping to multiple distinct targets). One of:
-\describe{
-\item{"strict"}{(Default) Error on any conflict.}
-\item{"first_wins"}{Keep the first occurrence for each conflicting
-source.}
-\item{"last_wins"}{Keep the last occurrence for each conflicting source.}
-\item{"most_frequent"}{Keep the most common target. Ties broken by first
-occurrence.}
-\item{"prune_source"}{Remove ALL redirects from any conflicting source.}
-\item{"resolve_if_consistent"}{Allow exact duplicates; error only on
-true conflicts where targets differ.}
-}}
+\item{fold_rules}{What to do with several targets for one page and with
+loops: \code{"strict"} (default), \code{"lenient"} or the result of \code{\link[=fold_rules]{fold_rules()}}.}
 
-\item{loop_handling}{Character, how to handle redirect cycles (loops).
-One of:
-\describe{
-\item{"error"}{(Default) Error when a redirect cycle is detected.}
-\item{"prune_loop"}{Remove all edges involved in cycles. URLs in the
-loop remain unresolved (map to themselves).}
-\item{"break_arrow"}{For each cycle, keep the node with the highest
-in-degree as the sink and remove edges pointing away from it within
-the cycle. This preserves as much of the chain as possible.}
-}}
+\item{...}{Not used. An argument name from before version 0.2.0 stops with
+its new form.}
 }
 \value{
 An updated \code{edge_list_df} with URLs in \code{edge_from_col} and
@@ -74,13 +54,12 @@ Self-referencing redirects (where from == to) and any redirects with NA
 in from or to are automatically filtered out before processing.
 
 When crawl data contains conflicting redirects (the same URL redirecting
-to different targets), use \code{duplicate_from_policy} to control the
-behavior. The default \code{"strict"} preserves backward compatibility
-by erroring on any conflict.
+to different targets), the rule \code{duplicates} in \code{\link[=fold_rules]{fold_rules()}} says what
+happens. The default stops with an error on any conflict.
 
 Redirect resolution uses a graph-based approach: an igraph is built from
 the redirect rules, strongly connected components (SCCs) are used to
-detect loops, and the \code{loop_handling} policy determines what happens
+detect loops, and the rule \code{loops} determines what happens
 to cycles. After loop handling, each URL is mapped to its terminal
 destination by traversing the acyclic graph.
 }
@@ -112,7 +91,7 @@ redirects_conflict <- data.frame(
   to = c("C", "D")
 )
 resolve_redirects(edges_conflict, redirects_conflict,
-  duplicate_from_policy = "first_wins"
+  fold_rules = fold_rules(duplicates = "first_wins")
 )
 
 # Example with different column names

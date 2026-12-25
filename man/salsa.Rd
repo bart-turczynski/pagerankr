@@ -7,37 +7,24 @@
 salsa(
   edge_list_df,
   redirects_df = NULL,
-  clean_edge_urls = TRUE,
-  clean_redirect_urls = TRUE,
-  rurl_params = list(),
-  self_loops = c("drop", "keep"),
-  drop_isolates_flag = TRUE,
-  duplicate_edge_policy = c("collapse", "count_instances"),
-  edge_from_col = "from",
-  edge_to_col = "to",
-  redirect_from_col = "from",
-  redirect_to_col = "to",
-  duplicate_from_policy = c("strict", "first_wins", "last_wins", "most_frequent",
-    "prune_source", "resolve_if_consistent"),
-  loop_handling = c("error", "prune_loop", "break_arrow"),
   canonicals_df = NULL,
-  canonical_from_col = "from",
-  canonical_to_col = "to",
-  clean_canonical_urls = TRUE,
-  canonical_duplicate_from_policy = c("strict", "first_wins", "last_wins",
-    "most_frequent", "prune_source", "resolve_if_consistent"),
-  canonical_loop_handling = c("error", "prune_loop", "break_arrow"),
-  canonical_conflict_policy = c("redirect_wins", "error", "canonical_wins"),
+  clean_urls = TRUE,
+  rurl_params = list(),
+  fold_rules = "strict",
   keep_domains = NULL,
   exclude_domains = NULL,
   keep_hosts = NULL,
   exclude_hosts = NULL,
+  self_loops = c("drop", "keep"),
+  drop_isolates_flag = TRUE,
+  duplicate_edge_policy = c("collapse", "count_instances"),
   ...
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the edge list, typically with
-columns like "from" and "to". Edges are expected to be page-to-page
+\item{edge_list_df}{A data frame with one row per link, from the page in
+column \code{from} to the page in column \code{to}. Edges are expected to be
+page-to-page
 hyperlinks: \code{pagerank()} is graph-agnostic and treats every endpoint as a
 node, so resource links (images, CSS, JS, and other non-HTML references)
 must be filtered upstream or they collect authority as ordinary vertices.
@@ -45,15 +32,23 @@ must be filtered upstream or they collect authority as ordinary vertices.
 \code{\link[=sf_graph_eligible]{sf_graph_eligible()}} (\code{Hyperlink} only); a hand-built or non-SF edge list
 should apply the same hyperlink-only filter before scoring.}
 
-\item{redirects_df}{An optional data frame for redirect rules, with the
-columns \code{redirect_from_col} and \code{redirect_to_col} name ("from" and "to"
-by default). \code{NULL} (default) or no rows means no redirects.}
+\item{redirects_df}{An optional data frame of redirects, with the columns
+\code{from} and \code{to}. \code{NULL} (default) or no rows means no redirects.}
 
-\item{clean_edge_urls}{Logical, whether to clean URLs in the edge list.
-Defaults to TRUE.}
+\item{canonicals_df}{An optional data frame of declared \code{rel=canonical}
+links, with the columns \code{from} (a page) and \code{to} (the canonical it
+declares).
+Default \code{NULL} (opt-in; the default preserves current behavior).
+Canonicals are a \strong{distinct, advisory} signal from enforced 3xx
+\code{redirects_df}: they are tracked separately and audited via
+\code{\link[=audit_canonicals]{audit_canonicals()}} / \code{\link[=audit_fold]{audit_fold()}}, then folded into the same composed
+map as redirects (see \code{\link[=build_fold_map]{build_fold_map()}}). Self-canonicals drop as no-ops.}
 
-\item{clean_redirect_urls}{Logical, whether to clean URLs in the redirect
-list. Defaults to TRUE. Only effective if \code{redirects_df} is provided.}
+\item{clean_urls}{Logical, whether to clean the URLs of every table given.
+Default \code{TRUE}. To clean only some of the links, redirects and canonicals,
+set it to \code{FALSE} and run \code{\link[=clean_url_columns]{clean_url_columns()}} on those, with the same
+\code{rurl_params}. A table with a \code{url} column then needs one row per page,
+named as in the links.}
 
 \item{rurl_params}{A list of parameters to pass to \code{rurl::clean_url}.
 Defaults to an empty list. \code{protocol_handling} defaults to \code{"keep"} and
@@ -65,59 +60,10 @@ domain-filtering step so its comparisons stay consistent with the cleaned
 node keys. (Registrable-domain matching is encoding-independent, so this
 only matters if host-level filtering is involved.)}
 
-\item{self_loops}{A character string specifying how to handle self-loops.
-Either "drop" (default) or "keep".}
-
-\item{drop_isolates_flag}{Logical, whether to drop isolated nodes before
-PageRank computation. Defaults to TRUE.}
-
-\item{duplicate_edge_policy}{\code{"collapse"} (default) or \code{"count_instances"},
-as in \code{\link[=pagerank]{pagerank()}}. SALSA scores are unweighted here, so repeated
-\code{from -> to} rows count once and both give the same scores.}
-
-\item{edge_from_col, edge_to_col}{Names of from/to columns in \code{edge_list_df}.}
-
-\item{redirect_from_col, redirect_to_col}{Names of from/to columns in
-\code{redirects_df}.}
-
-\item{duplicate_from_policy}{How to handle conflicting redirects in
-\code{redirects_df}. Passed through to \code{\link[=resolve_redirects]{resolve_redirects()}}. Default
-\code{"strict"} (error on conflicts). See \code{\link[=resolve_redirects]{resolve_redirects()}} for all
-available policies.}
-
-\item{loop_handling}{How to handle redirect cycles. Passed through to
-\code{\link[=resolve_redirects]{resolve_redirects()}}. Default \code{"error"}. See \code{\link[=resolve_redirects]{resolve_redirects()}} for
-all available policies.}
-
-\item{canonicals_df}{An optional data frame of declared \code{rel=canonical}
-links, with \code{from}/\code{to} columns (or as set by \code{canonical_from_col} /
-\code{canonical_to_col}) pairing a source URL with the canonical it declares.
-Default \code{NULL} (opt-in; the default preserves current behavior).
-Canonicals are a \strong{distinct, advisory} signal from enforced 3xx
-\code{redirects_df}: they are tracked separately and audited via
-\code{\link[=audit_canonicals]{audit_canonicals()}} / \code{\link[=audit_fold]{audit_fold()}}, then folded into the same composed
-map as redirects (see \code{\link[=build_fold_map]{build_fold_map()}}). Self-canonicals drop as no-ops.}
-
-\item{canonical_from_col, canonical_to_col}{From/to columns in
-\code{canonicals_df}. Default \code{"from"} / \code{"to"}.}
-
-\item{clean_canonical_urls}{Logical, whether to clean URLs in \code{canonicals_df}
-using the same resolved \code{rurl_params} profile as edge and redirect
-cleaning. Default \code{TRUE}. Only effective when \code{canonicals_df} is provided.}
-
-\item{canonical_duplicate_from_policy}{How to handle a canonical source that
-declares multiple distinct canonicals. Reuses the \code{duplicate_from_policy}
-enum (see \code{\link[=resolve_redirects]{resolve_redirects()}}). Default \code{"strict"}.}
-
-\item{canonical_loop_handling}{How to handle cycles among declared
-canonicals. Reuses the \code{loop_handling} enum. Default \code{"error"}.}
-
-\item{canonical_conflict_policy}{How to resolve a redirect-vs-canonical
-disagreement on the \strong{same source} URL. One of \code{"redirect_wins"} (default;
-the 3xx wins and the canonical on a redirecting source is ignored and
-flagged), \code{"error"} (error on genuine disagreement), or \code{"canonical_wins"}
-(the declared canonical wins for that source, still flagged). See
-\code{\link[=build_fold_map]{build_fold_map()}}.}
+\item{fold_rules}{What to do when redirects or canonicals are not clear, such
+as a page with two targets or a loop. \code{"strict"} (default) stops with an
+error. \code{"lenient"} takes the first target and skips loops. For single
+rules use \code{\link[=fold_rules]{fold_rules()}}.}
 
 \item{keep_domains}{Optional character vector of domains to keep, such as
 \code{"example.com"}, which covers the domain and every subdomain. Only links
@@ -148,6 +94,16 @@ Default \code{NULL}.}
 \item{exclude_hosts}{Optional character vector of hosts to exclude, each
 exactly one host. Links with either endpoint on one of them are removed,
 whatever is kept. Default \code{NULL}.}
+
+\item{self_loops}{A character string specifying how to handle self-loops.
+Either "drop" (default) or "keep".}
+
+\item{drop_isolates_flag}{Logical, whether to drop isolated nodes before
+PageRank computation. Defaults to TRUE.}
+
+\item{duplicate_edge_policy}{\code{"collapse"} (default) or \code{"count_instances"},
+as in \code{\link[=pagerank]{pagerank()}}. SALSA scores are unweighted here, so repeated
+\code{from -> to} rows count once and both give the same scores.}
 
 \item{...}{Additional arguments forwarded to \code{\link[=compute_salsa]{compute_salsa()}}. A name it
 does not take is an error.}

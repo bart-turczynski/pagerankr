@@ -19,7 +19,7 @@ unscored by the detector.
 Reduces a Screaming Frog \code{Link Path} to the \strong{component
 the link sits in}, stable across every page that component appears on.
 This is the identity the boilerplate detector conditions on: see
-\code{\link{pagerank}()}'s \code{container_col}.
+\code{container_col} in \code{\link[=link_weights]{link_weights()}}.
 
 Two steps:
 
@@ -51,7 +51,7 @@ sf_container_from_path(c(
 ))
 }
 \seealso{
-\code{\link[=pagerank]{pagerank()}}, whose \code{container_col} consumes the result.
+\code{\link[=link_weights]{link_weights()}}, whose \code{container_col} reads the result.
 
 Other Screaming Frog toolkit:
 \code{\link[=sf_contract]{sf_contract()}},

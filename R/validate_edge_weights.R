@@ -89,6 +89,7 @@ vew_validate_args <- function(edge_list_df, weight_col, from_col,
     stop(
       "Column(s) not found in `edge_list_df`: ",
       toString(missing_cols),
+      ". It has ", .shown_columns(edge_list_df), ".",
       call. = FALSE
     )
   }

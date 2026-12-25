@@ -13,37 +13,33 @@ simulate_changes(
   redirects_df = NULL,
   on_unknown_target = c("warn", "error", "allow"),
   ...,
-  edge_from_col = "from",
-  edge_to_col = "to",
-  redirect_from_col = "from",
-  redirect_to_col = "to",
   label_baseline = "baseline",
   label_proposed = "proposed",
   remove_redirects = NULL
 )
 }
 \arguments{
-\item{edge_list_df}{A data frame representing the current link edge list.}
+\item{edge_list_df}{A data frame with the current links, one row per link,
+in the columns \code{from} and \code{to}.}
 
-\item{add_links_df}{Optional data frame of links to add. Must have the same
-from/to column names as \code{edge_list_df}. Columns present in
+\item{add_links_df}{Optional data frame of links to add, with columns
+\code{from} and \code{to}. Columns present in
 \code{edge_list_df} but absent here are padded with \code{NA} on the added
 rows, so weighted / annotated edge lists keep their schema.
-With \code{position_col}, an added link is ranked among the links its
-page has in the crawl, even when the page is spelled differently there.
+With \code{position_col} in \code{\link{link_weights}()}, an added link is
+ranked among the links its page has in the crawl, even when the page is
+spelled differently there.
 Of several crawled spellings it joins the page name itself, or else the
 one with the most links.
 Default \code{NULL}.}
 
 \item{remove_links_df}{Optional data frame of links to remove. Matching is
-by from+to pair. Must have the same from/to column names as
-\code{edge_list_df}. Default \code{NULL}.
+by \code{from} and \code{to}, its two columns. Default \code{NULL}.
 
 Every changeset URL (link endpoints, redirect sources and targets,
 \code{remove_urls}) is matched on the node identity \code{pagerank()}
 scores: cleaned through the same \code{rurl_params} profile when
-\code{clean_edge_urls} (links, \code{remove_urls}) or
-\code{clean_redirect_urls} (redirects) is on, raw otherwise. So
+\code{clean_urls} is on, raw otherwise. So
 \code{"https://EXAMPLE.com/a"} matches the node
 \code{"https://example.com/a"} under the default cleaning.
 
@@ -62,7 +58,7 @@ source's inbound authority only, never its outlinks. A row for source
 with a missing source or target are ignored. A redirect to the same
 node changes nothing and warns.
 Among the remaining rows, each source node must have one target node,
-even when \code{duplicate_from_policy} allows conflicting baseline
+even when \code{fold_rules} allows conflicting baseline
 redirects. Repeated redirects between the same two nodes are applied
 once and reported in the manifest using the first row's spelling.
 Default \code{NULL}.}
@@ -83,8 +79,8 @@ error (a page cannot be both a 301 and a 404). To also model cleaning up
 the inbound links, compose with \code{remove_links_df}. Default
 \code{NULL}.}
 
-\item{redirects_df}{Optional data frame of existing redirects (baseline).
-Default \code{NULL}.}
+\item{redirects_df}{Optional data frame of existing redirects (baseline),
+with the columns \code{from} and \code{to}. Default \code{NULL}.}
 
 \item{on_unknown_target}{How to treat a redirect or link \emph{target} that
 is not a node in the current graph (it may be a legitimate new page,
@@ -95,20 +91,8 @@ One of \code{"warn"} (default, warn and proceed), \code{"error"}, or
 spelling encountered in redirects, then added links.}
 
 \item{...}{Additional arguments passed to both \code{pagerank()} calls
-(e.g., \code{clean_edge_urls}, \code{damping}, \code{nofollow_col},
+(e.g., \code{clean_urls}, \code{damping}, \code{nofollow_col},
 \code{indexability_df}, etc.).}
-
-\item{edge_from_col}{Name of the from column in edge list data frames.
-Default \code{"from"}.}
-
-\item{edge_to_col}{Name of the to column in edge list data frames.
-Default \code{"to"}.}
-
-\item{redirect_from_col}{Name of the source column in \code{redirect_urls_df}
-and \code{redirects_df}. Default \code{"from"}.}
-
-\item{redirect_to_col}{Name of the target column in \code{redirect_urls_df}
-and \code{redirects_df}. Default \code{"to"}.}
 
 \item{label_baseline}{Label for the baseline model in the comparison output.
 Default \code{"baseline"}.}
@@ -118,7 +102,7 @@ Default \code{"proposed"}.}
 
 \item{remove_redirects}{Optional character vector of baseline redirect
 sources. The proposed model drops all redirects from each matching
-source, using \code{clean_redirect_urls} and \code{rurl_params} for
+source, using \code{clean_urls} and \code{rurl_params} for
 matching. Links and HTTP status stay unchanged. To replace a redirect
 with a 404, also pass the source to \code{remove_urls}. This fails if
 a canonical would send that page to another URL. To repoint a redirect,
@@ -178,22 +162,22 @@ new_links <- data.frame(
 )
 result <- simulate_changes(edges,
   add_links_df = new_links,
-  clean_edge_urls = FALSE
+  clean_urls = FALSE
 )
 print(result)
 attr(result, "summary")
 
 # Retire the About page behind a redirect to Home
 retire <- data.frame(from = "About", to = "Home")
-simulate_changes(edges, redirect_urls_df = retire, clean_edge_urls = FALSE)
+simulate_changes(edges, redirect_urls_df = retire, clean_urls = FALSE)
 
 # Stop redirecting About to Home and keep the original links
 simulate_changes(edges, redirects_df = retire, remove_redirects = "About",
-  clean_edge_urls = FALSE, clean_redirect_urls = FALSE
+  clean_urls = FALSE
 )
 
 # Model the About page 404-ing: inbound authority flows in and evaporates
-simulate_changes(edges, remove_urls = "About", clean_edge_urls = FALSE)
+simulate_changes(edges, remove_urls = "About", clean_urls = FALSE)
 }
 \seealso{
 \code{\link{simulate_changes_screaming_frog}} for the Screaming Frog
