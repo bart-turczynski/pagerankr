@@ -25,7 +25,7 @@ pagerank(
   position_transform = c("zipf", "rank_linear"),
   position_alpha = 1,
   position_floor = 0.01,
-  duplicate_edge_policy = c("collapse", "aggregate", "count_instances"),
+  duplicate_edge_policy = c("collapse", "count_instances"),
   nofollow_col = NULL,
   nofollow_action = c("evaporate", "drop", "keep"),
   indexability_df = NULL,
@@ -215,20 +215,19 @@ placement and boilerplate). Only consulted when \code{position_col} is supplied.
 after URL cleaning, redirect/canonical folding, and domain filtering. One
 of:
 \describe{
-\item{\code{"collapse"}}{(default) Destination-level surfer: repeated rows
-collapse to one unweighted destination edge, preserving legacy
-\code{get_unique_edges()} behavior and the common binary PageRank
-convention.}
-\item{\code{"aggregate"}}{Collapse each \code{from -> to} pair with
-\code{\link[=aggregate_edges]{aggregate_edges()}} semantics. Numeric columns, including
-\code{weight_col}, are summed; logical columns such as \code{nofollow} use the
-default \code{"any"} conflict policy.}
+\item{\code{"collapse"}}{(default) Destination-level surfer: one edge per
+pair, the common binary PageRank convention. The strongest link
+stands for the pair: a followed link before a nofollow one, then the
+link with the highest weight, whether the weight comes from
+\code{weight_col}, placement, boilerplate or position. A missing weight
+ranks last.}
 \item{\code{"count_instances"}}{Link-slot / edge-level surfer: repeated
-rows increase transition probability. With no \code{weight_col}, each
-surviving \code{from -> to} pair receives an internal weight equal to its
-duplicate-row count. With \code{weight_col}, weights are summed and an
-\code{instance_count} audit column is retained.}
-}}
+rows increase transition probability. Without weights, a pair counts
+as many times as it has links. With weights, the weights of its links
+are added up. Only the nofollow links of a pair lose their share; its
+followed links still count.}
+}
+The order of the rows never matters.}
 
 \item{nofollow_col}{Optional name of a logical or 0/1 column in
 \code{edge_list_df} indicating nofollow edges. If \code{NULL} (default),
@@ -686,10 +685,14 @@ Weighted / multigraph PageRank is also valid when repeated link slots are
 the intended unit. Use \code{duplicate_edge_policy = "count_instances"} for a
 link-slot surfer: \verb{A -> B, A -> C, A -> C} sends twice as much outgoing mass
 to \code{C} as to \code{B}, equivalent to explicit weights \verb{B = 1, C = 2} and to
-igraph's treatment of parallel edges. Use \code{"aggregate"} when duplicate rows
-should be collapsed loss-aware, especially with an existing \code{weight_col};
-numeric duplicate weights are summed instead of silently keeping the first
-row.
+igraph's treatment of parallel edges. It is also the choice for weights that
+should add up, such as clicks counted per link.
+
+When the links of a pair differ, \code{"collapse"} keeps the strongest one: say a
+page links to another from its menu and from its text, and content links
+weigh more. Then the text link counts. A pair with a followed and a nofollow
+link counts as followed. With \code{nofollow_action = "keep"} every link is
+followed, so only the weight decides.
 }
 
 \subsection{Fold-then-filter ordering (domain / host scope)}{

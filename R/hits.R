@@ -314,6 +314,12 @@ compute_hits <- function(edge_list_df,
 #' @name hits
 #'
 #' @inheritParams pagerank
+#' @param duplicate_edge_policy How repeated `from -> to` rows are represented
+#'   after URL cleaning, folding and domain filtering. `"collapse"` (default)
+#'   keeps one edge per pair: with `weight_col`, the link with the highest
+#'   weight. `"count_instances"` adds up the weights of the pair's links, or
+#'   counts the links when there is no `weight_col`. The order of the rows
+#'   never matters.
 #' @param scale Logical, passed to `igraph::hits_scores()` via [compute_hits()].
 #'   `TRUE` (default) scales each score so its maximum is `1`; `FALSE` returns
 #'   the raw eigenvectors, of unit norm for a unique leading direction. See
@@ -381,9 +387,7 @@ hits <- function(edge_list_df,
                  self_loops = c("drop", "keep"),
                  drop_isolates_flag = TRUE,
                  weight_col = NULL,
-                 duplicate_edge_policy = c(
-                   "collapse", "aggregate", "count_instances"
-                 ),
+                 duplicate_edge_policy = c("collapse", "count_instances"),
                  edge_from_col = "from",
                  edge_to_col = "to",
                  redirect_from_col = "from",
@@ -431,7 +435,9 @@ hits <- function(edge_list_df,
                  ...) {
   # --- Argument matching and validation ---
   self_loops <- match.arg(self_loops)
-  duplicate_edge_policy <- match.arg(duplicate_edge_policy)
+  duplicate_edge_policy <- .match_duplicate_edge_policy(
+    duplicate_edge_policy, weighted = !is.null(weight_col)
+  )
   duplicate_from_policy <- match.arg(duplicate_from_policy)
   loop_handling <- match.arg(loop_handling)
   canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)

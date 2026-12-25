@@ -8,7 +8,10 @@
 # doubles and expect_equal(tolerance = 1e-12) on those.
 #
 # Not run by the tests. Write the goldens only from a revision whose
-# behavior is the reference: they were written from main at 46faf98.
+# behavior is the reference: they were written from main at 46faf98, and
+# rewritten where a ticket changed a case on purpose: #50 (pr_weighted, the
+# duplicate_edge_policy default, pr_dup_count_weighted for the removed
+# "aggregate" case).
 #
 # Usage:
 #   Rscript --vanilla data-raw/pagerank-pipeline-goldens.R <root> [--write]

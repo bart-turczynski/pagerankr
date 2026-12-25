@@ -12,7 +12,7 @@ salsa(
   rurl_params = list(),
   self_loops = c("drop", "keep"),
   drop_isolates_flag = TRUE,
-  duplicate_edge_policy = c("collapse", "aggregate", "count_instances"),
+  duplicate_edge_policy = c("collapse", "count_instances"),
   edge_from_col = "from",
   edge_to_col = "to",
   redirect_from_col = "from",
@@ -70,24 +70,9 @@ Either "drop" (default) or "keep".}
 \item{drop_isolates_flag}{Logical, whether to drop isolated nodes before
 PageRank computation. Defaults to TRUE.}
 
-\item{duplicate_edge_policy}{How repeated \code{from -> to} rows are represented
-after URL cleaning, redirect/canonical folding, and domain filtering. One
-of:
-\describe{
-\item{\code{"collapse"}}{(default) Destination-level surfer: repeated rows
-collapse to one unweighted destination edge, preserving legacy
-\code{get_unique_edges()} behavior and the common binary PageRank
-convention.}
-\item{\code{"aggregate"}}{Collapse each \code{from -> to} pair with
-\code{\link[=aggregate_edges]{aggregate_edges()}} semantics. Numeric columns, including
-\code{weight_col}, are summed; logical columns such as \code{nofollow} use the
-default \code{"any"} conflict policy.}
-\item{\code{"count_instances"}}{Link-slot / edge-level surfer: repeated
-rows increase transition probability. With no \code{weight_col}, each
-surviving \code{from -> to} pair receives an internal weight equal to its
-duplicate-row count. With \code{weight_col}, weights are summed and an
-\code{instance_count} audit column is retained.}
-}}
+\item{duplicate_edge_policy}{\code{"collapse"} (default) or \code{"count_instances"},
+as in \code{\link[=pagerank]{pagerank()}}. SALSA scores are unweighted here, so repeated
+\code{from -> to} rows count once and both give the same scores.}
 
 \item{edge_from_col, edge_to_col}{Names of from/to columns in \code{edge_list_df}.}
 

@@ -142,20 +142,19 @@
 #'   after URL cleaning, redirect/canonical folding, and domain filtering. One
 #'   of:
 #'   \describe{
-#'     \item{`"collapse"`}{(default) Destination-level surfer: repeated rows
-#'       collapse to one unweighted destination edge, preserving legacy
-#'       `get_unique_edges()` behavior and the common binary PageRank
-#'       convention.}
-#'     \item{`"aggregate"`}{Collapse each `from -> to` pair with
-#'       [aggregate_edges()] semantics. Numeric columns, including
-#'       `weight_col`, are summed; logical columns such as `nofollow` use the
-#'       default `"any"` conflict policy.}
+#'     \item{`"collapse"`}{(default) Destination-level surfer: one edge per
+#'       pair, the common binary PageRank convention. The strongest link
+#'       stands for the pair: a followed link before a nofollow one, then the
+#'       link with the highest weight, whether the weight comes from
+#'       `weight_col`, placement, boilerplate or position. A missing weight
+#'       ranks last.}
 #'     \item{`"count_instances"`}{Link-slot / edge-level surfer: repeated
-#'       rows increase transition probability. With no `weight_col`, each
-#'       surviving `from -> to` pair receives an internal weight equal to its
-#'       duplicate-row count. With `weight_col`, weights are summed and an
-#'       `instance_count` audit column is retained.}
+#'       rows increase transition probability. Without weights, a pair counts
+#'       as many times as it has links. With weights, the weights of its links
+#'       are added up. Only the nofollow links of a pair lose their share; its
+#'       followed links still count.}
 #'   }
+#'   The order of the rows never matters.
 #' @param nofollow_col Optional name of a logical or 0/1 column in
 #'   `edge_list_df` indicating nofollow edges. If `NULL` (default),
 #'   no nofollow handling is performed.
@@ -505,10 +504,14 @@
 #' the intended unit. Use `duplicate_edge_policy = "count_instances"` for a
 #' link-slot surfer: `A -> B, A -> C, A -> C` sends twice as much outgoing mass
 #' to `C` as to `B`, equivalent to explicit weights `B = 1, C = 2` and to
-#' igraph's treatment of parallel edges. Use `"aggregate"` when duplicate rows
-#' should be collapsed loss-aware, especially with an existing `weight_col`;
-#' numeric duplicate weights are summed instead of silently keeping the first
-#' row.
+#' igraph's treatment of parallel edges. It is also the choice for weights that
+#' should add up, such as clicks counted per link.
+#'
+#' When the links of a pair differ, `"collapse"` keeps the strongest one: say a
+#' page links to another from its menu and from its text, and content links
+#' weigh more. Then the text link counts. A pair with a followed and a nofollow
+#' link counts as followed. With `nofollow_action = "keep"` every link is
+#' followed, so only the weight decides.
 #'
 #' ## Fold-then-filter ordering (domain / host scope)
 #'
@@ -646,11 +649,7 @@ pagerank <- function(
   position_transform = c("zipf", "rank_linear"),
   position_alpha = 1,
   position_floor = 0.01,
-  duplicate_edge_policy = c(
-    "collapse",
-    "aggregate",
-    "count_instances"
-  ),
+  duplicate_edge_policy = c("collapse", "count_instances"),
   nofollow_col = NULL,
   nofollow_action = c("evaporate", "drop", "keep"),
   indexability_df = NULL,
@@ -736,7 +735,12 @@ pagerank <- function(
   self_loops <- match.arg(self_loops)
   nofollow_action <- match.arg(nofollow_action)
   robots_blocked_action <- match.arg(robots_blocked_action)
-  duplicate_edge_policy <- match.arg(duplicate_edge_policy)
+  duplicate_edge_policy <- .match_duplicate_edge_policy(
+    duplicate_edge_policy,
+    weighted = length(c(
+      weight_col, placement_weights, container_col, position_col
+    )) > 0
+  )
   duplicate_from_policy <- match.arg(duplicate_from_policy)
   loop_handling <- match.arg(loop_handling)
   canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)
@@ -1004,7 +1008,7 @@ pagerank <- function(
 
 #' Apply pagerank() edge policies to the scoped edge list.
 #'
-#' Dedups per `duplicate_edge_policy` (fixing the scored-edge count before any
+#' Dedups per `duplicate_edge_policy` (counting the scored pairs before any
 #' synthetic rows are added), evaporates real nofollowed edges per
 #' `nofollow_action`, routes the whole "collects PageRank but cannot pass it"
 #' class (noindex, robots-blocked, 4xx/5xx) through the shared waste sink via a
@@ -1038,10 +1042,11 @@ pagerank <- function(
     self_loops = self_loops,
     weight_col = weight_col,
     from_col = edge_from_col,
-    to_col = edge_to_col
+    to_col = edge_to_col,
+    # Kept nofollow links are followed like any other.
+    nofollow_col = if (nofollow_action != "keep") nofollow_col
   )
   edge_list_df <- dup$edge_list_df
-  n_edges <- nrow(edge_list_df)
 
   # Classify indexability directives (detection only; flow handled below).
   idx <- .classify_indexability(
@@ -1103,7 +1108,7 @@ pagerank <- function(
     effective_weight_col = dup$effective_weight_col,
     duplicate_edges = dup$duplicate_edges,
     n_duplicate_instances = dup$n_duplicate_instances,
-    n_edges = n_edges,
+    n_edges = dup$n_edges,
     nofollow_col = nofollow_col,
     robots_blocked_urls = idx$robots_blocked_urls,
     noindex_urls = idx$noindex_urls,
@@ -1213,47 +1218,28 @@ pagerank <- function(
   folded_away
 }
 
-#' Apply pagerank() duplicate-edge policy.
+#' Merge the followed and nofollow edges of a pair for the duplicate audit.
+#' @return One row per `from -> to` pair, counts and weights added up.
 #' @keywords internal
 #' @noRd
-.apply_duplicate_edge_policy <- function(
-  edge_list_df,
-  policy,
-  self_loops,
-  from_col,
-  to_col
-) {
-  if (policy == "collapse") {
-    return(get_unique_edges(
-      edge_list_df = edge_list_df,
-      self_loops = self_loops,
-      from_col = from_col,
-      to_col = to_col
-    ))
+.merge_pair_counts <- function(edge_list_df, from_col, to_col, count_col,
+                               weight_col) {
+  if (nrow(edge_list_df) == 0) {
+    return(edge_list_df)
   }
-
-  if (
-    policy == "count_instances" &&
-      nrow(edge_list_df) > 0 &&
-      all(c(from_col, to_col) %in% names(edge_list_df))
-  ) {
-    from <- as.character(edge_list_df[[from_col]])
-    to <- as.character(edge_list_df[[to_col]])
-    valid <- !is.na(from) & !is.na(to)
-    if (self_loops == "drop") {
-      valid <- valid & from != to
-    }
-
-    instance_count <- integer(nrow(edge_list_df))
-    instance_count[valid] <- 1L
-    edge_list_df[["__pr_instance_count__"]] <- instance_count
+  pair <- .edge_pair_id(edge_list_df, from_col, to_col)
+  twice <- pair %in% pair[duplicated(pair)]
+  if (!any(twice)) {
+    return(edge_list_df)
   }
-
-  aggregate_edges(
-    edge_list_df = edge_list_df,
-    self_loops = self_loops,
-    from_col = from_col,
-    to_col = to_col
+  cols <- unique(c(from_col, to_col, count_col, weight_col))
+  edge_list_df <- edge_list_df[, cols, drop = FALSE]
+  rbind(
+    edge_list_df[!twice, , drop = FALSE],
+    aggregate_edges(
+      edge_list_df[twice, , drop = FALSE], self_loops = "keep",
+      from_col = from_col, to_col = to_col
+    )[, cols, drop = FALSE]
   )
 }
 
@@ -2073,12 +2059,7 @@ pagerank <- function(
     return(list(edge_list_df = edge_list_df, used_waste_sink = FALSE))
   }
 
-  # Coerce nofollow column to logical
-  nf_vals <- edge_list_df[[nofollow_col]]
-  if (is.numeric(nf_vals)) {
-    nf_vals <- as.logical(nf_vals)
-  }
-  nf_mask <- !is.na(nf_vals) & nf_vals
+  nf_mask <- .nofollow_flag(edge_list_df, nofollow_col)
 
   if (any(nf_mask)) {
     if (nofollow_action == "drop") {
@@ -3192,10 +3173,15 @@ pagerank <- function(
 #' `.apply_duplicate_edge_policy`); under `"count_instances"` also records the
 #' synthetic instance-count column, the effective weight column (the
 #' instance-count column when no `weight_col` was supplied), the per-edge
-#' duplicate audit rows, and the total duplicate-instance count.
+#' duplicate audit rows, and the total duplicate-instance count. The audit
+#' counts `from -> to` pairs, so a pair scored as one followed and one nofollow
+#' edge is one edge there, with the instances and weights of both.
 #'
-#' @return A list with `edge_list_df`, `instance_count_col`,
-#'   `effective_weight_col`, `duplicate_edges`, and `n_duplicate_instances`.
+#' @param nofollow_col The nofollow column, or `NULL` when nofollow links are
+#'   followed (`nofollow_action = "keep"`).
+#' @return A list with `edge_list_df`, `n_edges` (distinct pairs),
+#'   `instance_count_col`, `effective_weight_col`, `duplicate_edges`, and
+#'   `n_duplicate_instances`.
 #' @keywords internal
 #' @noRd
 .apply_duplicate_policy_audited <- function(
@@ -3204,15 +3190,19 @@ pagerank <- function(
   self_loops,
   weight_col,
   from_col,
-  to_col
+  to_col,
+  nofollow_col = NULL
 ) {
   edge_list_df <- .apply_duplicate_edge_policy(
     edge_list_df = edge_list_df,
     policy = duplicate_edge_policy,
     self_loops = self_loops,
     from_col = from_col,
-    to_col = to_col
+    to_col = to_col,
+    weight_col = weight_col,
+    nofollow_col = nofollow_col
   )
+  n_edges <- nrow(edge_list_df)
 
   instance_count_col <- NULL
   effective_weight_col <- weight_col
@@ -3224,8 +3214,12 @@ pagerank <- function(
     if (is.null(weight_col)) {
       effective_weight_col <- instance_count_col
     }
+    pairs_df <- .merge_pair_counts(
+      edge_list_df, from_col, to_col, instance_count_col, effective_weight_col
+    )
+    n_edges <- nrow(pairs_df)
     duplicate_edges <- .duplicate_edge_audit_rows(
-      edge_list_df = edge_list_df,
+      edge_list_df = pairs_df,
       from_col = from_col,
       to_col = to_col,
       instance_count_col = instance_count_col,
@@ -3238,6 +3232,7 @@ pagerank <- function(
 
   list(
     edge_list_df = edge_list_df,
+    n_edges = n_edges,
     instance_count_col = instance_count_col,
     effective_weight_col = effective_weight_col,
     duplicate_edges = duplicate_edges,

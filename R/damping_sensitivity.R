@@ -158,6 +158,10 @@ damping_sensitivity <- function(edge_list_df,
   defaults <- lapply(defaults, eval, envir = baseenv())
   args <- defaults
   args[names(policy)] <- policy
+  # Matched here for its message on a removed choice, as pagerank() does.
+  args$duplicate_edge_policy <- .match_duplicate_edge_policy(
+    args$duplicate_edge_policy, weighted = !is.null(args$weight_col)
+  )
   for (key in names(defaults)[lengths(defaults) > 1L]) {
     args[[key]] <- match.arg(args[[key]], defaults[[key]])
   }

@@ -323,6 +323,9 @@ compute_salsa <- function(edge_list_df,
 #' @name salsa
 #'
 #' @inheritParams pagerank
+#' @param duplicate_edge_policy `"collapse"` (default) or `"count_instances"`,
+#'   as in [pagerank()]. SALSA scores are unweighted here, so repeated
+#'   `from -> to` rows count once and both give the same scores.
 #' @param ... Additional arguments forwarded to [compute_salsa()].
 #'
 #' @details
@@ -391,9 +394,7 @@ salsa <- function(edge_list_df,
                   rurl_params = list(),
                   self_loops = c("drop", "keep"),
                   drop_isolates_flag = TRUE,
-                  duplicate_edge_policy = c(
-                    "collapse", "aggregate", "count_instances"
-                  ),
+                  duplicate_edge_policy = c("collapse", "count_instances"),
                   edge_from_col = "from",
                   edge_to_col = "to",
                   redirect_from_col = "from",
@@ -440,7 +441,9 @@ salsa <- function(edge_list_df,
                   ...) {
   # --- Argument matching and validation ---
   self_loops <- match.arg(self_loops)
-  duplicate_edge_policy <- match.arg(duplicate_edge_policy)
+  duplicate_edge_policy <- .match_duplicate_edge_policy(
+    duplicate_edge_policy, weighted = FALSE
+  )
   duplicate_from_policy <- match.arg(duplicate_from_policy)
   loop_handling <- match.arg(loop_handling)
   canonical_duplicate_from_policy <- match.arg(canonical_duplicate_from_policy)

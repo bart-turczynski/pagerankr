@@ -522,14 +522,14 @@ describe("salsa wrapper canonicals_df path", {
     expect_false("B.com" %in% s$node_name)
   })
 
-  it("routes non-collapse dedup through aggregate_edges", {
-    edges <- data.frame(from = c("A", "A"), to = c("B", "B"))
-    s <- salsa(
-      edges,
-      duplicate_edge_policy = "aggregate", clean_edge_urls = FALSE
+  it("scores repeated links once under either duplicate policy", {
+    edges <- data.frame(
+      from = c("A", "A", "A", "C"), to = c("B", "B", "D", "B")
     )
-    expect_s3_class(s, "data.frame")
-    expect_true("A" %in% s$node_name || nrow(s) >= 0)
+    expect_equal(
+      salsa(edges, duplicate_edge_policy = "count_instances"),
+      salsa(unique(edges), duplicate_edge_policy = "collapse")
+    )
   })
 })
 
