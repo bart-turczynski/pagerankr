@@ -66,7 +66,9 @@ test_that("residual is solver-independent across weights, reverse and prior", {
     1e-8
   )
   prior <- data.frame(url = c("A", "C"), weight = c(10, 5))
-  res <- pagerank(edges, prior_df = prior, prior_verbose = FALSE)
+  res <- pagerank(
+    edges, prior_df = prior, prior_rules = prior_rules(verbose = FALSE)
+  )
   expect_lt(attr(res, "convergence")$residual, 1e-8)
 })
 

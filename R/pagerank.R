@@ -150,67 +150,24 @@
 #' @param exclude_hosts Optional character vector of hosts to exclude, each
 #'   exactly one host. Links with either endpoint on one of them are removed,
 #'   whatever is kept. Default `NULL`.
-#' @param prior_df Optional per-URL external-authority prior for TIPR
-#'   (authority-weighted teleport). A data frame with the column `url` and a
-#'   numeric column `weight`. The prior URLs are canonicalized with the same
-#'   `rurl_params` and folded through the same redirect map as the edges,
-#'   weights for URLs that coalesce are summed, and the result is aligned to the
-#'   final vertex set via [align_prior_to_vertices()] and passed to
-#'   `igraph::page_rank(personalized = )`. Default `NULL` (uniform teleport).
-#'
-#'   The weight column must be an **additive raw count** — the redirect fold
-#'   sums it (see `prior_weight_col`), which is only meaningful for quantities
-#'   that add when URLs coalesce. This keeps the prior **source-agnostic**: the
-#'   default is Ahrefs **referring domains**, but any backlink-source count is a
-#'   drop-in swap (Ahrefs *links-to-target* or *dofollow-only referring
-#'   domains*; SEMrush backlink/referring-domain counts; or even non-backlink
-#'   counts such as GA4 entrances), simply by pointing `prior_weight_col` at it.
-#'   Do **not** pass a calculated authority *score* (Ahrefs UR / DR, or any
-#'   0–100 rating): scores are not additive (folding two redirect variants is a
-#'   `max`, not a `sum`), and a per-URL score like UR is itself a PageRank-style
-#'   metric — using it as a teleport prior for PageRank is circular. See
-#'   [align_prior_to_vertices()] for the full contract.
-#' @param prior_weight_col Name of the weight column in `prior_df`. Default
-#'   `"weight"`. Swapping it between additive count columns is the supported way
-#'   to A/B alternative authority metrics (e.g. via [pagerank_grid()]); see
-#'   `prior_df` for which metrics qualify.
-#' @param prior_transform How to shape raw authority before it becomes teleport
-#'   mass. One of `"none"` (default, faithful linear share), `"log"`,
-#'   `"percentile"`, `"minmax"`, `"zipf"`, `"rank_linear"`. See
-#'   [transform_weights()]. Counts are summed on the raw scale before any
-#'   transform.
-#' @param prior_alpha Mixture weight in `[0, 1]` between uniform and
-#'   authority-weighted teleport (`p = alpha * uniform + (1 - alpha) *
-#'   authority_share`). `0` (default) is pure authority teleport: a page
-#'   without weight in `prior_df`, such as one without backlinks, gets no
-#'   starting share. It scores only what other pages pass to it: `0` when no
-#'   path of links leads to it from a page with weight. Any value above `0`
-#'   gives every page a share, except those `prior_exclude_waste` leaves out;
-#'   `1` reproduces uniform PageRank. When no page has weight, all get the same
-#'   share. A message counts the pages without a share. See
-#'   [align_prior_to_vertices()].
-#' @param prior_inject_unmatched Logical. If `TRUE`, authoritative prior URLs
-#'   that do not fold onto any existing vertex are added as edge-less isolate
-#'   vertices so they appear in results carrying their teleport prior. Default
-#'   `FALSE` (align-only: such URLs are dropped and logged).
-#' @param prior_exclude_waste Logical. If `TRUE` (default), the
-#'   collect-but-cannot-pass class — noindex, robots-blocked, and 4xx/5xx pages
-#'   (see `indexability_df` / `status_df`) — is excluded from the teleport
-#'   vector: those pages keep the authority that reaches them through inlinks
-#'   but are no longer paid the uniform teleport share for merely existing. This
-#'   stops a page from manufacturing authority by linking to many dead ends
-#'   (Page & Brin 1998 criticize uniform teleport for "valuing pages simply
-#'   because they exist"). Set `FALSE` to give every page uniform teleport,
-#'   matching `igraph::page_rank()` for canonical comparisons. Has no effect
-#'   unless `indexability_df` or `status_df` supplies the class; the synthetic
-#'   evaporation and leak sinks are excluded from teleport regardless.
-#' @param prior_verbose Logical, whether to emit prior-alignment coverage
-#'   diagnostics and the count of pages without a starting share. Default
-#'   `TRUE`. Only relevant when `prior_df` is supplied.
-#' @param ... Additional arguments passed to [compute_pagerank()] and
-#'   subsequently to `igraph::page_rank()`. Besides `damping`, the recognized
-#'   convergence controls `algo` (`"prpack"` / `"arpack"`), `eps`, and `niter`
-#'   are forwarded here; see the "Convergence controls" section below. A name
+#' @param prior_df Optional authority of each page from outside the site, for
+#'   TIPR (authority-weighted teleport): a data frame with the column `url` and
+#'   a numeric column `weight`, such as the number of referring domains. A
+#'   random visitor then starts on pages in proportion to it, and not on every
+#'   page alike. The URLs are cleaned and folded like the links, and the weights
+#'   of URLs that become one page are summed, so use counts and no ratings; see
+#'   [prior_rules()]. Default `NULL`.
+#' @param prior_rules How to read `prior_df`: how to scale the weights, what
+#'   part of the starts to spread evenly, which column holds the weights, and
+#'   whether noindex, blocked and dead pages can be a start. The result of
+#'   [prior_rules()], such as `prior_rules(transform = "log")`. `NULL` (default)
+#'   takes the weights as they are.
+#' @param algo The solver: `"prpack"` (default) is exact and fast, `"arpack"`
+#'   iterates. See the "Convergence controls" section below.
+#' @param eps,niter Tolerance and largest number of iterations of the ARPACK
+#'   solver. Naming either one switches `algo` to `"arpack"`. Default `NULL`.
+#' @param ... Further arguments of [compute_pagerank()], such as
+#'   `weight_validation`, and of `igraph::page_rank()`, such as `vids`. A name
 #'   none of these functions takes is an error.
 #' @param preset Optional named argument bundle describing a common view of
 #'   the graph: a preset name (`"raw"` or `"content"`), a [pr_preset()]
@@ -253,7 +210,7 @@
 #' ## Convergence controls
 #'
 #' `igraph::page_rank()` is called through one of two solver back-ends, selected
-#' with `algo` (forwarded via `...`):
+#' with `algo`:
 #' \describe{
 #'   \item{`"prpack"`}{(default) A fast, exact direct solver. It has **no**
 #'     tunable tolerance or iteration cap, and reports no iteration count.}
@@ -536,20 +493,11 @@ pagerank <- function(
   nofollow_col = NULL,
   nofollow_action = c("evaporate", "drop", "keep"),
   robots_blocked_action = c("show", "vanish"),
-  prior_weight_col = "weight",
-  prior_transform = c(
-    "none",
-    "log",
-    "percentile",
-    "minmax",
-    "zipf",
-    "rank_linear"
-  ),
-  prior_alpha = 0,
-  prior_inject_unmatched = FALSE,
-  prior_exclude_waste = TRUE,
-  prior_verbose = TRUE,
+  prior_rules = NULL,
   damping = 0.85,
+  algo = c("prpack", "arpack"),
+  eps = NULL,
+  niter = NULL,
   ...,
   preset = NULL
 ) {
@@ -578,7 +526,8 @@ pagerank <- function(
     fold_rules,
     redirects_df = redirects_df, canonicals_df = canonicals_df
   )
-  prior_transform <- match.arg(prior_transform)
+  prior_rules <- .resolve_prior_rules(prior_rules, prior_df)
+  algo <- match.arg(algo)
 
   # Validate all arguments up front (see .validate_pagerank_args below). Kept in
   # a dedicated helper so this orchestrator stays readable; error messages and
@@ -598,10 +547,7 @@ pagerank <- function(
     indexability_df = indexability_df,
     status_df = status_df,
     prior_df = prior_df,
-    prior_weight_col = prior_weight_col,
-    prior_alpha = prior_alpha,
-    prior_inject_unmatched = prior_inject_unmatched,
-    prior_exclude_waste = prior_exclude_waste
+    prior_rules = prior_rules
   )
 
   # --- Prepare: every crawl policy, in order (R/pagerank_prepare.R) ---
@@ -631,12 +577,7 @@ pagerank <- function(
     keep_hosts = keep_hosts,
     exclude_hosts = exclude_hosts,
     prior_df = prior_df,
-    prior_weight_col = prior_weight_col,
-    prior_transform = prior_transform,
-    prior_alpha = prior_alpha,
-    prior_inject_unmatched = prior_inject_unmatched,
-    prior_exclude_waste = prior_exclude_waste,
-    prior_verbose = prior_verbose,
+    prior_rules = prior_rules,
     damping = damping,
     preset = preset
   )
@@ -646,7 +587,7 @@ pagerank <- function(
   # reaches igraph::page_rank() unchanged. The report removes the internal
   # nodes, booking their mass, adds page_state and attaches the transition
   # audit and the full solution's convergence diagnostic.
-  .pagerank_score(.prepared)(...)
+  .pagerank_score(.prepared)(..., algo = algo, eps = eps, niter = niter)
 }
 
 #' Clean pagerank() inputs and snapshot the pre-fold namespace.
@@ -983,10 +924,7 @@ pagerank <- function(
   indexability_df,
   status_df,
   prior_df,
-  prior_weight_col,
-  prior_alpha,
-  prior_inject_unmatched,
-  prior_exclude_waste
+  prior_rules
 ) {
   .validate_graph_inputs(
     edge_list_df, redirects_df, canonicals_df, clean_urls, rurl_params,
@@ -1010,10 +948,7 @@ pagerank <- function(
     indexability_df, "indexability_df", c("url", "indexability_status")
   )
   .require_columns(status_df, "status_df", c("url", "status_code"))
-  .validate_prior_df(prior_df, prior_weight_col)
-  .assert_unit_interval(prior_alpha, "prior_alpha", "number")
-  .assert_flag(prior_inject_unmatched, "prior_inject_unmatched")
-  .assert_flag(prior_exclude_waste, "prior_exclude_waste", allow_na = FALSE)
+  .validate_prior_df(prior_df, prior_rules$weight_col)
 
   invisible(NULL)
 }
@@ -1039,7 +974,7 @@ pagerank <- function(
 }
 
 #' Error unless `x` is a single number in `[0, 1]`. `word` tunes the message
-#' ("numeric value" for `damping`, "number" for `prior_alpha`).
+#' ("numeric value" for `damping`, "number" for `uniform_share`).
 #' @keywords internal
 #' @noRd
 .assert_unit_interval <- function(x, name, word) {
@@ -1376,7 +1311,7 @@ pagerank <- function(
     stop(
       "`prior_df` has no column `", prior_weight_col, "` for the weights. ",
       "It has ", .shown_columns(prior_df), ". Name yours in ",
-      "`prior_weight_col`.",
+      "`prior_rules = prior_rules(weight_col = )`.",
       call. = FALSE
     )
   }

@@ -25,9 +25,7 @@ describe("the exported signatures", {
       "fold_rules", scope, "reverse", "weight_col", "link_weights",
       "duplicate_edge_policy",
       "nofollow_col", "nofollow_action", "robots_blocked_action",
-      "prior_weight_col", "prior_transform", "prior_alpha",
-      "prior_inject_unmatched", "prior_exclude_waste", "prior_verbose",
-      "damping", "...", "preset"
+      "prior_rules", "damping", "algo", "eps", "niter", "...", "preset"
     ))
     expect_named(formals(hits), c(
       graph, "fold_rules", scope, "weight_col", "duplicate_edge_policy",
@@ -167,29 +165,5 @@ describe("the prepared graph", {
     expect_identical(
       subset$pagerank, full$pagerank[match(c("D", "A"), full$node_name)]
     )
-  })
-
-  it("leaves the weight column and verbose unevaluated without a prior", {
-    expect_no_error(pp_pr(
-      prior_weight_col = stop("forced"), prior_verbose = stop("forced")
-    ))
-  })
-
-  it("keeps no frame of the preparation alive in the unforced prior", {
-    # serialize() hands every environment it writes to the refhook: the
-    # unforced promises' environments among them, without forcing them.
-    prior <- pp_prepared("pr_plain")$prior
-    seen <- new.env(parent = emptyenv())
-    seen$envs <- list()
-    invisible(serialize(prior, NULL, refhook = function(env) {
-      seen$envs[[length(seen$envs) + 1]] <- env
-      NULL
-    }))
-    holds <- function(name) {
-      any(vapply(seen$envs, exists, logical(1), x = name, inherits = FALSE))
-    }
-    expect_false(holds(".fold"))
-    expect_false(holds("current_edge_list"))
-    expect_true(holds("preset"))
   })
 })

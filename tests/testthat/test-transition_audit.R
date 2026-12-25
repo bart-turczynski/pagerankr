@@ -232,7 +232,7 @@ describe("transition_audit prior accounting", {
         edges,
         clean_urls = FALSE,
         prior_df = prior,
-        prior_verbose = FALSE
+        prior_rules = prior_rules(verbose = FALSE)
       ),
       "transition_audit"
     )
@@ -249,7 +249,8 @@ describe("transition_audit print method branches", {
     audit <- attr(
       pagerank(
         edges,
-        clean_urls = FALSE, prior_df = prior, prior_verbose = FALSE
+        clean_urls = FALSE, prior_df = prior,
+        prior_rules = prior_rules(verbose = FALSE)
       ),
       "transition_audit"
     )

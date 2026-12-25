@@ -45,7 +45,8 @@ describe("the rule out_of_scope", {
     prior <- data.frame(url = "http://a/", weight = 100)
     pr_keep <- pagerank(edges,
       canonicals_df = can, fold_rules = fold_rules(out_of_scope = "keep"),
-      prior_df = prior, prior_alpha = 0, prior_verbose = FALSE,
+      prior_df = prior,
+      prior_rules = prior_rules(uniform_share = 0, verbose = FALSE),
       drop_isolates_flag = FALSE
     )
     pw <- pr_keep$prior_weight[pr_keep[[1]] == "http://a/"]

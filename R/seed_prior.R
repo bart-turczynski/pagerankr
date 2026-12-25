@@ -133,7 +133,7 @@ seed_prior <- function(seeds,
 #' Reject caller-supplied arguments the wrapper owns.
 #'
 #' The seed-biased wrappers build (and, for the feeder, orient) the teleport
-#' prior themselves, so caller-supplied `prior_df` / `prior_weight_col`
+#' prior themselves, so caller-supplied `prior_df`
 #' (and `reverse` for the feeder) are user errors rather than
 #' silently-overridden inputs. Shared by [trustrank()],
 #' [topic_feeder_pagerank()], and [topic_sensitive_pagerank()].

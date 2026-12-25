@@ -39,8 +39,7 @@ frame. Defaults \code{"url"} / \code{"weight"}. Ignored for a character vector.}
 
 \item{...}{Additional arguments forwarded to \code{\link[=pagerank]{pagerank()}} (e.g.
 \code{redirects_df}, \code{canonicals_df}, \code{rurl_params}, \code{weight_col},
-\code{prior_transform}, \code{prior_alpha}, \code{damping}). Passing \code{prior_df},
-\code{prior_weight_col}, or \code{reverse} is an error.}
+\code{prior_rules}, \code{damping}). Passing \code{prior_df} or \code{reverse} is an error.}
 }
 \value{
 The \code{\link[=pagerank]{pagerank()}} result data frame (\code{node_name}, \code{pagerank}, and the
@@ -122,9 +121,8 @@ the
 
 Everything \code{\link[=pagerank]{pagerank()}} accepts flows through \code{...}: redirects, canonicals,
 URL cleaning, domain/host filtering, edge weights, duplicate-edge policy, and
-the prior-shaping knobs (\code{prior_transform}, \code{prior_alpha}). Because this owns
-both the prior and the graph orientation, passing \code{prior_df},
-\code{prior_weight_col}, or \code{reverse} is an error. Note that the
+\code{\link[=prior_rules]{prior_rules()}}. Because this owns both the prior and the graph orientation,
+passing \code{prior_df} or \code{reverse} is an error. Note that the
 direction-sensitive forward-flow devices that \code{\link[=pagerank]{pagerank()}} already rejects
 under \code{reverse = TRUE} (\code{nofollow_action = "evaporate"}, \code{indexability_df})
 are likewise unavailable here.

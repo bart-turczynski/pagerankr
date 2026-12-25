@@ -50,12 +50,7 @@
   keep_hosts,
   exclude_hosts,
   prior_df,
-  prior_weight_col,
-  prior_transform,
-  prior_alpha,
-  prior_inject_unmatched,
-  prior_exclude_waste,
-  prior_verbose,
+  prior_rules,
   damping,
   preset
 ) {
@@ -175,7 +170,7 @@
     leak_sources = .fold$leak_sources,
     leak_sink_name = leak_sink_name,
     prior_df = prior_df,
-    prior_weight_col = prior_weight_col,
+    prior_weight_col = prior_rules$weight_col,
     clean_urls = clean_urls,
     fold_map = .fold$fold_map
   )
@@ -233,42 +228,32 @@
   # See .build_vertex_set: with drop_isolates_flag = TRUE only nodes on a
   # complete edge survive; otherwise the full known universe (including
   # synthetic sink / robots self-loop nodes) is kept, and
-  # prior_inject_unmatched surfaces authoritative prior URLs that fold onto no
+  # inject_unmatched surfaces authoritative prior URLs that fold onto no
   # vertex as edge-less isolates.
   vertices_df <- .build_vertex_set(
     edge_list_df = current_edge_list,
     all_vertex_universe = all_vertex_universe,
     drop_isolates_flag = drop_isolates_flag,
     folded_prior_df = folded_prior_df,
-    prior_inject_unmatched = prior_inject_unmatched,
+    prior_inject_unmatched = prior_rules$inject_unmatched,
     node_col_name = node_col_name
   )
 
   # The synthetic waste and leak sinks never receive teleport. By default
-  # (`prior_exclude_waste = TRUE`) the collect-but-cannot-pass class
+  # (`exclude_waste = TRUE`) the collect-but-cannot-pass class
   # (noindex / robots-blocked / response-dead) is excluded from teleport too:
   # class members keep the authority that flows to them via inlinks but are no
   # longer paid the uniform teleport share for merely existing (PAGE-bcpacnfm).
-  prior <- new.env(parent = emptyenv())
-  prior$prior_df <- folded_prior_df
-  prior$exclude_nodes <- .prior_exclude_nodes(
+  exclude_nodes <- .prior_exclude_nodes(
     used_waste_sink = .edges$used_waste_sink,
     waste_sink_name = waste_sink_name,
     used_leak_sink = used_leak_sink,
     leak_sink_name = leak_sink_name,
-    prior_exclude_waste = prior_exclude_waste,
+    prior_exclude_waste = prior_rules$exclude_waste,
     noindex_urls = .edges$noindex_urls,
     robots_blocked_urls = .edges$robots_blocked_urls,
     status_dead_urls = status_dead_urls
   )
-  prior$transform <- prior_transform
-  prior$alpha <- prior_alpha
-  # The promises re-evaluate the caller's argument expressions in the
-  # caller's frame (pagerank()'s, which owns those arguments), not in this
-  # one, so the prepared object holds none of this frame's intermediates.
-  caller <- parent.frame()
-  .pr_delay_arg("weight_col", substitute(prior_weight_col), caller, prior)
-  .pr_delay_arg("verbose", substitute(prior_verbose), caller, prior)
 
   list(
     graph = list(
@@ -280,7 +265,10 @@
       weight_col = .edges$effective_weight_col,
       reverse = reverse
     ),
-    prior = prior,
+    prior = c(
+      list(prior_df = folded_prior_df, exclude_nodes = exclude_nodes),
+      prior_rules
+    ),
     damping = damping,
     sinks = list(
       waste = waste_sink_name,
@@ -319,8 +307,6 @@
       drop_isolates_flag = drop_isolates_flag,
       nofollow_col = .edges$nofollow_col,
       nofollow_action = nofollow_action,
-      prior_inject_unmatched = prior_inject_unmatched,
-      prior_exclude_waste = prior_exclude_waste,
       has_redirects = .fold$audit_has_redirects,
       has_canonicals = .fold$audit_has_canonicals,
       preset = preset,
@@ -329,16 +315,4 @@
       position = .position$provenance
     )
   )
-}
-
-#' Bind `name` in `assign_env` to a promise of `expr` in `eval_env`.
-#'
-#' [delayedAssign()] with the expression given as a value. The caller passes
-#' the expression its own caller gave (from `substitute()`), a symbol naming
-#' that caller's argument, so forcing the promise reads that argument once,
-#' as it was read before the stages were split.
-#' @keywords internal
-#' @noRd
-.pr_delay_arg <- function(name, expr, eval_env, assign_env) {
-  do.call(delayedAssign, list(name, expr, eval_env, assign_env))
 }

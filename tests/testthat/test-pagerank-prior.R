@@ -57,7 +57,7 @@ test_that(
     expect_warning(
       res <- pagerank(edges,
         prior_df = prior, clean_urls = FALSE,
-        prior_verbose = TRUE
+        prior_rules = prior_rules(verbose = TRUE)
       ),
       "matched no vertices"
     )
@@ -66,7 +66,7 @@ test_that(
   }
 )
 
-test_that("prior_inject_unmatched surfaces orphaned authority as an isolate", {
+test_that("inject_unmatched surfaces orphaned authority as an isolate", {
   edges <- make_edges()
   prior <- data.frame(
     url = c("b", "orphan"), weight = c(10, 90)
@@ -78,7 +78,7 @@ test_that("prior_inject_unmatched surfaces orphaned authority as an isolate", {
   withinj <- suppressMessages(
     pagerank(edges,
       prior_df = prior, clean_urls = FALSE,
-      prior_inject_unmatched = TRUE
+      prior_rules = prior_rules(inject_unmatched = TRUE)
     )
   )
 

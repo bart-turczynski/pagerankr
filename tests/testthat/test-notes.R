@@ -114,8 +114,9 @@ describe("the note on pages without a starting share", {
     text <- notes(res <- pagerank(nt_edges, prior_df = prior))
     expect_identical(text, paste0(
       "3 of 4 pages get no starting share: the prior has no weight for them ",
-      "and `prior_alpha` is 0. They score only what other pages pass to them, ",
-      "which can be 0. Set `prior_alpha` above 0 to give these pages a share.\n"
+      "and the uniform share is 0. They score only what other pages pass to ",
+      "them, which can be 0. Set `uniform_share` in `prior_rules()` above 0 ",
+      "to give these pages a share.\n"
     ))
     # What it says: nothing links to d, so it scores 0.
     expect_identical(res$pagerank[res$node_name == nt_url("d")], 0)
@@ -139,13 +140,19 @@ describe("the note on pages without a starting share", {
     expect_length(notes(pagerank(nt_edges)), 0L)
     expect_length(notes(pagerank(nt_edges, prior_df = all)), 0L)
     expect_length(
-      notes(pagerank(nt_edges, prior_df = prior, prior_alpha = 0.1)), 0L
+      notes(pagerank(
+        nt_edges,
+        prior_df = prior,
+        prior_rules = prior_rules(uniform_share = 0.1)
+      )), 0L
     )
     expect_length(notes(suppressWarnings(
       pagerank(nt_edges, prior_df = nowhere)
     )), 0L)
     expect_no_message(
-      pagerank(nt_edges, prior_df = prior, prior_verbose = FALSE)
+      pagerank(
+        nt_edges, prior_df = prior, prior_rules = prior_rules(verbose = FALSE)
+      )
     )
   })
 
@@ -156,11 +163,13 @@ describe("the note on pages without a starting share", {
     expect_length(notes(pagerank_stability(nt_edges, prior_df = prior)), 1L)
   })
 
-  it("follows `prior_verbose` for topics", {
+  it("follows `verbose` for topics", {
     topics <- list(x = nt_url("a"), y = nt_url("b"))
     expect_no_message(topic_sensitive_pagerank(nt_edges, topics))
     expect_length(
-      notes(topic_sensitive_pagerank(nt_edges, topics, prior_verbose = TRUE)),
+      notes(topic_sensitive_pagerank(
+        nt_edges, topics, prior_rules = prior_rules(verbose = TRUE)
+      )),
       1L
     )
   })

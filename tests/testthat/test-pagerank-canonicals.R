@@ -117,7 +117,8 @@ describe("acceptance contract: composed-map parity", {
     prior <- data.frame(url = "http://a/", weight = 100)
     pr <- pagerank(edges,
       redirects_df = redirects, canonicals_df = canonicals,
-      prior_df = prior, prior_alpha = 0, prior_verbose = FALSE,
+      prior_df = prior,
+      prior_rules = prior_rules(uniform_share = 0, verbose = FALSE),
       self_loops = "keep", drop_isolates_flag = FALSE
     )
     rep_a <- unname(map[["http://a/"]])

@@ -210,8 +210,14 @@ test_that("passing prior args directly is an error", {
     "Do not pass"
   )
   expect_error(
-    topic_sensitive_pagerank(make_site(), topics, prior_weight_col = "w"),
-    "Do not pass"
+    topic_sensitive_pagerank(
+      make_site(), topics, prior_rules = prior_rules(weight_col = "w")
+    ),
+    paste(
+      "Leave `weight_col` out of `prior_rules`: `topic_sensitive_pagerank()`",
+      "builds the weights itself. Name your column in `topic_weight_col`."
+    ),
+    fixed = TRUE
   )
 })
 
@@ -467,10 +473,13 @@ describe("topic_sensitive_pagerank against explicit walks", {
     expect_no_warning(run_ts(tp = list(ok = "/a", also = "/d")))
   })
 
-  it("warns under a uniform floor (prior_alpha > 0) too", {
+  it("warns under a uniform floor (uniform_share > 0) too", {
     uniform <- stats::setNames(rep(1 / 6, 6), nodes)
     got <- warnings_of(
-      run_ts(tp = list(ok = "/a", none = "/zzz"), prior_alpha = 0.1)
+      run_ts(
+        tp = list(ok = "/a", none = "/zzz"),
+        prior_rules = prior_rules(uniform_share = 0.1)
+      )
     )
     expect_identical(got$warnings, fallback_warning("none"))
     expect_walk(
@@ -479,7 +488,9 @@ describe("topic_sensitive_pagerank against explicit walks", {
     )
     # A seed that matches with weight 0 adds no authority either.
     zero <- data.frame(url = "/a", weight = 0)
-    got <- warnings_of(run_ts(tp = list(zero = zero), prior_alpha = 0.1))
+    got <- warnings_of(run_ts(
+      tp = list(zero = zero), prior_rules = prior_rules(uniform_share = 0.1)
+    ))
     expect_identical(got$warnings, fallback_warning("zero"))
   })
 
@@ -487,16 +498,20 @@ describe("topic_sensitive_pagerank against explicit walks", {
     every <- list(all = nodes, ok = "/a")
     for (alpha in c(0, 0.1)) {
       expect_no_message(
-        got <- warnings_of(run_ts(tp = every, prior_alpha = alpha))
+        got <- warnings_of(run_ts(
+          tp = every, prior_rules = prior_rules(uniform_share = alpha)
+        ))
       )
       expect_identical(got$warnings, character(0))
     }
   })
 
-  it("keeps coverage messages under prior_verbose = TRUE and still warns", {
+  it("keeps coverage messages under verbose = TRUE and still warns", {
     expect_message(
       got <- warnings_of(
-        run_ts(tp = list(none = "/zzz"), prior_verbose = TRUE)
+        run_ts(
+          tp = list(none = "/zzz"), prior_rules = prior_rules(verbose = TRUE)
+        )
       ),
       "TIPR prior aligned"
     )
@@ -510,7 +525,8 @@ describe("topic_sensitive_pagerank against explicit walks", {
     got <- conditions_of(
       run_ts(
         e = q_edges, tp = list(none = "/zzz"),
-        prior_verbose = TRUE, prior_alpha = 0.1, eps = 1e-12
+        prior_rules = prior_rules(uniform_share = 0.1, verbose = TRUE),
+        eps = 1e-12
       )
     )
     expect_length(got$messages, 2L)
@@ -521,42 +537,26 @@ describe("topic_sensitive_pagerank against explicit walks", {
     expect_identical(got$warnings[2], fallback_warning("none"))
   })
 
-  it("reads prior_verbose as pagerank()'s `if (prior_verbose)` does", {
-    seedless <- list(none = "/zzz")
-    for (shown in list(1, "TRUE", "T")) {
-      got <- conditions_of(run_ts(tp = seedless, prior_verbose = shown))
-      expect_length(got$messages, 1L)
-      expect_true(startsWith(got$messages, "TIPR prior aligned"))
-      expect_identical(got$warnings, fallback_warning("none"))
-    }
-    for (silent in list(0, "false")) {
-      got <- conditions_of(run_ts(tp = seedless, prior_verbose = silent))
-      expect_identical(got$messages, character(0))
-      expect_identical(got$warnings, fallback_warning("none"))
-    }
-    for (bad in list("yes", NA, logical(0), c(TRUE, FALSE))) {
-      expect_error(
-        run_ts(prior_verbose = bad),
-        "`prior_verbose` must be TRUE or FALSE"
-      )
-    }
-  })
-
-  it("binds abbreviated prior_alpha and prior_verbose as pagerank() does", {
+  it("binds an abbreviated prior_rules as pagerank() does", {
     tp <- list(ok = "/a", none = "/zzz")
-    full <- warnings_of(run_ts(tp = tp, prior_alpha = 0.1))
-    short <- warnings_of(run_ts(tp = tp, prior_al = 0.1))
+    rules <- prior_rules(uniform_share = 0.1)
+    full <- warnings_of(run_ts(tp = tp, prior_rules = rules))
+    short <- warnings_of(run_ts(tp = tp, prior_r = rules))
     expect_identical(short$warnings, fallback_warning("none"))
     expect_identical(short$value, full$value)
-    got <- conditions_of(run_ts(tp = list(none = "/zzz"), prior_verb = TRUE))
+    got <- conditions_of(run_ts(
+      tp = list(none = "/zzz"), prior_r = prior_rules(verbose = TRUE)
+    ))
     expect_length(got$messages, 1L)
     expect_true(startsWith(got$messages, "TIPR prior aligned"))
     expect_identical(got$warnings, fallback_warning("none"))
   })
 
-  it("binds prior_verb before forwarding solver options", {
+  it("binds prior_rules before forwarding solver options", {
     selected <- c("/a", "/d")
-    got <- conditions_of(run_ts(prior_verb = TRUE, vids = selected))
+    got <- conditions_of(run_ts(
+      prior_r = prior_rules(verbose = TRUE), vids = selected
+    ))
     expect_identical(got$warnings, character(0))
     # One line per topic, and one note on starting shares for the whole call.
     coverage <- startsWith(got$messages, "TIPR prior aligned")
@@ -565,12 +565,8 @@ describe("topic_sensitive_pagerank against explicit walks", {
     expect_walk(got$value, "graded", want_graded[selected])
     expect_walk(got$value, "plain", want_plain[selected])
 
-    expect_error(
-      run_ts(prior_verb = NA),
-      "`prior_verbose` must be TRUE or FALSE"
-    )
     expect_warning(
-      run_ts(tp = list(ok = "/a"), prior_verb = FALSE, vids = "/missing"),
+      run_ts(tp = list(ok = "/a"), vids = "/missing"),
       "igraph::page_rank computation failed: Invalid vertex names"
     )
   })

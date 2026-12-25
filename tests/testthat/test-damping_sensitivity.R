@@ -189,7 +189,7 @@ test_that("projected sweeps retain full diagnostics and scores by name", {
     clean_urls = FALSE, vids = c("C", "A"),
     status_df = data.frame(url = "B", status_code = 404),
     prior_df = data.frame(url = c("C", "A"), weight = c(1, 3)),
-    prior_verbose = FALSE
+    prior_rules = prior_rules(verbose = FALSE)
   )
   alphas <- c(0.65, 0.85, 0.999)
   sens <- do.call(damping_sensitivity, c(list(edges, rev(alphas)), opts))

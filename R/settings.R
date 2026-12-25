@@ -111,6 +111,20 @@
   invisible(NULL)
 }
 
+#' Every setting of one kind, the ones not named with their default.
+#' @param given Named list of settings.
+#' @return A plain list. A default that lists the choices gives the first one.
+#' @keywords internal
+#' @noRd
+.fill_settings <- function(kind, given) {
+  signature <- formals(kind)
+  out <- lapply(signature[names(signature) != "..."], eval, baseenv())
+  several <- lengths(out) > 1L
+  out[several] <- lapply(out[several], `[`, 1L)
+  out[names(given)] <- given
+  out
+}
+
 #' Read a settings argument of `pagerank()`, whoever wrote it.
 #' @param arg The argument, which is also the kind of settings it takes.
 #' @keywords internal
@@ -118,12 +132,13 @@
 .as_settings <- function(value, arg) {
   switch(arg,
     fold_rules = .as_fold_rules(value),
-    link_weights = .as_link_weights(value)
+    link_weights = .as_link_weights(value),
+    prior_rules = .as_prior_rules(value)
   )
 }
 
 # The arguments of `pagerank()` that take a settings object.
-.settings_args <- c("fold_rules", "link_weights")
+.settings_args <- c("fold_rules", "link_weights", "prior_rules")
 
 #' Settings as the code that makes them, such as
 #' `fold_rules(loops = "prune_loop")`.

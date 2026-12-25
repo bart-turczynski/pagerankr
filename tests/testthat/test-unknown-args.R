@@ -215,7 +215,7 @@ describe("a mistyped argument", {
     late <- list(
       list(list(vid = "B"), list(vids = "A")),
       list(list(dir = FALSE), list(directed = TRUE)),
-      list(list(alg = "arpack"), list(algo = "prpack")),
+      list(list(pr_node = "x"), list(pr_node_col = "url")),
       list(list(weight_v = "none"), list(weight_validation = "none"))
     )
     for (case in late) {
@@ -282,7 +282,11 @@ describe("the names `...` accepts", {
       if (identical(x[[1L]], quote(compute_pagerank))) return(names(x))
       unlist(lapply(as.list(x), find))
     }
-    free <- setdiff(names(formals(compute_pagerank)), c(find(solve), "..."))
+    # The solver settings are arguments of pagerank() too, by the same name.
+    free <- setdiff(
+      names(formals(compute_pagerank)),
+      c(find(solve), names(formals(pagerank)))
+    )
     expect_setequal(.compute_pagerank_free_args, free)
   })
 

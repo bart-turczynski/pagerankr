@@ -32,8 +32,8 @@ describe("pagerank_grid graph preparation", {
       edge_list_df = edges, clean_urls = FALSE,
       preset = list(self_loops = "drop"),
       status_df = data.frame(url = "D", status_code = 404),
-      prior_df = prior, prior_weight_col = "value",
-      prior_verbose = FALSE
+      prior_df = prior,
+      prior_rules = prior_rules(verbose = FALSE, weight_col = "value")
     )
     params <- list(
       low = list(damping = 0.5), shared = list(self_loops = "drop"),
@@ -189,7 +189,8 @@ describe("pagerank_grid basic functionality", {
       both = list(status_df = status, prior_df = prior)
     )
     grid <- pagerank_grid(
-      edges, params, clean_urls = FALSE, prior_verbose = FALSE
+      edges, params, clean_urls = FALSE,
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     expect_s3_class(grid, "data.frame", exact = TRUE)
@@ -202,7 +203,7 @@ describe("pagerank_grid basic functionality", {
     for (id in names(params)) {
       single <- do.call(pagerank, c(
         list(edge_list_df = edges, clean_urls = FALSE,
-             prior_verbose = FALSE),
+             prior_rules = prior_rules(verbose = FALSE)),
         params[[id]]
       ))
       rows <- grid$model_id == id

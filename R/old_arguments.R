@@ -70,6 +70,18 @@
       "boilerplate_weight", "position_col", "position_transform",
       "position_exponent", "position_floor"
     )
+  ),
+  data.frame(
+    old = c(
+      "prior_transform", "prior_alpha", "prior_inject_unmatched",
+      "prior_exclude_waste", "prior_verbose", "prior_weight_col"
+    ),
+    arg = "prior_rules",
+    column = NA_character_,
+    setting = c(
+      "transform", "uniform_share", "inject_unmatched",
+      "exclude_waste", "verbose", "weight_col"
+    )
   )
 )
 

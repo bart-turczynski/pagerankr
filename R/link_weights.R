@@ -171,11 +171,7 @@ link_weights <- function(
   given <- .as_link_weights(value)
   .check_one_weight(given, weight_col, preset)
   .check_link_columns(given, preset)
-  signature <- formals(link_weights)
-  out <- lapply(signature[names(signature) != "..."], eval, baseenv())
-  out$position_transform <- out$position_transform[1L]
-  out[names(given)] <- unclass(given)
-  out
+  .fill_settings("link_weights", unclass(given))
 }
 
 #' Whether any part of the settings gives the links weights.

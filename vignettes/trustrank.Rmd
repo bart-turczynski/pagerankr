@@ -116,16 +116,16 @@ trustrank(
 
 By default untrusted, seed-unreachable pages receive no teleport mass at all.
 To give every page a small floor (a blend of trust teleport and uniform
-teleport), pass `prior_alpha`:
+teleport), set `uniform_share` in `prior_rules()`:
 
 ```{r}
 trustrank(
   edges, c("/", "/hub"),
-  prior_alpha = 0.15, clean_urls = FALSE
+  prior_rules = prior_rules(uniform_share = 0.15), clean_urls = FALSE
 )[, c("node_name", "pagerank", "prior_weight")]
 ```
 
-`prior_alpha = 0` (the default) is pure trust teleport; `prior_alpha = 1`
+`uniform_share = 0` (the default) is pure trust teleport; `uniform_share = 1`
 reproduces uniform PageRank.
 
 ## Notes

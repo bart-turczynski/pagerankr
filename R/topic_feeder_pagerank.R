@@ -69,9 +69,8 @@
 #'
 #' Everything [pagerank()] accepts flows through `...`: redirects, canonicals,
 #' URL cleaning, domain/host filtering, edge weights, duplicate-edge policy, and
-#' the prior-shaping knobs (`prior_transform`, `prior_alpha`). Because this owns
-#' both the prior and the graph orientation, passing `prior_df`,
-#' `prior_weight_col`, or `reverse` is an error. Note that the
+#' [prior_rules()]. Because this owns both the prior and the graph orientation,
+#' passing `prior_df` or `reverse` is an error. Note that the
 #' direction-sensitive forward-flow devices that [pagerank()] already rejects
 #' under `reverse = TRUE` (`nofollow_action = "evaporate"`, `indexability_df`)
 #' are likewise unavailable here.
@@ -88,8 +87,7 @@
 #'   `1`, a uniform distribution over the cluster).
 #' @param ... Additional arguments forwarded to [pagerank()] (e.g.
 #'   `redirects_df`, `canonicals_df`, `rurl_params`, `weight_col`,
-#'   `prior_transform`, `prior_alpha`, `damping`). Passing `prior_df`,
-#'   `prior_weight_col`, or `reverse` is an error.
+#'   `prior_rules`, `damping`). Passing `prior_df` or `reverse` is an error.
 #'
 #' @return The [pagerank()] result data frame (`node_name`, `pagerank`, and the
 #'   `prior_weight` column the prior path adds), sorted by `pagerank`
@@ -131,7 +129,7 @@ topic_feeder_pagerank <- function(edge_list_df,
   }
   .reject_owned_args(
     ...names(),
-    c("prior_df", "prior_weight_col", "reverse"),
+    c("prior_df", "reverse"),
     "topic_feeder_pagerank",
     paste(
       "the teleport prior is built from `seeds` and the graph is always",
@@ -142,6 +140,9 @@ topic_feeder_pagerank <- function(edge_list_df,
     c("edge_list_df", "prior_df", "reverse", ...names()),
     topic_feeder_pagerank, c(.seed_args, reverse = NA),
     taken = "personalized"
+  )
+  .check_seed_rules(
+    list(...)$prior_rules, "topic_feeder_pagerank", "seed_weight_col"
   )
 
   prior <- seed_prior(

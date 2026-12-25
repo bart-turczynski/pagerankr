@@ -49,14 +49,12 @@ given as plain character vectors.}
 
 \item{...}{Additional arguments forwarded to \code{\link[=pagerank]{pagerank()}} and onward to
 \code{igraph::page_rank} (e.g. \code{redirects_df}, \code{canonicals_df}, \code{rurl_params},
-\code{weight_col}, \code{prior_transform}, \code{prior_alpha}, \code{damping}). Because this
-function owns the teleport prior, passing \code{prior_df} or
-\code{prior_weight_col} here is an error — supply \code{topics} instead. Inner
-per-topic alignment diagnostics are silenced by default
-(\code{prior_verbose = FALSE}); pass \code{prior_verbose = TRUE} to re-enable them.
-Whatever \code{prior_verbose} and \code{prior_alpha} say, a topic whose seeds match
-no graph vertex warns, naming the topic: its column then falls back to
-uniform teleport, that is plain PageRank.}
+\code{weight_col}, \code{prior_rules}, \code{damping}). Because this function owns the
+teleport prior, passing \code{prior_df} here is an error — supply \code{topics}
+instead. Messages about each topic's prior are off by default; turn them
+on with \code{verbose = TRUE} in \code{\link[=prior_rules]{prior_rules()}}. Whatever the rules say, a
+topic whose seeds match no graph vertex warns, naming the topic: its column
+then falls back to uniform teleport, that is plain PageRank.}
 }
 \value{
 A data frame with one row per node, sorted by \code{blended} descending:
@@ -96,8 +94,9 @@ and isolate handling) depends only on \code{edge_list_df} and the forwarded
 options, never on the teleport prior, so the vertex set is identical across
 topics. The per-topic results are combined with a full outer join on
 \code{node_name}; any node missing from a topic (which can only happen if you opt
-into \code{prior_inject_unmatched = TRUE}, where unmatched seed URLs are injected
-as topic-specific isolates) is filled with score \code{0} for that topic.
+into \code{inject_unmatched = TRUE} in \code{\link[=prior_rules]{prior_rules()}}, where unmatched seed URLs
+are injected as topic-specific isolates) is filled with score \code{0} for that
+topic.
 
 The \code{blended} column is the weight-normalized linear combination
 \eqn{\sum_t w_t \cdot score_t}. Each per-topic column carries the same mass

@@ -13,11 +13,11 @@ describe("pagerank() placement arguments", {
   it("is a no-op when placement_col is not supplied", {
     edges <- placement_edges()
     expect_equal(
-      pagerank(edges, prior_verbose = FALSE),
+      pagerank(edges, prior_rules = prior_rules(verbose = FALSE)),
       pagerank(
         edges,
         link_weights = link_weights(placement_col = NULL),
-        prior_verbose = FALSE
+        prior_rules = prior_rules(verbose = FALSE)
       )
     )
   })
@@ -29,7 +29,7 @@ describe("pagerank() placement arguments", {
         placement_col = "region",
         accepted_placements = c("content", "aside")
       ),
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     audit <- attr(result, "transition_audit")
@@ -51,7 +51,7 @@ describe("pagerank() placement arguments", {
           content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1
         )
       ),
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     audit <- attr(result, "transition_audit")
@@ -69,12 +69,14 @@ describe("pagerank() placement arguments", {
         placement_col = "region",
         placement_weights = weights
       ),
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     edges$w <- unname(ifelse(
       edges$region %in% names(weights), weights[edges$region], 1
     ))
-    by_hand <- pagerank(edges, weight_col = "w", prior_verbose = FALSE)
+    by_hand <- pagerank(
+      edges, weight_col = "w", prior_rules = prior_rules(verbose = FALSE)
+    )
 
     attr(by_placement, "transition_audit") <- NULL
     attr(by_hand, "transition_audit") <- NULL
@@ -91,7 +93,7 @@ describe("pagerank() placement arguments", {
         placement_col = "region",
         placement_weights = c(nav = 0.1)
       ),
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     expect_s3_class(result, "data.frame")
 
@@ -235,7 +237,7 @@ describe("pagerank() placement arguments", {
           placement_weights = c(content = 1, nav = 0.1)
         )
       ),
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     audit <- attr(result, "transition_audit")
     expect_identical(audit$config$placement$placement_col, "region")

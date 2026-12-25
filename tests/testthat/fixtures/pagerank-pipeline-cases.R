@@ -57,12 +57,16 @@ pp_cases <- function() {
     pr_self_loops_keep = function() pp_pr(self_loops = "keep"),
     pr_keep_isolates = function() pp_pr(drop_isolates_flag = FALSE),
     pr_prior_alpha = function() {
-      pp_pr(prior_df = prior, prior_alpha = 0.3, prior_transform = "log")
+      pp_pr(
+        prior_df = prior,
+        prior_rules = prior_rules(transform = "log", uniform_share = 0.3)
+      )
     },
     pr_prior_inject = function() {
       pp_pr(
-        prior_df = prior, prior_inject_unmatched = TRUE,
-        drop_isolates_flag = FALSE, prior_verbose = FALSE
+        prior_df = prior,
+        prior_rules = prior_rules(inject_unmatched = TRUE, verbose = FALSE),
+        drop_isolates_flag = FALSE
       )
     },
     pr_waste_show = function() {
@@ -75,12 +79,15 @@ pp_cases <- function() {
       )
     },
     pr_waste_noindex_keep_teleport = function() {
-      pp_pr(indexability_df = noindex, prior_exclude_waste = FALSE)
+      pp_pr(
+        indexability_df = noindex,
+        prior_rules = prior_rules(exclude_waste = FALSE)
+      )
     },
     pr_waste_prior = function() {
       pp_pr(
         status_df = status, indexability_df = robots, prior_df = prior,
-        prior_verbose = FALSE
+        prior_rules = prior_rules(verbose = FALSE)
       )
     },
     pr_all_excluded_teleport = function() {

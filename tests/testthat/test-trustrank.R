@@ -133,17 +133,17 @@ test_that("trustrank() rejects caller-supplied prior args", {
     "Do not pass"
   )
   expect_error(
-    trustrank(edges, "/", prior_weight_col = "w"),
-    "Do not pass"
+    trustrank(edges, "/", prior_rules = prior_rules(weight_col = "w")),
+    "Name your column in `seed_weight_col`."
   )
 })
 
-test_that("prior_alpha gives untrusted pages a teleport floor", {
+test_that("uniform_share gives untrusted pages a teleport floor", {
   edges <- make_trust_site()
   tr0 <- run_tr(edges, c("/", "/hub"), clean_urls = FALSE)
   tr_floor <- run_tr(
     edges, c("/", "/hub"),
-    prior_alpha = 0.2, clean_urls = FALSE
+    prior_rules = prior_rules(uniform_share = 0.2), clean_urls = FALSE
   )
   expect_equal(tr0$prior_weight[tr0$node_name == "/spam"], 0)
   expect_gt(tr_floor$prior_weight[tr_floor$node_name == "/spam"], 0)

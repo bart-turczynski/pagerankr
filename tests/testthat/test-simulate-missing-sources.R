@@ -61,7 +61,7 @@ describe("simulate_changes missing sources", {
       simulate_changes(
         edges,
         prior_df = data.frame(url = url(c("a", "old")), weight = c(1, 2)),
-        prior_verbose = FALSE,
+        prior_rules = prior_rules(verbose = FALSE),
         canonicals_df = data.frame(from = url("b"), to = url("mid")),
         redirect_urls_df = data.frame(
           from = url(c("mid", "old")), to = url(c("c", "a"))

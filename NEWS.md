@@ -19,11 +19,14 @@
 * A rule in `fold_rules()` stops with an error when its table is missing or the function can't use it. It was ignored (#54).
 * `link_weights()` replaces the 11 arguments of `pagerank()` for weights by region, template and position. The old names stop with their new form (#54).
 * A template or position setting in `link_weights()` stops with an error when its column is not named. It was ignored (#54).
+* `prior_rules()` replaces the `prior_` arguments of `pagerank()`, except `prior_df`. `prior_alpha` is now its `uniform_share`. The old names stop with their new form (#54).
+* `transform`, `uniform_share`, `inject_unmatched` and `weight_col` in `prior_rules()` stop with an error without `prior_df`. They were ignored (#54).
 * The presets `"declared"` and `"reversed"` are gone and stop with an error. Leave `preset` out for the first and use `cheirank()` for the second (#54).
 
 ## New features
 
 * `auto_grid()` sweeps settings objects such as `fold_rules()` and `link_weights()`. Pass a named list, and its names go into the model IDs (#54).
+* A preset can now set `algo`, `eps` and `niter`, which are named arguments of `pagerank()` (#54).
 * `cheirank()` measures global outflow centrality and returns the same scores as `pagerank(reverse = TRUE)` in the `pagerank` column (#17).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` accept `remove_redirects` to drop baseline redirects by source while keeping the pages and their links (#27).
 * `reasonable_surfer()` fits link choices including exits with configurable ridge regularization. `model_link_weights()` turns the coefficients into outgoing weights for each source (#6).
@@ -32,7 +35,7 @@
 * `choice_sets()` keeps all displayed links, checks their count per impression and marks the selected link or exit, including impressions without clicks (#5).
 * New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
 * A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `fold_rules(out_of_scope = "keep")` keeps the crawled URLs (#53).
-* With a prior and `prior_alpha = 0`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
+* With `prior_df` and no `uniform_share` in `prior_rules()`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
 
 ## Bug fixes
 

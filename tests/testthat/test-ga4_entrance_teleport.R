@@ -110,9 +110,15 @@ test_that("output feeds pagerank() as an entrance-biased prior_df", {
   )
   tp <- ga4_entrance_teleport(ga4)
 
-  base <- suppressMessages(pagerank(edges, prior_verbose = FALSE))
+  base <- suppressMessages(pagerank(
+    edges, prior_rules = prior_rules(verbose = FALSE)
+  ))
   biased <- suppressMessages(
-    pagerank(edges, prior_df = tp, prior_alpha = 0.15, prior_verbose = FALSE)
+    pagerank(
+      edges,
+      prior_df = tp,
+      prior_rules = prior_rules(uniform_share = 0.15, verbose = FALSE)
+    )
   )
 
   pick <- function(res, u) res$pagerank[res$node_name == u]

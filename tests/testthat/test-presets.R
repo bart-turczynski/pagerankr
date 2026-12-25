@@ -336,13 +336,19 @@ describe("preset precedence (explicit arg > preset > default)", {
   })
 })
 
-# What pagerank() hands to its preparation stage, each setting on its own.
+# What pagerank() hands to its two stages. Each setting stands on its own, with
+# the name of its settings object first.
 pc_seen <- function(...) {
   call <- new.env(parent = emptyenv())
-  local_mocked_bindings(.pagerank_prepare = function(...) {
-    call$args <- list(...)
-    stop("seen")
-  })
+  local_mocked_bindings(
+    .pagerank_prepare = function(...) list(...),
+    .pagerank_score = function(prepared) {
+      function(...) {
+        call$args <- c(prepared, list(...))
+        stop("seen")
+      }
+    }
+  )
   expect_error(
     pagerank(
       data.frame(
@@ -351,12 +357,13 @@ pc_seen <- function(...) {
       ),
       redirects_df = data.frame(from = "C", to = "D"),
       canonicals_df = data.frame(from = "B", to = "D"),
+      prior_df = data.frame(url = "A", weight = 1, w = 1, v = 1),
       ...
     ),
     "^seen$"
   )
   seen <- call$args
-  settings <- do.call(c, unname(seen[.settings_args]))
+  settings <- do.call(c, seen[.settings_args])
   c(seen[setdiff(names(seen), .settings_args)], settings)
 }
 
@@ -380,6 +387,9 @@ pc_table <- list(
   nofollow_action = list("evaporate", "drop", "keep"),
   robots_blocked_action = list("show", "vanish", "show"),
   damping = list(0.85, 0.5, 0.6),
+  algo = list("prpack", "arpack", "prpack"),
+  eps = list(NULL, 1e-8, 1e-9),
+  niter = list(NULL, 500, 600),
   fold_rules.duplicates = list("strict", "first_wins", "last_wins"),
   fold_rules.loops = list("error", "prune_loop", "break_arrow"),
   fold_rules.canonical_duplicates = list("strict", "first_wins", "last_wins"),
@@ -396,7 +406,13 @@ pc_table <- list(
   link_weights.position_col = list(NULL, "nf", "nf2"),
   link_weights.position_transform = list("zipf", "rank_linear", "zipf"),
   link_weights.position_exponent = list(1, 2, 3),
-  link_weights.position_floor = list(0.01, 0.02, 0.03)
+  link_weights.position_floor = list(0.01, 0.02, 0.03),
+  prior_rules.transform = list("none", "log", "zipf"),
+  prior_rules.uniform_share = list(0, 0.1, 0.2),
+  prior_rules.inject_unmatched = list(FALSE, TRUE, FALSE),
+  prior_rules.exclude_waste = list(TRUE, FALSE, TRUE),
+  prior_rules.verbose = list(TRUE, FALSE, TRUE),
+  prior_rules.weight_col = list("weight", "w", "v")
 )
 
 # The arguments that pass `value` for one row of the table.
@@ -421,7 +437,7 @@ describe("the precedence rule, setting by setting", {
       paste0(kind, ".", setdiff(names(formals(kind)), "..."))
     }))
     plain <- grep(
-      "_df$|^prior",
+      "_df$",
       setdiff(names(formals(pagerank)), c("...", "preset", .settings_args)),
       invert = TRUE, value = TRUE
     )
@@ -430,15 +446,14 @@ describe("the precedence rule, setting by setting", {
 
   for (row in names(pc_table)) {
     it(paste("holds for", row), {
-      name <- sub("^.*[.]", "", row)
       value <- pc_table[[row]]
       preset <- pc_args(row, value[[2L]])
-      expect_identical(pc_seen()[[name]], value[[1L]])
-      expect_identical(pc_seen(preset = preset)[[name]], value[[2L]])
+      expect_identical(pc_seen()[[row]], value[[1L]])
+      expect_identical(pc_seen(preset = preset)[[row]], value[[2L]])
       both <- do.call(pc_seen, c(
         pc_args(row, value[[3L]]), list(preset = preset)
       ))
-      expect_identical(both[[name]], value[[3L]])
+      expect_identical(both[[row]], value[[3L]])
     })
   }
 
@@ -446,7 +461,7 @@ describe("the precedence rule, setting by setting", {
     # `"lenient"` names the rules for several targets and for loops only.
     for (given in list("lenient", "strict", fold_rules(loops = "prune_loop"))) {
       seen <- pc_seen(preset = "raw", fold_rules = given)
-      expect_identical(seen$out_of_scope, "keep")
+      expect_identical(seen$fold_rules.out_of_scope, "keep")
     }
     seen <- pc_seen(
       preset = list(fold_rules = fold_rules(
@@ -454,22 +469,22 @@ describe("the precedence rule, setting by setting", {
       )),
       fold_rules = fold_rules(loops = "prune_loop")
     )
-    expect_identical(seen$duplicates, "last_wins")
-    expect_identical(seen$canonical_duplicates, "last_wins")
-    expect_identical(seen$loops, "prune_loop")
-    expect_identical(seen$canonical_loops, "break_arrow")
+    expect_identical(seen$fold_rules.duplicates, "last_wins")
+    expect_identical(seen$fold_rules.canonical_duplicates, "last_wins")
+    expect_identical(seen$fold_rules.loops, "prune_loop")
+    expect_identical(seen$fold_rules.canonical_loops, "break_arrow")
     # `NULL` is a setting too: it turns off what the preset turns on.
     seen <- pc_seen(
       preset = "content", link_weights = link_weights(placement_weights = NULL)
     )
-    expect_null(seen$placement_weights)
+    expect_null(seen$link_weights.placement_weights)
     # An object that names nothing leaves everything to the preset.
     for (given in list(NULL, link_weights())) {
       seen <- pc_seen(
         preset = list(link_weights = link_weights(container_col = "nf")),
         link_weights = given
       )
-      expect_identical(seen$container_col, "nf")
+      expect_identical(seen$link_weights.container_col, "nf")
     }
   })
 
@@ -479,9 +494,10 @@ describe("the precedence rule, setting by setting", {
         preset = name, link_weights = link_weights(placement_col = "nf")
       )
       bundle <- unclass(pr_preset(name))
+      settings <- bundle[intersect(names(bundle), .settings_args)]
       flat <- c(
         bundle[setdiff(names(bundle), .settings_args)],
-        unclass(bundle[["fold_rules"]]), unclass(bundle[["link_weights"]])
+        do.call(c, lapply(settings, unclass))
       )
       for (setting in names(flat)) {
         expect_identical(seen[[setting]], flat[[setting]], info = setting)

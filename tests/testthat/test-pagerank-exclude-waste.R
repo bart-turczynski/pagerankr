@@ -25,12 +25,11 @@
     data.frame(from = .hub, to = .dead_urls(k))
   )
 }
-.run <- function(k, prior_exclude_waste) {
+.run <- function(k, exclude_waste) {
   args <- list(
     edge_list_df = .make_edges(k),
     clean_urls = FALSE,
-    prior_verbose = FALSE,
-    prior_exclude_waste = prior_exclude_waste
+    prior_rules = prior_rules(exclude_waste = exclude_waste, verbose = FALSE)
   )
   d <- .dead_urls(k)
   if (length(d) > 0) {
@@ -125,7 +124,7 @@ describe("mass still reconciles to 1 with teleport exclusion in play", {
       status_df = data.frame(url = "https://in.test/dead", status_code = 500L),
       keep_hosts = "in.test",
       fold_rules = fold_rules(out_of_scope = "leak"),
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     mass <- attr(pr, "transition_audit")$mass
     expect_equal(mass$total, 1)
@@ -137,8 +136,12 @@ describe("mass still reconciles to 1 with teleport exclusion in play", {
 describe("the toggle is inert where there is nothing to exclude", {
   it("leaves a plain graph (no class, no prior) scoring the same either way", {
     edges <- data.frame(from = c("a", "b", "c"), to = c("b", "c", "a"))
-    on <- pagerank(edges, prior_exclude_waste = TRUE, prior_verbose = FALSE)
-    off <- pagerank(edges, prior_exclude_waste = FALSE, prior_verbose = FALSE)
+    on <- pagerank(
+      edges, prior_rules = prior_rules(exclude_waste = TRUE, verbose = FALSE)
+    )
+    off <- pagerank(
+      edges, prior_rules = prior_rules(exclude_waste = FALSE, verbose = FALSE)
+    )
     # Subsetting drops the transition_audit attribute (its config records the
     # flag and so differs); the scores themselves must be identical.
     cols <- c("node_name", "pagerank")
@@ -150,7 +153,7 @@ describe("the toggle is inert where there is nothing to exclude", {
     pr <- pagerank(
       edges,
       status_df = data.frame(url = "dead", status_code = 404L),
-      clean_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     expect_false("prior_weight" %in% names(pr))
   })
@@ -170,37 +173,34 @@ describe("interaction with an authority prior", {
       edges,
       status_df = data.frame(url = "https://s.test/dead", status_code = 404L),
       prior_df = prior,
-      prior_exclude_waste = TRUE,
-      prior_verbose = FALSE
+      prior_rules = prior_rules(exclude_waste = TRUE, verbose = FALSE)
     )
     expect_equal(pr$prior_weight[pr$node_name == "https://s.test/dead"], 0)
   })
 })
 
 describe("validation", {
-  it("rejects a non-logical or NA prior_exclude_waste", {
-    edges <- data.frame(from = "a", to = "b")
-    expect_error(
-      pagerank(edges, prior_exclude_waste = "yes"),
-      "prior_exclude_waste"
-    )
-    expect_error(
-      pagerank(edges, prior_exclude_waste = NA),
-      "prior_exclude_waste"
-    )
-    expect_error(
-      pagerank(edges, prior_exclude_waste = c(TRUE, FALSE)),
-      "prior_exclude_waste"
-    )
+  it("rejects a non-logical or NA exclude_waste", {
+    for (bad in list("yes", NA, c(TRUE, FALSE))) {
+      expect_error(
+        prior_rules(exclude_waste = bad),
+        "`exclude_waste` in `prior_rules()` must be a single logical value.",
+        fixed = TRUE
+      )
+    }
   })
 })
 
 describe("provenance", {
   it("records the flag in the transition_audit config", {
     edges <- data.frame(from = "a", to = "b")
-    on <- attr(pagerank(edges, prior_verbose = FALSE), "transition_audit")
+    on <- attr(pagerank(
+      edges, prior_rules = prior_rules(verbose = FALSE)
+    ), "transition_audit")
     off <- attr(
-      pagerank(edges, prior_exclude_waste = FALSE, prior_verbose = FALSE),
+      pagerank(
+        edges, prior_rules = prior_rules(exclude_waste = FALSE, verbose = FALSE)
+      ),
       "transition_audit"
     )
     expect_true(on$config$prior_exclude_waste)

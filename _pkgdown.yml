@@ -71,6 +71,7 @@ reference:
       - pagerank
       - fold_rules
       - link_weights
+      - prior_rules
       - pr_preset
       - compute_pagerank
       - pagerank_grid

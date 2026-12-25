@@ -125,7 +125,7 @@ describe("pagerank_screaming_frog()", {
       clean_urls = FALSE,
       self_loops = "drop",
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     manual <- pagerank(
       bundle$edges,
@@ -136,7 +136,7 @@ describe("pagerank_screaming_frog()", {
       clean_urls = FALSE,
       self_loops = "drop",
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     transition <- attr(wrapped, "transition_audit")
@@ -155,7 +155,7 @@ describe("pagerank_screaming_frog()", {
       bundle,
       clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     transition <- attr(result, "transition_audit")
@@ -179,7 +179,7 @@ describe("pagerank_screaming_frog()", {
       link_origins = c("html_only", "both"),
       clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     import <- attr(result, "screaming_frog_import")
@@ -197,7 +197,7 @@ describe("pagerank_screaming_frog()", {
       ),
       clean_urls = FALSE,
       nofollow_action = "keep",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     transition <- attr(result, "transition_audit")
@@ -264,7 +264,7 @@ describe("pagerank_screaming_frog()", {
       apply_canonicals = FALSE,
       clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     manual <- pagerank(
       bundle$edges,
@@ -274,7 +274,7 @@ describe("pagerank_screaming_frog()", {
       nofollow_col = "nofollow",
       clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     attr(as_crawled, "transition_audit") <- NULL
@@ -292,7 +292,7 @@ describe("pagerank_screaming_frog()", {
       bundle,
       clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     import <- attr(relabeled, "screaming_frog_import")
@@ -309,7 +309,7 @@ describe("pagerank_screaming_frog()", {
       apply_redirects = FALSE,
       clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     manual <- pagerank(
       bundle$edges,
@@ -319,7 +319,7 @@ describe("pagerank_screaming_frog()", {
       nofollow_col = "nofollow",
       clean_urls = FALSE,
       nofollow_action = "drop",
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
 
     import <- attr(as_crawled, "screaming_frog_import")
@@ -340,7 +340,7 @@ describe("pagerank_screaming_frog()", {
       cross,
       apply_canonicals = FALSE,
       clean_urls = FALSE,
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     expect_identical(
       attr(cross_result, "screaming_frog_import")$scoring$canonicals_off_domain,
@@ -352,7 +352,7 @@ describe("pagerank_screaming_frog()", {
     self_result <- pagerank_screaming_frog(
       self,
       clean_urls = FALSE,
-      prior_verbose = FALSE
+      prior_rules = prior_rules(verbose = FALSE)
     )
     expect_identical(
       attr(self_result, "screaming_frog_import")$scoring$canonicals_off_domain,
@@ -621,13 +621,13 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_raw_bundle_fixture()
 
     wrapped <- pagerank_screaming_frog(
-      bundle, preset = "raw", prior_verbose = FALSE
+      bundle, preset = "raw", prior_rules = prior_rules(verbose = FALSE)
     )
     # The raw view honors no declaration, so it must equal a pagerank() run
     # over the bundle edges alone with none of the declared tables supplied.
     pure_raw <- pagerank(
       bundle$edges,
-      preset = "raw", prior_verbose = FALSE
+      preset = "raw", prior_rules = prior_rules(verbose = FALSE)
     )
 
     expect_setequal(wrapped$node_name, pure_raw$node_name)
@@ -642,7 +642,9 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_raw_bundle_fixture()
 
     scoring <- attr(
-      pagerank_screaming_frog(bundle, preset = "raw", prior_verbose = FALSE),
+      pagerank_screaming_frog(
+        bundle, preset = "raw", prior_rules = prior_rules(verbose = FALSE)
+      ),
       "screaming_frog_import"
     )$scoring
 
@@ -655,9 +657,11 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_raw_bundle_fixture()
 
     raw <- pagerank_screaming_frog(
-      bundle, preset = "raw", prior_verbose = FALSE
+      bundle, preset = "raw", prior_rules = prior_rules(verbose = FALSE)
     )
-    declared <- pagerank_screaming_frog(bundle, prior_verbose = FALSE)
+    declared <- pagerank_screaming_frog(
+      bundle, prior_rules = prior_rules(verbose = FALSE)
+    )
 
     expect_false(setequal(raw$node_name, declared$node_name) &&
       isTRUE(all.equal(
@@ -672,7 +676,7 @@ describe("pagerank_screaming_frog()", {
     scoring <- attr(
       pagerank_screaming_frog(
         bundle, preset = "raw", apply_canonicals = TRUE,
-        prior_verbose = FALSE
+        prior_rules = prior_rules(verbose = FALSE)
       ),
       "screaming_frog_import"
     )$scoring
@@ -688,7 +692,7 @@ describe("pagerank_screaming_frog()", {
 
     scoring <- attr(
       pagerank_screaming_frog(
-        bundle, preset = "content", prior_verbose = FALSE
+        bundle, preset = "content", prior_rules = prior_rules(verbose = FALSE)
       ),
       "screaming_frog_import"
     )$scoring
@@ -703,7 +707,8 @@ describe("pagerank_screaming_frog()", {
 
     scoring <- attr(
       pagerank_screaming_frog(
-        bundle, preset = pr_preset("raw"), prior_verbose = FALSE
+        bundle, preset = pr_preset("raw"),
+        prior_rules = prior_rules(verbose = FALSE)
       ),
       "screaming_frog_import"
     )$scoring

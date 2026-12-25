@@ -39,14 +39,12 @@
 #'   given as plain character vectors.
 #' @param ... Additional arguments forwarded to [pagerank()] and onward to
 #'   `igraph::page_rank` (e.g. `redirects_df`, `canonicals_df`, `rurl_params`,
-#'   `weight_col`, `prior_transform`, `prior_alpha`, `damping`). Because this
-#'   function owns the teleport prior, passing `prior_df` or
-#'   `prior_weight_col` here is an error — supply `topics` instead. Inner
-#'   per-topic alignment diagnostics are silenced by default
-#'   (`prior_verbose = FALSE`); pass `prior_verbose = TRUE` to re-enable them.
-#'   Whatever `prior_verbose` and `prior_alpha` say, a topic whose seeds match
-#'   no graph vertex warns, naming the topic: its column then falls back to
-#'   uniform teleport, that is plain PageRank.
+#'   `weight_col`, `prior_rules`, `damping`). Because this function owns the
+#'   teleport prior, passing `prior_df` here is an error — supply `topics`
+#'   instead. Messages about each topic's prior are off by default; turn them
+#'   on with `verbose = TRUE` in [prior_rules()]. Whatever the rules say, a
+#'   topic whose seeds match no graph vertex warns, naming the topic: its column
+#'   then falls back to uniform teleport, that is plain PageRank.
 #'
 #' @details
 #' All topics are scored on the **same** prepared graph: graph construction
@@ -55,8 +53,9 @@
 #' options, never on the teleport prior, so the vertex set is identical across
 #' topics. The per-topic results are combined with a full outer join on
 #' `node_name`; any node missing from a topic (which can only happen if you opt
-#' into `prior_inject_unmatched = TRUE`, where unmatched seed URLs are injected
-#' as topic-specific isolates) is filled with score `0` for that topic.
+#' into `inject_unmatched = TRUE` in [prior_rules()], where unmatched seed URLs
+#' are injected as topic-specific isolates) is filled with score `0` for that
+#' topic.
 #'
 #' The `blended` column is the weight-normalized linear combination
 #' \eqn{\sum_t w_t \cdot score_t}. Each per-topic column carries the same mass
@@ -164,7 +163,7 @@ topic_sensitive_pagerank <- function(edge_list_df,
 .check_topic_dots <- function(dot_names) {
   .reject_owned_args(
     dot_names,
-    c("prior_df", "prior_weight_col"),
+    "prior_df",
     "topic_sensitive_pagerank",
     "the teleport prior is built from `topics`."
   )
@@ -178,11 +177,11 @@ topic_sensitive_pagerank <- function(edge_list_df,
   )
 }
 
-#' Bind the caller's args as pagerank() binds them, and default
-#' `prior_verbose` to FALSE.
+#' Bind the caller's args as pagerank() binds them, and default `verbose` in
+#' `prior_rules` to FALSE.
 #'
 #' Binding gives an abbreviated or positional argument its full pagerank()
-#' name (`prior_al = 0.1` becomes `prior_alpha`), so the wrapper reads and
+#' name (`prior_r` becomes `prior_rules`), so the wrapper reads and
 #' sets the value pagerank() would use. `edge_list_df` and `prior_df` are
 #' bound by name first, so no positional value can take their place.
 #' @keywords internal
@@ -192,35 +191,14 @@ topic_sensitive_pagerank <- function(edge_list_df,
     c(list(edge_list_df = edge_list_df, prior_df = NULL), dots)
   )
   dots <- bound[!(names(bound) %in% c("edge_list_df", "prior_df"))]
-  # Silence per-topic TIPR alignment messages unless the caller opts in.
-  if (!("prior_verbose" %in% names(dots))) {
-    dots$prior_verbose <- FALSE
-  }
-  # Each walk forces prior_verbose = TRUE, so read the caller's value here,
-  # as pagerank()'s `if (prior_verbose)` would.
-  dots$prior_verbose <- .topic_verbose_flag(dots$prior_verbose)
-  dots
-}
-
-#' TRUE or FALSE, as `if (pv)` reads `pv`; an error naming `prior_verbose`
-#' where `if ()` refuses it.
-#' @keywords internal
-#' @noRd
-.topic_verbose_flag <- function(pv) {
-  tryCatch(
-    {
-      # Before R 4.2, `if ()` only warns on a longer condition, and
-      # R CMD check --as-cran aborts on it.
-      if (length(pv) > 1L) stop("the condition has length > 1")
-      if (pv) TRUE else FALSE
-    },
-    error = function(e) {
-      stop("`prior_verbose` must be TRUE or FALSE (",
-        conditionMessage(e), ").",
-        call. = FALSE
-      )
-    }
+  .check_seed_rules(
+    dots$prior_rules, "topic_sensitive_pagerank", "topic_weight_col"
   )
+  # Silence per-topic TIPR alignment messages unless the caller opts in.
+  dots$prior_rules <- .merge_settings(
+    .as_prior_rules(dots$prior_rules), prior_rules(verbose = FALSE)
+  )
+  dots
 }
 
 #' Run one personalized PageRank per topic; return per-topic scores + audits.
@@ -256,22 +234,22 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #' back to uniform teleport.
 #'
 #' The fallback warning of [align_prior_to_vertices()] fires only under
-#' `prior_verbose = TRUE`, which the wrapper turns off by default, and only
-#' when `prior_alpha` is 0: a uniform floor hides an empty authority part. So
+#' `verbose = TRUE`, which the wrapper turns off by default, and only
+#' when `uniform_share` is 0: a uniform floor hides an empty authority part. So
 #' the run always aligns verbosely, catches that warning to re-raise it with
 #' the topic name, and drops the coverage message unless the caller asked for
-#' it. Under `prior_alpha > 0`, a topic's teleport (`prior_weight`) is flat
+#' it. Under `uniform_share > 0`, a topic's teleport (`prior_weight`) is flat
 #' when its authority part is empty, and otherwise only when equal seeds cover
-#' every vertex; a flat teleport gets a quiet probe at `prior_alpha = 0`, where
-#' the core's warning settles whether any seed carried weight.
+#' every vertex; a flat teleport gets a quiet probe at `uniform_share = 0`,
+#' where the core's warning settles whether any seed carried weight.
 #' @keywords internal
 #' @noRd
 .run_one_topic <- function(edge_list_df, prior, nm, dots) {
   run <- .run_topic_walk(edge_list_df, prior, dots)
   fell_back <- run$fell_back
-  floored <- isTRUE(dots$prior_alpha > 0)
+  floored <- isTRUE(dots$prior_rules$uniform_share > 0)
   if (floored && !fell_back && .flat_teleport(run$result$prior_weight)) {
-    dots$prior_alpha <- 0
+    dots$prior_rules$uniform_share <- 0
     probe <- .run_topic_walk(edge_list_df, prior, dots, probe = TRUE)
     fell_back <- probe$fell_back
   }
@@ -289,14 +267,14 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #'
 #' Catches the core's uniform-fallback warning. Outside a probe, it drops the
 #' coverage message and the note on starting shares unless the caller set
-#' `prior_verbose = TRUE`; a probe repeats a run already made, so it drops
+#' `verbose = TRUE`; a probe repeats a run already made, so it drops
 #' every warning and message.
 #' @return A list: `result` (the pagerank() data frame) and `fell_back`.
 #' @keywords internal
 #' @noRd
 .run_topic_walk <- function(edge_list_df, prior, dots, probe = FALSE) {
-  show_messages <- !probe && isTRUE(dots$prior_verbose)
-  dots$prior_verbose <- TRUE
+  show_messages <- !probe && dots$prior_rules$verbose
+  dots$prior_rules$verbose <- TRUE
   seen <- new.env(parent = emptyenv())
   seen$fell_back <- FALSE
   res <- withCallingHandlers(

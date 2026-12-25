@@ -50,7 +50,8 @@
 #' @param exclude_nodes Character vector of vertex names that must receive
 #'   \strong{zero} teleport in both components: the synthetic sinks
 #'   (e.g. \code{"__pr_waste_sink__"}) and, when [pagerank()] runs with
-#'   \code{prior_exclude_waste = TRUE}, the collect-but-cannot-pass class
+#'   \code{exclude_waste = TRUE} in [prior_rules()] (its default), the
+#'   collect-but-cannot-pass class
 #'   (noindex / robots-blocked / response-dead). Excluded vertices still receive
 #'   rank through their inlinks; only their teleport share is removed.
 #' @param verbose Logical, whether to emit coverage diagnostics via

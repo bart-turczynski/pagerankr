@@ -27,13 +27,11 @@ pagerank(
   nofollow_col = NULL,
   nofollow_action = c("evaporate", "drop", "keep"),
   robots_blocked_action = c("show", "vanish"),
-  prior_weight_col = "weight",
-  prior_transform = c("none", "log", "percentile", "minmax", "zipf", "rank_linear"),
-  prior_alpha = 0,
-  prior_inject_unmatched = FALSE,
-  prior_exclude_waste = TRUE,
-  prior_verbose = TRUE,
+  prior_rules = NULL,
   damping = 0.85,
+  algo = c("prpack", "arpack"),
+  eps = NULL,
+  niter = NULL,
   ...,
   preset = NULL
 )
@@ -73,26 +71,13 @@ status code (e.g., from an SEO crawl export), with the columns \code{url} and
 \code{400:599} mark a page response-dead, which would otherwise be scored as an
 ordinary live vertex. See the "HTTP response status" section in Details.}
 
-\item{prior_df}{Optional per-URL external-authority prior for TIPR
-(authority-weighted teleport). A data frame with the column \code{url} and a
-numeric column \code{weight}. The prior URLs are canonicalized with the same
-\code{rurl_params} and folded through the same redirect map as the edges,
-weights for URLs that coalesce are summed, and the result is aligned to the
-final vertex set via \code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} and passed to
-\code{igraph::page_rank(personalized = )}. Default \code{NULL} (uniform teleport).
-
-The weight column must be an \strong{additive raw count} — the redirect fold
-sums it (see \code{prior_weight_col}), which is only meaningful for quantities
-that add when URLs coalesce. This keeps the prior \strong{source-agnostic}: the
-default is Ahrefs \strong{referring domains}, but any backlink-source count is a
-drop-in swap (Ahrefs \emph{links-to-target} or \emph{dofollow-only referring
-domains}; SEMrush backlink/referring-domain counts; or even non-backlink
-counts such as GA4 entrances), simply by pointing \code{prior_weight_col} at it.
-Do \strong{not} pass a calculated authority \emph{score} (Ahrefs UR / DR, or any
-0–100 rating): scores are not additive (folding two redirect variants is a
-\code{max}, not a \code{sum}), and a per-URL score like UR is itself a PageRank-style
-metric — using it as a teleport prior for PageRank is circular. See
-\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} for the full contract.}
+\item{prior_df}{Optional authority of each page from outside the site, for
+TIPR (authority-weighted teleport): a data frame with the column \code{url} and
+a numeric column \code{weight}, such as the number of referring domains. A
+random visitor then starts on pages in proportion to it, and not on every
+page alike. The URLs are cleaned and folded like the links, and the weights
+of URLs that become one page are summed, so use counts and no ratings; see
+\code{\link[=prior_rules]{prior_rules()}}. Default \code{NULL}.}
 
 \item{clean_urls}{Logical, whether to clean the URLs of every table given.
 Default \code{TRUE}. To clean only some of the links, redirects and canonicals,
@@ -215,47 +200,11 @@ stationary mass is booked as hidden (their throughput still evaporates
 to the sink).}
 }}
 
-\item{prior_weight_col}{Name of the weight column in \code{prior_df}. Default
-\code{"weight"}. Swapping it between additive count columns is the supported way
-to A/B alternative authority metrics (e.g. via \code{\link[=pagerank_grid]{pagerank_grid()}}); see
-\code{prior_df} for which metrics qualify.}
-
-\item{prior_transform}{How to shape raw authority before it becomes teleport
-mass. One of \code{"none"} (default, faithful linear share), \code{"log"},
-\code{"percentile"}, \code{"minmax"}, \code{"zipf"}, \code{"rank_linear"}. See
-\code{\link[=transform_weights]{transform_weights()}}. Counts are summed on the raw scale before any
-transform.}
-
-\item{prior_alpha}{Mixture weight in \verb{[0, 1]} between uniform and
-authority-weighted teleport (\code{p = alpha * uniform + (1 - alpha) * authority_share}). \code{0} (default) is pure authority teleport: a page
-without weight in \code{prior_df}, such as one without backlinks, gets no
-starting share. It scores only what other pages pass to it: \code{0} when no
-path of links leads to it from a page with weight. Any value above \code{0}
-gives every page a share, except those \code{prior_exclude_waste} leaves out;
-\code{1} reproduces uniform PageRank. When no page has weight, all get the same
-share. A message counts the pages without a share. See
-\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}}.}
-
-\item{prior_inject_unmatched}{Logical. If \code{TRUE}, authoritative prior URLs
-that do not fold onto any existing vertex are added as edge-less isolate
-vertices so they appear in results carrying their teleport prior. Default
-\code{FALSE} (align-only: such URLs are dropped and logged).}
-
-\item{prior_exclude_waste}{Logical. If \code{TRUE} (default), the
-collect-but-cannot-pass class — noindex, robots-blocked, and 4xx/5xx pages
-(see \code{indexability_df} / \code{status_df}) — is excluded from the teleport
-vector: those pages keep the authority that reaches them through inlinks
-but are no longer paid the uniform teleport share for merely existing. This
-stops a page from manufacturing authority by linking to many dead ends
-(Page & Brin 1998 criticize uniform teleport for "valuing pages simply
-because they exist"). Set \code{FALSE} to give every page uniform teleport,
-matching \code{igraph::page_rank()} for canonical comparisons. Has no effect
-unless \code{indexability_df} or \code{status_df} supplies the class; the synthetic
-evaporation and leak sinks are excluded from teleport regardless.}
-
-\item{prior_verbose}{Logical, whether to emit prior-alignment coverage
-diagnostics and the count of pages without a starting share. Default
-\code{TRUE}. Only relevant when \code{prior_df} is supplied.}
+\item{prior_rules}{How to read \code{prior_df}: how to scale the weights, what
+part of the starts to spread evenly, which column holds the weights, and
+whether noindex, blocked and dead pages can be a start. The result of
+\code{\link[=prior_rules]{prior_rules()}}, such as \code{prior_rules(transform = "log")}. \code{NULL} (default)
+takes the weights as they are.}
 
 \item{damping}{The PageRank damping factor \eqn{\alpha} (the random surfer's
 continue probability; the teleport probability is \eqn{1 - \alpha}). A
@@ -269,10 +218,14 @@ count (raise \code{niter} accordingly when using the ARPACK solver). See the
 "Damping factor" section in Details for guidance on choosing it, and
 \code{\link[=damping_sensitivity]{damping_sensitivity()}} to sweep a range of values.}
 
-\item{...}{Additional arguments passed to \code{\link[=compute_pagerank]{compute_pagerank()}} and
-subsequently to \code{igraph::page_rank()}. Besides \code{damping}, the recognized
-convergence controls \code{algo} (\code{"prpack"} / \code{"arpack"}), \code{eps}, and \code{niter}
-are forwarded here; see the "Convergence controls" section below. A name
+\item{algo}{The solver: \code{"prpack"} (default) is exact and fast, \code{"arpack"}
+iterates. See the "Convergence controls" section below.}
+
+\item{eps, niter}{Tolerance and largest number of iterations of the ARPACK
+solver. Naming either one switches \code{algo} to \code{"arpack"}. Default \code{NULL}.}
+
+\item{...}{Further arguments of \code{\link[=compute_pagerank]{compute_pagerank()}}, such as
+\code{weight_validation}, and of \code{igraph::page_rank()}, such as \code{vids}. A name
 none of these functions takes is an error.}
 
 \item{preset}{Optional named argument bundle describing a common view of
@@ -374,7 +327,7 @@ how much the ranking on \emph{your} graph actually moves.
 \subsection{Convergence controls}{
 
 \code{igraph::page_rank()} is called through one of two solver back-ends, selected
-with \code{algo} (forwarded via \code{...}):
+with \code{algo}:
 \describe{
 \item{\code{"prpack"}}{(default) A fast, exact direct solver. It has \strong{no}
 tunable tolerance or iteration cap, and reports no iteration count.}

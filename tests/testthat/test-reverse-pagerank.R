@@ -164,7 +164,7 @@ describe("pagerank wrapper reverse = TRUE", {
       pr <- pagerank(
         edges,
         prior_df = prior, reverse = TRUE,
-        clean_urls = FALSE, prior_verbose = FALSE
+        clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
       )
     )
     expect_true("prior_weight" %in% names(pr))
@@ -228,7 +228,7 @@ describe("pagerank(reverse = TRUE) against an explicit walk", {
     pr <- pagerank(
       edges,
       prior_df = prior, reverse = TRUE, weight_col = "w",
-      clean_urls = FALSE, prior_verbose = FALSE
+      clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
     )
     expect_walk(pr, "prior_weight", p)
     expect_walk(pr, "pagerank", walk_scores(

@@ -403,7 +403,7 @@ simulate_changes <- function(edge_list_df,
   folded <- follow(nodes)
   weighted <- c(prior_urls, follow(prior_urls))
   list(
-    nodes = c(folded, if (isTRUE(setting("prior_inject_unmatched"))) weighted),
+    nodes = c(folded, if (keys$prior_rules()$inject_unmatched) weighted),
     sources = c(baseline$from, folded, weighted)
   )
 }
@@ -416,8 +416,8 @@ simulate_changes <- function(edge_list_df,
 #' else `pagerank()`'s default `TRUE`) and returns `page`, a function mapping
 #' raw URLs to the node keys `pagerank()` will score through the resolved
 #' `rurl_params` profile, and for the fold checks for missing sources the
-#' lookup behind it (`setting`) and the rules for folding (`fold_rules`). With
-#' cleaning off a key is the raw string.
+#' lookup behind it (`setting`), the rules for folding (`fold_rules`) and those
+#' for the prior (`prior_rules`). With cleaning off a key is the raw string.
 #' Arguments are bound to `pagerank()`'s formals with R's own matching, so an
 #' abbreviation `pagerank()` accepts (`clean = FALSE`, `rurl = list(...)`) is
 #' read as that setting.
@@ -435,6 +435,11 @@ simulate_changes <- function(edge_list_df,
   profile <- .resolve_rurl_params(setting("rurl_params"))
   clean <- setting("clean_urls")
   clean <- is.null(clean) || isTRUE(clean)
+  settings <- function(arg) {
+    .settings_with_preset(
+      arg, args[[arg]], if (is.list(preset)) preset[[arg]]
+    )
+  }
   list(
     page = function(x) .simulate_key(x, clean, profile),
     # As in .pr_apply_preset(), an explicitly disabled table stays disabled.
@@ -444,11 +449,12 @@ simulate_changes <- function(edge_list_df,
       default
     },
     fold_rules = function() {
-      rules <- .settings_with_preset(
-        "fold_rules", args[["fold_rules"]],
-        if (is.list(preset)) preset[["fold_rules"]]
-      )
+      rules <- settings("fold_rules")
       .fill_fold_rules(if (!is.null(rules)) unclass(.as_fold_rules(rules)))
+    },
+    prior_rules = function() {
+      rules <- .as_prior_rules(settings("prior_rules"))
+      .fill_settings("prior_rules", unclass(rules))
     }
   )
 }

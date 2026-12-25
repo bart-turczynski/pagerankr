@@ -27,12 +27,11 @@
 #'
 #' `trustrank()` forwards `...` to [pagerank()], so the full graph-preparation
 #' surface (redirects, canonicals, URL cleaning, domain/host filtering, edge
-#' weights, duplicate-edge policy) and the prior-shaping knobs
-#' (`prior_transform`, `prior_alpha`) are all available. In particular
-#' `prior_alpha` mixes a uniform teleport baseline back in: `prior_alpha = 0`
-#' (the default) is pure trust teleport (untrusted, unreachable pages get no
-#' teleport mass), while a small positive value gives every page a floor.
-#' Because this owns the prior, passing `prior_df` or `prior_weight_col` to
+#' weights, duplicate-edge policy) and [prior_rules()] are all available. In
+#' particular `uniform_share` in [prior_rules()] mixes a uniform teleport
+#' baseline back in: `0` (the default) is pure trust teleport (untrusted,
+#' unreachable pages get no teleport mass), while a small positive value gives
+#' every page a floor. Because this owns the prior, passing `prior_df` to
 #' `trustrank()` is an error — supply `seeds`.
 #'
 #' @inheritParams pagerank
@@ -47,8 +46,8 @@
 #'   `1`, i.e. a uniform distribution over the trusted set, as in the original
 #'   TrustRank).
 #' @param ... Additional arguments forwarded to [pagerank()] (e.g.
-#'   `redirects_df`, `rurl_params`, `prior_transform`, `prior_alpha`,
-#'   `damping`). Passing `prior_df` or `prior_weight_col` is an error.
+#'   `redirects_df`, `rurl_params`, `prior_rules`, `damping`). Passing
+#'   `prior_df` is an error.
 #'
 #' @return The [pagerank()] result data frame (`node_name`, `pagerank`, and the
 #'   `prior_weight` column the prior path adds), carrying the usual
@@ -81,7 +80,7 @@ trustrank <- function(edge_list_df,
   }
   .reject_owned_args(
     ...names(),
-    c("prior_df", "prior_weight_col"),
+    "prior_df",
     "trustrank",
     "the teleport prior is built from `seeds`."
   )
@@ -89,6 +88,7 @@ trustrank <- function(edge_list_df,
     c("edge_list_df", "prior_df", ...names()), trustrank, .seed_args,
     taken = "personalized"
   )
+  .check_seed_rules(list(...)$prior_rules, "trustrank", "seed_weight_col")
 
   prior <- seed_prior(
     seeds,

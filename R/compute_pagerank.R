@@ -954,7 +954,7 @@ compute_pagerank <- function(edge_list_df,
   if (is.null(prior_df)) {
     # No external-authority prior: teleport is uniform. When some nodes must be
     # excluded (the synthetic sinks always; the waste class under
-    # `prior_exclude_waste`), spread the uniform teleport over the eligible
+    # `exclude_waste`), spread the uniform teleport over the eligible
     # nodes only; with nothing to exclude, return NULL so igraph uses its
     # built-in uniform 1/n fast path (and no prior_weight column is attached).
     return(.uniform_excluding_teleport(
@@ -982,7 +982,7 @@ compute_pagerank <- function(edge_list_df,
 #'
 #' Returns a personalization vector placing equal mass on every eligible vertex
 #' and zero on the excluded ones (the synthetic sinks, and the waste class under
-#' `prior_exclude_waste`). Excluded vertices still receive rank via inlinks;
+#' `exclude_waste`). Excluded vertices still receive rank via inlinks;
 #' only their uniform teleport share is removed. Returns `NULL` when nothing in
 #' the graph is excluded — the caller then lets igraph use its built-in uniform
 #' `1/n` teleport — and also in the degenerate case where every vertex would be

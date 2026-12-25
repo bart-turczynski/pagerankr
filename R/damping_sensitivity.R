@@ -123,8 +123,7 @@ damping_sensitivity <- function(edge_list_df,
   policy <- c(
     "clean_urls", "self_loops", "duplicate_edge_policy",
     "drop_isolates_flag", "reverse", "weight_col", "prior_df",
-    "prior_weight_col", "prior_alpha", "prior_verbose", "status_df",
-    "nofollow_col"
+    "prior_rules", "status_df", "nofollow_col"
   )
   solver <- c("algo", "eps", "niter", "vids", "directed", "weights")
   keys <- names(dots)
@@ -152,7 +151,8 @@ damping_sensitivity <- function(edge_list_df,
     return(all(vapply(x, function(col) !is.object(col) && is.atomic(col),
                       logical(1))))
   }
-  is.null(x) || (!is.object(x) && is.atomic(x))
+  # Settings are plain values that their own function checked.
+  is.null(x) || (!is.object(x) && is.atomic(x)) || inherits(x, "prior_rules")
 }
 
 # Read the public defaults before overlaying the fixed sweep arguments.
@@ -160,7 +160,7 @@ damping_sensitivity <- function(edge_list_df,
 # select a placement preset or conflict with an explicit weight column.
 .ds_prepare <- function(edges, alpha, policy) {
   defaults <- as.list(formals(pagerank))
-  defaults[c("edge_list_df", "...")] <- NULL
+  defaults[c("edge_list_df", "...", "algo", "eps", "niter")] <- NULL
   defaults <- lapply(defaults, eval, envir = baseenv())
   args <- defaults
   args[names(policy)] <- policy
@@ -173,6 +173,7 @@ damping_sensitivity <- function(edge_list_df,
   }
   args$fold_rules <- .resolve_fold_rules(args$fold_rules)
   args$link_weights <- .resolve_link_weights(args$link_weights)
+  args$prior_rules <- .resolve_prior_rules(args$prior_rules, args$prior_df)
   args$edge_list_df <- edges
   args$damping <- alpha
   checks <- names(formals(.validate_pagerank_args))

@@ -9,8 +9,8 @@
 #' @keywords internal
 #' @noRd
 .compute_pagerank_free_args <- c(
-  "algo", "eps", "niter", "weight_validation", "weight_expected_total",
-  "weight_tolerance", "pr_node_col", "pr_value_col"
+  "weight_validation", "weight_expected_total", "weight_tolerance",
+  "pr_node_col", "pr_value_col"
 )
 
 .igraph_pagerank_free_args <- c(
@@ -50,6 +50,7 @@
   renamed <- .old_arg_messages(
     unknown, setdiff(candidates, names(instead)), where
   )
+  renamed[unknown %in% names(instead)] <- NA
   unknown <- unknown[is.na(renamed)]
   hints <- vapply(unknown, .closest_arg, "", candidates, instead)
   stop(
