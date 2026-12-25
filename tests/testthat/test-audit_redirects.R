@@ -76,7 +76,8 @@ describe("audit_redirects basic functionality", {
       audit_redirects(data.frame(from = "x", to = "x"), links)
     )) {
       expect_identical(audit$orphaned_redirects, none)
-      expect_false(any(grepl("Orphaned", capture.output(print(audit)))))
+      shown <- capture.output(print(audit))
+      expect_false(any(grepl("Orphaned", shown, fixed = TRUE)))
     }
 
     # A repeated orphan still counts once.
