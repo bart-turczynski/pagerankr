@@ -468,6 +468,17 @@ describe("compute_hits eigenvector relations", {
     )
   })
 
+  it("gives a unique leading direction the same scores in every call", {
+    edges <- hits_fixture_weighted()
+    scores <- lapply(1:5, function(seed) {
+      set.seed(seed)
+      compute_hits(edges, weight_col = "w")
+    })
+    for (other in scores[-1L]) {
+      expect_equal(other, scores[[1L]], tolerance = 1e-12)
+    }
+  })
+
   it("bounds the hub norm on two disjoint edges at scale = FALSE", {
     # On the nonunique hub eigenspace of A -> B, C -> D, igraph's hub norm
     # varies between runs: 1 in some, near 1 / sqrt(2) in others. Both are

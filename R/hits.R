@@ -28,10 +28,7 @@
 #'   (default) each score vector is scaled so its maximum entry is `1`, the
 #'   conventional HITS reporting convention. When `FALSE` the raw principal
 #'   eigenvectors are returned, of unit Euclidean norm for a unique leading
-#'   direction. On a nonunique leading eigenspace igraph returns one vector
-#'   from that space, chosen by its random start: which vertices score, and
-#'   the hub's norm, depend on R's random-number state. Call [set.seed()]
-#'   first for reproducible scores.
+#'   direction. See "Scores that can change between calls" for the others.
 #' @param pr_node_col Name for the node column in the output. Default
 #'   `"node_name"` (kept consistent with [compute_pagerank()]).
 #' @param hub_col,authority_col Names for the hub and authority score columns in
@@ -56,6 +53,18 @@
 #' `igraph::hits_scores()` solves these eigenproblems directly, so no separate
 #' direction flip is needed: authority is the inflow-oriented score and hub is
 #' the outflow-oriented score, both returned from a single call.
+#'
+#' ## Scores that can change between calls
+#'
+#' The leading direction is unique when one group of links is clearly stronger
+#' than every other. Then the scores are the same in every call, up to rounding.
+#' Sometimes groups that have no source and no target in common tie, or nearly
+#' so, such as `A -> B` and `C -> D`. Any mix of them then solves the problem
+#' and igraph returns one. Which pages score, and the hub's norm, depend on R's
+#' random numbers and on a second series of random numbers inside igraph.
+#' [set.seed()] sets the first. Nothing sets the second, which goes on from call
+#' to call, so the same seed can give other scores later in a session. A new R
+#' session that makes the same calls after the same seed repeats them.
 #'
 #' @return A data frame with three columns: the node name (named by
 #'   `pr_node_col`) and the hub and authority scores (named by `hub_col` /
