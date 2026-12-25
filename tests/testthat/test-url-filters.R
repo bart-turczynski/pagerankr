@@ -109,25 +109,47 @@ describe("filter values that cannot be used", {
       list(keep_domains = "www.example.com"), "is one host",
       rurl_params = list(www_handling = "strip")
     )
-    # Dropping it can leave a public suffix.
-    expect_filter_error(
-      list(keep_domains = "www.gov.uk"),
-      "no domain left", "Use `keep_hosts = \"www.gov.uk\"`.",
-      rurl_params = list(www_handling = "strip")
-    )
-    for (value in c("*.www.gov.uk", "blog.www.gov.uk")) {
-      message <- tryCatch(
-        pagerank(filter_edges, keep_domains = value,
-                 rurl_params = list(www_handling = "strip")),
-        error = conditionMessage
-      )
-      expect_match(message, "cannot be used")
-      expect_no_match(message, "`keep_domains = \"www.gov.uk\"`", fixed = TRUE)
-    }
     expect_filter_error(
       list(keep_domains = "https://www.example.com/a"),
       "`keep_hosts = \"www.example.com\"` for that host only"
     )
+  })
+
+  it("offers `www.gov.uk` as a domain only when cleaning leaves it one", {
+    strip <- list(www_handling = "strip")
+    links <- data.frame(
+      from = "https://www.gov.uk/a",
+      to = c("https://www.gov.uk/b", "https://example.com/")
+    )
+    kept <- function(...) {
+      sort(pagerank(links, ..., rurl_params = strip)$node_name)
+    }
+    refusal <- function(value) {
+      tryCatch(kept(keep_domains = value), error = conditionMessage)
+    }
+    offer <- "`keep_domains = \"www.gov.uk\"`"
+    if (rurl_strip_keeps_domain()) {
+      pages <- c("https://www.gov.uk/a", "https://www.gov.uk/b")
+      expect_identical(kept(keep_domains = "www.gov.uk"), pages)
+      expect_identical(kept(keep_hosts = "www.gov.uk"), pages)
+    } else {
+      # Dropping `www.` leaves a public suffix.
+      expect_filter_error(
+        list(keep_domains = "www.gov.uk"),
+        "no domain left", "Use `keep_hosts = \"www.gov.uk\"`.",
+        rurl_params = strip
+      )
+      expect_identical(
+        kept(keep_hosts = "www.gov.uk"),
+        c("https://gov.uk/a", "https://gov.uk/b")
+      )
+    }
+    for (value in c("*.www.gov.uk", "blog.www.gov.uk")) {
+      expect_match(refusal(value), "cannot be used")
+      expect_identical(
+        grepl(offer, refusal(value), fixed = TRUE), rurl_strip_keeps_domain()
+      )
+    }
   })
 
   it("lists every bad value of every option, and only those", {

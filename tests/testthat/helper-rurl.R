@@ -12,3 +12,24 @@ rurl_keep_folds_idn <- function() {
   stopifnot(host %in% c("m\u00fcnchen.de", "xn--mnchen-3ya.de"))
   identical(host, "xn--mnchen-3ya.de")
 }
+
+# The name of a page whose query has a plus sign: up to rurl 3.1.x the plus
+# comes out as `%2B`, later it stays (rurl#82).
+rurl_name_of_plus <- function() {
+  name <- rurl::get_clean_url(
+    "https://example.com/s?q=a+b",
+    url_standard = "whatwg", query_handling = "filter"
+  )
+  stopifnot(name %in% paste0("https://example.com/s?q=a", c("%2B", "+"), "b"))
+  name
+}
+
+# Whether `www_handling = "strip"` keeps the `www.` that a public suffix needs
+# to be a domain: `gov.uk` up to rurl 3.1.x, `www.gov.uk` later (rurl#90).
+rurl_strip_keeps_domain <- function() {
+  host <- rurl::safe_parse_urls(
+    "https://www.gov.uk/", url_standard = "whatwg", www_handling = "strip"
+  )$host
+  stopifnot(host %in% c("gov.uk", "www.gov.uk"))
+  identical(host, "www.gov.uk")
+}
