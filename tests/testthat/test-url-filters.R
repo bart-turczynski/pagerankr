@@ -433,4 +433,16 @@ describe("a host with an underscore", {
     )
     expect_equal(kept(keep_domains = "b\u00fccher.de"), urls[2])
   })
+
+  it("keeps its own name under a wildcard suffix and in a long host", {
+    urls <- paste0("https://", c(
+      "www.a_b.sch.uk", "www.c_d.sch.uk",
+      paste0(strrep("a_b.", 55), "example.com")
+    ), "/")
+    links <- data.frame(from = urls, to = urls)
+    kept <- function(...) filter_links_by_domain(links, ...)$from
+    expect_equal(kept(keep_domains = "www.a_b.sch.uk"), urls[1])
+    expect_equal(kept(exclude_domains = "www.a_b.sch.uk"), urls[2:3])
+    expect_equal(kept(keep_domains = "example.com"), urls[3])
+  })
 })

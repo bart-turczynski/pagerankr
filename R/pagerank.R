@@ -346,7 +346,8 @@
 #'   \item{`"arpack"`}{An iterative eigensolver that honors `eps` (the L1
 #'     tolerance) and `niter` (the maximum iterations), and reports how many
 #'     iterations it used. When it finds no valid scores, which happens on some
-#'     graphs with few pages, the call stops with an error.}
+#'     very small graphs and long chains of pages, the call stops with an
+#'     error.}
 #' }
 #'
 #' Modern `igraph` (2.x) removed the legacy `page_rank()` `eps` / `niter`

@@ -55,7 +55,8 @@ convergence controls) or \code{"arpack"} (an iterative eigensolver that honors
 \code{niter} while leaving \code{algo} at its default transparently switches to
 \code{"arpack"}, since PRPACK ignores those controls. See \link{pagerank_convergence}
 for the trade-offs. When ARPACK finds no valid scores, which happens on
-some graphs with few pages, the call stops with an error.}
+some very small graphs and long chains of pages, the call stops with an
+error.}
 
 \item{eps}{Optional convergence tolerance (L1, the ARPACK \code{options$tol}).
 When supplied, the solver switches to \code{"arpack"} and iterates until the

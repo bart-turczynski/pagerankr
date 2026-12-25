@@ -22,7 +22,8 @@
 #'   `niter` while leaving `algo` at its default transparently switches to
 #'   `"arpack"`, since PRPACK ignores those controls. See [pagerank_convergence]
 #'   for the trade-offs. When ARPACK finds no valid scores, which happens on
-#'   some graphs with few pages, the call stops with an error.
+#'   some very small graphs and long chains of pages, the call stops with an
+#'   error.
 #' @param eps Optional convergence tolerance (L1, the ARPACK `options$tol`).
 #'   When supplied, the solver switches to `"arpack"` and iterates until the
 #'   residual is at or below `eps`. A single finite positive number, or `NULL`
@@ -369,12 +370,12 @@ compute_pagerank <- function(edge_list_df,
 
 #' Stop when ARPACK's answer is no probability vector.
 #'
-#' On some small graphs ARPACK gives a vector for another eigenvalue than 1
-#' and reports success. Such a vector sums to 0, so scaling it to a sum of 1
-#' gives scores up to 1e15, negative ones among them. The answer is refused
-#' when it is not finite, negative beyond the tolerance, or off by more than
-#' 100 times the tolerance. A tolerance is counted as at least 1.5e-8, far
-#' above rounding noise.
+#' On some graphs ARPACK gives a vector for another eigenvalue than 1 and
+#' reports success. Such a vector sums to 0, so scaling it to a sum of 1 gives
+#' scores up to 1e15, negative ones among them. The answer is refused when it
+#' is not finite, or when a score is negative or the residual large by more
+#' than 100 times the tolerance. A tolerance is counted as at least 1.5e-8,
+#' far above rounding noise.
 #' @param x The full score vector.
 #' @param convergence From `.build_convergence_attr()`.
 #' @keywords internal
@@ -383,10 +384,10 @@ compute_pagerank <- function(edge_list_df,
   if (convergence$algo != "arpack") {
     return(invisible(NULL))
   }
-  tol <- max(convergence$tol, sqrt(.Machine$double.eps))
+  limit <- 100 * max(convergence$tol, sqrt(.Machine$double.eps))
   # A loose `eps` must not pass a clearly negative score.
-  is_wrong <- !all(is.finite(x)) || min(x) < -min(tol, 1e-3) ||
-    convergence$residual > 100 * tol
+  is_wrong <- !all(is.finite(x)) || min(x) < -min(limit, 1e-3) ||
+    convergence$residual > limit
   if (is_wrong) {
     shown <- function(value) format(value, digits = 3)
     stop(

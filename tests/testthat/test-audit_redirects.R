@@ -208,6 +208,22 @@ describe("audit_redirects input validation", {
     expect_error(audit_redirects(redirects), "must have")
   })
 
+  it("stops when the edge list has other column names", {
+    redirects <- data.frame(from = "a", to = "b")
+    edges <- data.frame(Source = "b", Destination = "a")
+    named <- "must have the columns `from` and `to`. It has `Source`, `Destin"
+    expect_error(audit_redirects(redirects, edges), named, fixed = TRUE)
+    expect_error(audit_canonicals(redirects, edges), named, fixed = TRUE)
+    expect_error(
+      audit_redirects(redirects, edges, edge_from_col = "Sourc"),
+      "must have the columns `Sourc` and `to`", fixed = TRUE
+    )
+    ok <- audit_redirects(
+      redirects, edges, edge_from_col = "Source", edge_to_col = "Destination"
+    )
+    expect_false("a" %in% ok$orphaned_redirects$from)
+  })
+
   it("errors on non-data-frame edge_list_df", {
     redirects <- data.frame(from = "A", to = "B")
     expect_error(

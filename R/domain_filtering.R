@@ -356,26 +356,35 @@ filter_links_by_domain <- function(edge_list_df,
   if (length(rows) == 0L) {
     return(parsed)
   }
-  # No public suffix has this label, so it matches no rule of its own.
-  plain <- "pagerankr-underscore-label"
-  host <- .pr_ascii_lower(parsed$host[rows])
+  hosts <- unique(parsed$host[rows])
+  at <- match(parsed$host[rows], hosts)
+  # Short, so that no host outgrows the 253 characters rurl accepts, and a
+  # label that no public suffix has.
+  own <- .pr_ascii_lower(hosts)
   read <- rurl::safe_parse_urls(
-    paste0("http://", gsub("[^.]*_[^.]*", plain, host), "/"),
+    paste0("http://", gsub("[^.]*_[^.]*", "q0", own), "/"),
     tld_source = psl_section
   )
-  # Only the first label of a registrable domain can hold an underscore. It
-  # gets its own spelling back.
-  domain <- read$domain_ascii
-  own <- which(startsWith(domain, paste0(plain, ".")))
-  n_labels <- lengths(strsplit(domain[own], ".", fixed = TRUE))
-  labels <- strsplit(sub("[.]$", "", host[own]), ".", fixed = TRUE)
-  first <- mapply(function(x, n) x[length(x) - n + 1L], labels, n_labels)
-  domain[own] <- paste0(
-    as.character(first), substring(domain[own], nchar(plain) + 1L)
-  )
-  parsed$domain_ascii[rows] <- domain
-  parsed$parse_status[rows] <- read$parse_status
+  parsed$domain_ascii[rows] <- .restore_underscores(read$domain_ascii, own)[at]
+  parsed$parse_status[rows] <- read$parse_status[at]
   parsed
+}
+
+#' Put the labels with an underscore back into the domains read without them
+#' @param domain The registrable domains, `NA` for a host without one.
+#' @param host The host of each, in its own spelling.
+#' @noRd
+.restore_underscores <- function(domain, host) {
+  found <- which(!is.na(domain))
+  read <- strsplit(domain[found], ".", fixed = TRUE)
+  own <- strsplit(sub("[.]$", "", host[found]), ".", fixed = TRUE)
+  domain[found] <- vapply(seq_along(found), function(i) {
+    labels <- utils::tail(own[[i]], length(read[[i]]))
+    # The other labels stay as read, in ASCII.
+    replaced <- grepl("_", labels, fixed = TRUE)
+    paste(ifelse(replaced, labels, read[[i]]), collapse = ".")
+  }, "")
+  domain
 }
 
 #' Build named host/domain lookup maps for a vector of URLs

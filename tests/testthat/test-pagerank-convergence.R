@@ -769,8 +769,8 @@ test_that("damping near and at one is checked separately", {
 })
 
 describe("an ARPACK answer that is no probability vector", {
-  # Five pages, one nofollow link, one noindex page and one 404: ARPACK gives
-  # scores around 1e15 in about half of all runs (#56).
+  # Five pages, one nofollow link, one noindex page and one 404: with igraph
+  # 2.3, ARPACK gives scores around 1e15 in about half of all runs (#56).
   bundle <- function() {
     u <- function(x) paste0("https://example.com/", x)
     screaming_frog_bundle(
@@ -809,12 +809,31 @@ describe("an ARPACK answer that is no probability vector", {
     for (args in solver) {
       out <- do.call(runs, args)
       failed <- vapply(out, is.character, NA)
-      expect_true(any(failed))
-      expect_match(
-        unlist(out[failed]), "leave out `algo`, `eps` and `niter`",
-        fixed = TRUE
-      )
+      # A repaired igraph may never fail here, which is fine too.
+      for (message in out[failed]) {
+        expect_match(
+          message, "leave out `algo`, `eps` and `niter`", fixed = TRUE
+        )
+      }
       for (scores in out[!failed]) expect_equal(scores, right)
+    }
+  })
+
+  it("may be a little below 0 when it is as good as `eps` asks", {
+    # Pages without a share of the prior: their scores are 0 or close to it.
+    set.seed(56)
+    pages <- c("a", "b", "c", "d", "e")
+    call <- list(
+      data.frame(
+        from = c("c", "d", "a", "a", "b"), to = c("e", "d", "d", "d", "c")
+      ),
+      vertices_df = data.frame(node_name = pages),
+      prior_df = data.frame(url = pages, weight = c(0, 1, 0, 0, 0))
+    )
+    right <- do.call(compute_pagerank, call)$pagerank
+    for (i in 1:10) {
+      scores <- do.call(compute_pagerank, c(call, eps = 1e-8, algo = "arpack"))
+      expect_equal(scores$pagerank, right, tolerance = 1e-6)
     }
   })
 
@@ -828,6 +847,8 @@ describe("an ARPACK answer that is no probability vector", {
     expect_silent(check(c(0.4, 0.6), 1e-16))
     expect_silent(check(c(0.4, 0.6), 0.1))
     expect_silent(check(c(-1e-7, 1 + 1e-7), 1e-7))
+    expect_silent(check(c(-1e-7, 1 + 1e-7), 1e-9, tol = 1e-8))
+    expect_error(check(c(-1e-5, 1), 1e-9, tol = 1e-8), "no valid scores")
     expect_silent(check(c(0.4, 0.6), 1e-13, tol = 1e-15))
     expect_silent(check(c(0.3, 0.7), 0.4, tol = 0.5))
     expect_silent(check(c(-3, 4), 9, algo = "prpack"))
