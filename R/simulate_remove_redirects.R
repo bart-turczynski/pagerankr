@@ -22,7 +22,7 @@
   if (.df_has_rows(baseline)) {
     from <- page_key(baseline[["from"]])
     to <- page_key(baseline[["to"]])
-    # As in .build_terminal_map(), incomplete and self rows do not redirect.
+    # As in .fold_signal(), incomplete and self rows do not redirect.
     valid <- !is.na(from) & !is.na(to) & from != to
     matched <- keys %in% from[valid]
     keep <- !(from %in% keys[matched])
@@ -40,11 +40,13 @@
 .check_redirect_removal_404 <- function(removed, remove_keys, keys) {
   dead <- intersect(keys$page(removed), remove_keys)
   if (!length(dead)) return(invisible(NULL))
-  canon <- .simulate_fold_pairs(
-    keys$setting("canonicals_df"), keys$page,
-    keys$fold_rules()$canonical_duplicates
+  canonicals <- keys$pairs(keys$setting("canonicals_df"))
+  rules <- keys$fold_rules()
+  fold <- .fold_signal(
+    canonicals$from, canonicals$to,
+    rules$canonical_duplicates, rules$canonical_loops
   )
-  conflict <- intersect(dead, canon$from)
+  conflict <- intersect(dead, fold$hops$from)
   if (length(conflict)) {
     stop("Remove the conflicting canonical before modeling a 404 for ",
       toString(conflict), ".", call. = FALSE

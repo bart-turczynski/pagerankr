@@ -15,7 +15,9 @@ the exported functions by the same layers.
    (`sf_graph_eligible()`).
 2. **URL folding.** `R/clean_url_columns.R`, `R/canonicalization.R` and
    `R/fold_map.R` key every node through rurl. The canonicalization profile is
-   pinned in `canonical_profile()`; changing it re-keys the graph.
+   pinned in `canonical_profile()`; changing it re-keys the graph. A fold
+   records each hop it kept, dropped or settled: read the way of a page with
+   `.hops_taken()`, don't work it out again.
 3. **Graph preparation.** Redirect and canonical resolution
    (`R/resolve_*.R`, `R/audit_*.R`), edge deduplication and weighting
    (`R/get_unique_edges.R`, `R/aggregate_edges.R`, `R/transform_*.R`,

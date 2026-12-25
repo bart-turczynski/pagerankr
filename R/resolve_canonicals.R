@@ -50,11 +50,8 @@ resolve_canonicals <- function(edge_list_df,
     rules = fold_rules
   )
 
-  resolved <- .apply_map_to_edge_list(
-    edge_list_df,
-    fold$map,
-    edge_from_col,
-    edge_to_col
+  resolved <- .apply_map_to_edges(
+    edge_list_df, fold$map, c(edge_from_col, edge_to_col)
   )
   attr(resolved, "fold_map") <- .fold_map_data_frame(fold)
   resolved
@@ -188,20 +185,6 @@ resolve_folded_urls <- function(urls,
   attr(out, "conflicts") <- fold$conflicts
   attr(out, "ignored_canonicals") <- fold$ignored_canonicals
   out
-}
-
-.apply_map_to_edge_list <- function(edge_list_df,
-                                    map,
-                                    edge_from_col,
-                                    edge_to_col) {
-  resolved <- edge_list_df
-  if (length(map) == 0L) {
-    return(resolved)
-  }
-  for (col_name in c(edge_from_col, edge_to_col)) {
-    resolved[[col_name]] <- .apply_fold_map(resolved[[col_name]], map)
-  }
-  resolved
 }
 
 .fold_map_data_frame <- function(fold) {

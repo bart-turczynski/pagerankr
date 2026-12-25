@@ -174,31 +174,7 @@ describe("compute_pagerank internal defensive helpers", {
 # resolve_redirects.R
 # ---------------------------------------------------------------------------
 
-describe("resolve_redirects internal graph helpers", {
-  it(".resolve_via_graph errors on a bare self-loop when erroring", {
-    expect_error(
-      .resolve_via_graph("A", "A", loops = "error"),
-      "Redirect cycle detected",
-      fixed = TRUE
-    )
-  })
-
-  it(".resolve_via_graph strips a self-loop under prune_loop", {
-    m <- .resolve_via_graph("A", "A", loops = "prune_loop")
-    expect_length(m, 1)
-  })
-
-  it(".format_cycle_path stops when a node has no in-cycle successor", {
-    g <- igraph::graph_from_data_frame(
-      data.frame(from = "A", to = "B"), directed = TRUE
-    )
-    expect_equal(.format_cycle_path(g, c("A", "B")), "A -> B")
-  })
-
-  it(".build_canonical_map returns an empty map for an empty graph", {
-    expect_length(.build_canonical_map(igraph::make_empty_graph(0)), 0)
-  })
-
+describe("resolve_redirects ties", {
   it("most_frequent tie-break keeps the earliest-occurring target", {
     edges <- data.frame(from = "B", to = "C")
     reds <- data.frame(from = c("B", "B"), to = c("Z", "A"))
@@ -429,18 +405,6 @@ describe("aggregate_edges input validation", {
 })
 
 describe("audit_redirects defensive branches", {
-  it(".audit_chain_lengths terminates on a residual cycle", {
-    # Defensive guard: the public path prunes loops before chain analysis, so
-    # a cycle should never reach .audit_chain_lengths. Feed an unbroken 2-cycle
-    # directly to confirm the traversal breaks instead of spinning forever.
-    g <- igraph::graph_from_data_frame(
-      data.frame(from = c("A", "B"), to = c("B", "A")), directed = TRUE
-    )
-    lengths <- .audit_chain_lengths(g)
-    expect_length(lengths, 2)
-    expect_true(all(is.finite(lengths)))
-  })
-
   it(".audit_orphans returns NULL for an empty edge list", {
     audit <- audit_redirects(
       data.frame(from = "A", to = "B"),

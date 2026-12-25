@@ -44,32 +44,58 @@ its new form.}
 \value{
 A list with class \code{"fold_audit"} containing:
 \describe{
-\item{redirects}{The \code{\link[=audit_redirects]{audit_redirects()}} result (or \code{NULL}).}
-\item{canonicals}{The \code{\link[=audit_canonicals]{audit_canonicals()}} result (or \code{NULL}).}
+\item{redirects}{An \code{\link[=audit_redirects]{audit_redirects()}} result (or \code{NULL}), except that
+its loops and chains follow \code{fold_rules}. The chains go along redirects
+only.}
+\item{canonicals}{The same for \code{\link[=audit_canonicals]{audit_canonicals()}}.}
 \item{conflicts}{Data frame of same-source redirect-vs-canonical cases:
-\code{source}, \code{redirect_to}, \code{canonical_to}, \code{disagrees}, \code{resolution}.}
+\code{source}, \code{redirect_to}, \code{canonical_to}, \code{disagrees}, \code{resolution}.
+\code{disagrees} is \code{NA} when a problem leaves one of the two open.}
 \item{ignored_canonicals}{Data frame of canonicals dropped because their
 source also redirects (populated under \code{"redirect_wins"}).}
 \item{conflict_policy}{The rule for \code{conflicts} in effect.}
+\item{problems}{Character vector of the reasons why scoring would stop,
+such as "Scoring would stop: \code{a} maps to \code{b} and \code{c} in
+\code{redirects_df}." Empty when it would not.}
+\item{fold_map}{Data frame of every page that folds, with \code{from}, its
+final page \code{to} and the \code{signal} that folds it, as from
+\code{\link[=build_fold_map]{build_fold_map()}}. \code{to} is \code{NA} for a page that a problem affects.}
 }
 }
 \description{
 Audits how 3xx \strong{redirects} and declared \strong{rel=canonical}
-links combine into a single fold map, surfacing exactly where the two
-signals interact. Wraps \code{\link[=audit_redirects]{audit_redirects()}} and \code{\link[=audit_canonicals]{audit_canonicals()}} for
-the per-signal views and adds the cross-signal tables from
-\code{\link[=build_fold_map]{build_fold_map()}}: same-source disagreements, canonicals ignored because
-their source also redirects, and what the rule for \code{conflicts} decides
-(see \code{\link[=fold_rules]{fold_rules()}}).
+links combine into a single fold map, under the same \code{\link[=fold_rules]{fold_rules()}} that
+\code{\link[=pagerank]{pagerank()}} would get. It shows where every page ends, the pages that both
+redirect and declare a canonical, the canonicals ignored because their
+source also redirects, and every reason why scoring would stop.
 
 Disagreements are never silently resolved -- they are always reported here,
 regardless of which rule decides the winner.
+}
+\details{
+\subsection{Where scoring would stop}{
+
+With the default rules, scoring stops at the first page with several targets
+and at the first loop. The audit goes on. It names every such problem in
+\code{problems} and reports the rest as usual. A page has \code{NA} as its final page
+when a problem names it, or when its way ends at such a page. A problem can
+hide another: whether \code{a} is on a loop can depend on which of its two targets
+you keep. So run the audit again once the listed ones are fixed.
+
+\code{\link[=audit_redirects]{audit_redirects()}} and \code{\link[=audit_canonicals]{audit_canonicals()}} take no rules. They describe the
+file: the first target of each page counts there, and loops are cut.
+}
 }
 \examples{
 redirects <- data.frame(from = "http://a", to = "http://b")
 canonicals <- data.frame(from = "http://a", to = "http://d")
 # a redirects to b but also declares canonical d => disagreement
 audit_fold(redirects, canonicals)
+
+# With the default rules, two targets for one page stop pagerank().
+redirects <- data.frame(from = c("a", "a", "x"), to = c("b", "c", "a"))
+audit_fold(redirects)$problems
+audit_fold(redirects, fold_rules = "lenient")$fold_map
 }
 \seealso{
 \code{\link[=audit_redirects]{audit_redirects()}}, \code{\link[=audit_canonicals]{audit_canonicals()}}, \code{\link[=build_fold_map]{build_fold_map()}}

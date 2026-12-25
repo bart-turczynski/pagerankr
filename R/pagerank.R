@@ -1884,6 +1884,7 @@ pagerank <- function(
 #' truth for TIPR prior folding.
 #'
 #' @return A list with the folded `edge_list_df`, the applied `fold_map`, the
+#'   `fold` it comes from (see `.compose_fold_map()`), the
 #'   `audit_has_redirects` / `audit_has_canonicals` flags, the out-of-scope
 #'   `audit_oos_sources` / `_targets` / `_signals`, `audit_collisions_df`, and
 #'   `leak_sources` / `used_leak_sink`.
@@ -1913,7 +1914,7 @@ pagerank <- function(
   )
   fold_map <- fold$map
   out$fold_map <- fold_map
-  out$fold_signal <- fold$signal
+  out$fold <- fold
 
   if (length(fold$signal) > 0) {
     out$audit_has_redirects <- any(fold$signal == "redirect")
@@ -1948,6 +1949,7 @@ pagerank <- function(
   list(
     edge_list_df = edge_list_df,
     fold_map = character(0),
+    fold = NULL,
     audit_has_redirects = FALSE,
     audit_has_canonicals = FALSE,
     audit_oos_sources = character(0),
@@ -2013,14 +2015,7 @@ pagerank <- function(
       effective_rurl_params = effective_rurl_params
     )
 
-    for (col_name in c("from", "to")) {
-      if (col_name %in% names(edge_list_df)) {
-        edge_list_df[[col_name]] <- .apply_fold_map(
-          edge_list_df[[col_name]],
-          fold_map
-        )
-      }
-    }
+    edge_list_df <- .apply_map_to_edges(edge_list_df, fold_map)
   }
 
   out$edge_list_df <- edge_list_df

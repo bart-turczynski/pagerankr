@@ -252,51 +252,22 @@ filter_links_by_domain <- function(edge_list_df,
 # Keep original authorities for edges and reachable fold targets only.
 # An unrelated redirect can otherwise turn an opaque token into a host
 # just because its target has the same spelling after scheme removal.
-.filter_url_inputs <- function(params, map, signal, fold_rules) {
+.filter_url_inputs <- function(params, fold) {
   candidates <- attr(params, "filter_candidates")
   if (is.null(candidates)) return(params)
   attr(params, "filter_candidates") <- NULL
   keys <- candidates$keys
   originals <- candidates$originals
-  from <- candidates$from
-  to <- candidates$to
-  # Only follow the chosen signal to the terminal actually used by the
-  # scorers. Discarded duplicates and conflicts cannot admit an endpoint.
-  valid <- which(
-    from != to & signal[from] == candidates$signal &
-      map[from] == .apply_fold_map(to, map)
-  )
-  # Distinct first hops can converge on the same terminal. Use the same
-  # duplicate policy as the fold builder before following such a chain.
-  if (anyDuplicated(from[valid])) {
-    selected <- function(kind, policy) {
-      rows <- which(candidates$signal == kind & from != to)
-      if (!length(rows)) return(integer())
-      hops <- data.frame(from = from[rows], to = to[rows])
-      chosen <- .preprocess_redirects(hops, "from", "to", policy)
-      destination <- chosen$to[match(hops$from, chosen$from)]
-      rows[which(hops$to == destination)]
-    }
-    valid <- intersect(valid, c(
-      selected("redirect", fold_rules$duplicates),
-      selected("canonical", fold_rules$canonical_duplicates)
-    ))
-  }
-  if (length(valid)) {
-    # Follow chains without rescanning the crawl or revisiting loops.
-    sources <- unique(from[valid])
-    by_source <- split(valid, match(from[valid], sources))
-    next_source <- match(to, sources)
-    seen <- sources %in% keys
-    frontier <- which(seen)
-    while (length(frontier)) {
-      rows <- unlist(by_source[frontier], use.names = FALSE)
-      next_ids <- unique(next_source[rows])
-      frontier <- next_ids[which(!seen[next_ids])]
-      seen[frontier] <- TRUE
-    }
-    rows <- unlist(by_source[seen], use.names = FALSE)
-    keys <- c(keys, to[rows])
+  if (length(fold$map) > 0L) {
+    # Several rows can state the hop that was taken, each in its own spelling.
+    taken <- .hops_taken(fold, keys)
+    rows <- unlist(lapply(split(taken, taken$signal), function(hops) {
+      which(
+        candidates$signal == hops$signal[1L] &
+          candidates$to == hops$to[match(candidates$from, hops$from)]
+      )
+    }))
+    keys <- c(keys, candidates$to[rows])
     originals <- c(originals, candidates$targets[rows])
   }
   changed <- which(keys != originals)

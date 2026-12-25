@@ -84,6 +84,9 @@ audit_redirects <- function(redirects_df,
 #' @param from_col,to_col Column names in `signal_df`.
 #' @param edge_from_col,edge_to_col Column names in `edge_list_df`.
 #' @param what Label used in validation error messages (e.g. `"redirects_df"`).
+#' @param fold How the signal folds, from `.fold_signal()`, for `n_loops`,
+#'   `loops`, `chains` and `max_chain_length`. By default the first target of
+#'   each page counts and loops are cut, whatever scoring would do.
 #' @return An unclassed list with the audit fields (see [audit_redirects()]).
 #' @noRd
 .audit_signal <- function(signal_df,
@@ -92,7 +95,8 @@ audit_redirects <- function(redirects_df,
                           to_col = "to",
                           edge_from_col = "from",
                           edge_to_col = "to",
-                          what = "redirects_df") {
+                          what = "redirects_df",
+                          fold = NULL) {
   redirects_df <- signal_df
   redirect_from_col <- from_col
   redirect_to_col <- to_col
@@ -119,8 +123,11 @@ audit_redirects <- function(redirects_df,
     return(.audit_empty_result())
   }
 
+  if (is.null(fold)) {
+    fold <- .fold_signal(sources, targets, "first_wins", "prune_loop")
+  }
   .audit_signal_analysis(
-    result, sources, targets, edge_list_df, edge_from_col, edge_to_col
+    result, sources, targets, edge_list_df, edge_from_col, edge_to_col, fold
   )
 }
 
@@ -130,7 +137,7 @@ audit_redirects <- function(redirects_df,
 #' fields in the original order and returns it. Assumes at least one rule.
 #' @noRd
 .audit_signal_analysis <- function(result, sources, targets, edge_list_df,
-                                   edge_from_col, edge_to_col) {
+                                   edge_from_col, edge_to_col, fold) {
   # --- Self-referencing redirects ---
   self_ref_mask <- sources == targets
   result$n_self_refs <- sum(self_ref_mask)
@@ -147,8 +154,8 @@ audit_redirects <- function(redirects_df,
   result$n_conflicts <- conflicts$n_conflicts
   result$conflicts <- conflicts$conflicts
 
-  # --- Loop detection and chain analysis via graph ---
-  graph_res <- .audit_loops_and_chains(clean_sources, clean_targets)
+  # --- Loops and chains, as folding found them ---
+  graph_res <- .audit_loops_and_chains(unique(clean_sources), fold)
   result$n_loops <- graph_res$n_loops
   result$loops <- graph_res$loops
   result$chains <- graph_res$chains
@@ -221,165 +228,53 @@ audit_redirects <- function(redirects_df,
     targets = character(0),
     n_targets = integer(0)
   )
-  if (length(clean_sources) == 0) {
+  several <- .several_targets(clean_sources, clean_targets)
+  if (nrow(several) == 0L) {
     return(list(n_conflicts = 0L, conflicts = empty))
   }
-  pair_key <- paste0(clean_sources, "\t", clean_targets)
-  unique_mask <- !duplicated(pair_key)
-  u_sources <- clean_sources[unique_mask]
-  u_targets <- clean_targets[unique_mask]
-  dup_srcs <- unique(u_sources[duplicated(u_sources)])
-  if (length(dup_srcs) == 0) {
-    return(list(n_conflicts = 0L, conflicts = empty))
-  }
-  conflict_rows <- lapply(dup_srcs, function(src) {
-    tgts <- unique(u_targets[u_sources == src])
-    data.frame(
-      source = src,
-      targets = toString(tgts),
-      n_targets = length(tgts)
-    )
+  conflict_rows <- lapply(.targets_by_page(several), function(tgts) {
+    data.frame(targets = toString(tgts), n_targets = length(tgts))
   })
   list(
-    n_conflicts = length(dup_srcs),
-    conflicts = do.call(rbind, conflict_rows)
-  )
-}
-
-
-#' Empty chain-analysis result for `.audit_loops_and_chains()`
-#' @return list(n_loops, loops, chains, max_chain_length)
-#' @noRd
-.audit_empty_chains <- function() {
-  list(
-    n_loops = 0L,
-    loops = list(),
-    chains = data.frame(
-      from = character(0), to_final = character(0),
-      chain_length = integer(0),
-      in_loop = logical(0)
-    ),
-    max_chain_length = 0L
-  )
-}
-
-
-#' Loop detection and chain analysis for `.audit_signal()`
-#' @return list(n_loops, loops, chains, max_chain_length)
-#' @noRd
-.audit_loops_and_chains <- function(clean_sources, clean_targets) {
-  if (length(clean_sources) == 0) {
-    return(.audit_empty_chains())
-  }
-
-  # Deduplicate for graph building (take first occurrence per source)
-  dedup_mask <- !duplicated(clean_sources)
-  g_sources <- clean_sources[dedup_mask]
-  g_targets <- clean_targets[dedup_mask]
-
-  g <- igraph::graph_from_data_frame(
-    data.frame(from = g_sources, to = g_targets),
-    directed = TRUE
-  )
-
-  # Loops via SCCs
-  scc <- igraph::components(g, mode = "strong")
-  loop_scc_ids <- which(scc$csize > 1)
-  loop_paths <- .audit_loop_paths(g, scc, loop_scc_ids)
-
-  # Chain analysis: use a graph with loops pruned so traversal terminates
-  g_clean <- .audit_prune_loops(g, scc, loop_scc_ids)
-  canonical <- .build_canonical_map(g_clean)
-  chain_lengths <- .audit_chain_lengths(g_clean)
-
-  # Only report source URLs (those in the original redirect from column)
-  unique_sources <- unique(g_sources)
-  chains_df <- data.frame(
-    from = unique_sources,
-    to_final = unname(canonical[unique_sources]),
-    chain_length = unname(chain_lengths[unique_sources])
-  )
-  loop_members <- .audit_loop_members(g, scc, loop_scc_ids)
-  chains_df$in_loop <- chains_df$from %in% loop_members
-
-  list(
-    n_loops = length(loop_paths),
-    loops = loop_paths,
-    chains = chains_df,
-    max_chain_length = max(chains_df$chain_length, 0L)
-  )
-}
-
-
-#' Format cycle paths for each strongly-connected component
-#' @noRd
-.audit_loop_paths <- function(g, scc, loop_scc_ids) {
-  loop_paths <- list()
-  for (scc_id in loop_scc_ids) {
-    cycle_verts <- igraph::V(g)[scc$membership == scc_id]
-    cycle_names <- igraph::V(g)$name[cycle_verts]
-    path_str <- .format_cycle_path(g, cycle_names)
-    loop_paths <- c(loop_paths, list(path_str))
-  }
-  loop_paths
-}
-
-
-#' Prune within-loop edges so chain traversal terminates
-#' @noRd
-.audit_prune_loops <- function(g, scc, loop_scc_ids) {
-  g_clean <- g
-  for (scc_id in loop_scc_ids) {
-    loop_verts <- igraph::V(g_clean)[scc$membership == scc_id]
-    loop_names <- igraph::V(g_clean)$name[loop_verts]
-    edges_to_rm <- igraph::E(g_clean)[.inc(loop_verts)]
-    el <- igraph::ends(g_clean, edges_to_rm)
-    within <- el[, 1] %in% loop_names & el[, 2] %in% loop_names
-    if (any(within)) {
-      g_clean <- igraph::delete_edges(g_clean, edges_to_rm[within])
-    }
-  }
-  g_clean
-}
-
-
-#' Compute chain lengths (hop counts) via forward traversal
-#' @noRd
-.audit_chain_lengths <- function(g_clean) {
-  vnames <- igraph::V(g_clean)$name
-  out_list <- igraph::as_adj_list(g_clean, mode = "out")
-  chain_lengths <- rep(0L, length(vnames))
-  names(chain_lengths) <- vnames
-
-  for (i in seq_along(vnames)) {
-    hops <- 0L
-    current <- i
-    visited <- integer(0)
-    while (TRUE) {
-      out_n <- out_list[[current]]
-      if (length(out_n) == 0) break
-      visited <- c(visited, current)
-      current <- as.integer(out_n[1])
-      if (current %in% visited) break # safety
-      hops <- hops + 1L
-    }
-    chain_lengths[i] <- hops
-  }
-  chain_lengths
-}
-
-
-#' Collect the names of all vertices that belong to a loop
-#' @noRd
-.audit_loop_members <- function(g, scc, loop_scc_ids) {
-  loop_members <- character(0)
-  for (scc_id in loop_scc_ids) {
-    loop_members <- c(
-      loop_members,
-      igraph::V(g)$name[scc$membership == scc_id]
+    n_conflicts = length(conflict_rows),
+    conflicts = data.frame(
+      source = names(conflict_rows), do.call(rbind, unname(conflict_rows))
     )
-  }
-  loop_members
+  )
+}
+
+
+#' The targets of every page in `.several_targets()`, in a list named by page
+#' @noRd
+.targets_by_page <- function(several) {
+  split(several$to, factor(several$from, levels = unique(several$from)))
+}
+
+
+#' Loops and chains for `.audit_signal()`
+#' @param pages The pages with a rule.
+#' @param fold From `.fold_signal()`. A page that ends at one of its `open`
+#'   pages gets no final page and no chain length.
+#' @return list(n_loops, loops, chains, max_chain_length)
+#' @noRd
+.audit_loops_and_chains <- function(pages, fold) {
+  at <- match(pages, names(fold$map))
+  to_final <- .leave_open(
+    stats::setNames(.apply_fold_map(pages, fold$map), pages), fold$open
+  )
+  chain_length <- unname(fold$n_hops)[at]
+  chain_length[is.na(at)] <- 0L
+  chain_length[is.na(to_final)] <- NA_integer_
+  loops <- unique(stats::na.omit(fold$hops$loop))
+  list(
+    n_loops = length(loops),
+    loops = lapply(sort(loops), .loop_path, hops = fold$hops),
+    chains = data.frame(
+      from = pages, to_final = unname(to_final), chain_length = chain_length,
+      in_loop = pages %in% fold$hops$from[!is.na(fold$hops$loop)]
+    ),
+    max_chain_length = max(chain_length, 0L, na.rm = TRUE)
+  )
 }
 
 
@@ -412,44 +307,41 @@ audit_redirects <- function(redirects_df,
 
 #' @export
 print.redirect_audit <- function(x, ...) {
-  cat("=== Redirect Audit Report ===\n\n")
+  .print_signal_audit(x, "Redirect", "redirects")
+}
+
+
+#' Print the audit of one signal
+#' @param title,rules What the signal and its rules are called.
+#' @noRd
+.print_signal_audit <- function(x, title, rules) {
+  count <- function(label, n) cat(formatC(label, width = -32L), n, "\n")
+  section <- function(name, table) {
+    cat("\n---", name, "---\n")
+    print(table, row.names = FALSE)
+  }
+  cat("===", title, "Audit Report ===\n\n")
   cat("Total rules (after NA removal):", x$n_rules, "\n")
-  cat("Self-referencing redirects:     ", x$n_self_refs, "\n")
-  cat("Conflicting sources:            ", x$n_conflicts, "\n")
-  cat("Redirect loops:                 ", x$n_loops, "\n")
-  cat("Max chain length:               ", x$max_chain_length, "\n")
+  count(paste0("Self-referencing ", rules, ":"), x$n_self_refs)
+  count("Conflicting sources:", x$n_conflicts)
+  count(paste(title, "loops:"), x$n_loops)
+  count("Max chain length:", x$max_chain_length)
 
   if (x$n_self_refs > 0) {
-    cat("\n--- Self-referencing redirects ---\n")
-    print(x$self_refs, row.names = FALSE)
+    section(paste("Self-referencing", rules), x$self_refs)
   }
-
-  if (x$n_conflicts > 0) {
-    cat("\n--- Conflicting sources ---\n")
-    print(x$conflicts, row.names = FALSE)
-  }
-
+  if (x$n_conflicts > 0) section("Conflicting sources", x$conflicts)
   if (x$n_loops > 0) {
     cat("\n--- Loops ---\n")
-    for (i in seq_along(x$loops)) {
-      cat("  ", x$loops[[i]], "\n")
-    }
+    for (path in x$loops) cat("  ", path, "\n")
   }
-
-  if (!is.null(x$orphaned_redirects) && nrow(x$orphaned_redirects) > 0) {
+  if (.df_has_rows(x$orphaned_redirects)) {
     cat(
-      "\nOrphaned redirects (not in edge list):",
+      "\nOrphaned", rules, "(not in edge list):",
       nrow(x$orphaned_redirects), "\n"
     )
   }
-
-  if (nrow(x$chains) > 0) {
-    long <- x$chains[x$chains$chain_length > 1, , drop = FALSE]
-    if (nrow(long) > 0) {
-      cat("\n--- Long chains (>1 hop) ---\n")
-      print(long, row.names = FALSE)
-    }
-  }
-
+  long <- x$chains[which(x$chains$chain_length > 1), , drop = FALSE]
+  if (nrow(long) > 0) section("Long chains (>1 hop)", long)
   invisible(x)
 }

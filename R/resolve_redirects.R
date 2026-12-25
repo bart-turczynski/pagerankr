@@ -107,36 +107,14 @@ resolve_redirects <- function(edge_list_df,
     return(edge_list_df)
   }
 
-  # Filter out NA values and self-referencing redirects (from == to).
-  redirects_df <- .clean_redirect_pairs(
-    redirects_df, redirect_from_col, redirect_to_col
+  fold <- .fold_signal(
+    redirects_df[[redirect_from_col]], redirects_df[[redirect_to_col]],
+    duplicates = fold_rules$duplicates, loops = fold_rules$loops
   )
-
-  # --- Preprocess: handle conflicting redirects ---
-  redirect_sources <- as.character(redirects_df[[redirect_from_col]])
-  redirect_targets <- as.character(redirects_df[[redirect_to_col]])
-
-  valid_redirect_indices <- !is.na(redirect_sources) & !is.na(redirect_targets)
-  redirect_sources <- redirect_sources[valid_redirect_indices]
-  redirect_targets <- redirect_targets[valid_redirect_indices]
-
-  if (length(redirect_sources) == 0) {
-    return(edge_list_df)
-  }
-
-  # --- Build canonical redirect map via the neutral signal-agnostic builder ---
-  canonical_map <- .build_terminal_map(
-    redirect_sources, redirect_targets,
-    duplicates = fold_rules$duplicates,
-    loops = fold_rules$loops
+  .apply_map_to_edges(
+    edge_list_df, fold$map,
+    intersect(c(edge_from_col, edge_to_col), names(edge_list_df))
   )
-
-  if (length(canonical_map) == 0) {
-    return(edge_list_df)
-  }
-
-  # --- Apply map to edge list (vectorized) ---
-  .apply_map_to_edges(edge_list_df, canonical_map, edge_from_col, edge_to_col)
 }
 
 
@@ -173,100 +151,166 @@ resolve_redirects <- function(edge_list_df,
 }
 
 
-#' Drop NA and self-referencing redirect rows
+#' Replace the pages in columns of an edge list by their final pages
 #'
-#' Removes rows where either endpoint is NA, then removes self-references
-#' (from == to, compared as characters).
+#' With an empty map nothing changes, not even a factor column.
 #' @noRd
-.clean_redirect_pairs <- function(redirects_df, redirect_from_col,
-                                  redirect_to_col) {
-  na_mask <- !is.na(redirects_df[[redirect_from_col]]) &
-    !is.na(redirects_df[[redirect_to_col]])
-  redirects_df <- redirects_df[na_mask, , drop = FALSE]
-
-  if (nrow(redirects_df) > 0) {
-    self_ref <- as.character(redirects_df[[redirect_from_col]]) ==
-      as.character(redirects_df[[redirect_to_col]])
-    redirects_df <- redirects_df[!self_ref, , drop = FALSE]
+.apply_map_to_edges <- function(edge_list_df, map,
+                                cols = .url_cols_of(edge_list_df)) {
+  if (length(map) == 0L) {
+    return(edge_list_df)
   }
-
-  redirects_df
+  for (col in cols) {
+    edge_list_df[[col]] <- .apply_fold_map(edge_list_df[[col]], map)
+  }
+  edge_list_df
 }
 
 
-#' Apply a canonical map to the edge-list source/target columns
+# --- Internal: fold one signal, redirects or canonicals ---
+
+#' Fold one signal and keep how it was done
 #'
-#' Vectorized replacement of both edge columns (when present) via
-#' `.apply_fold_map()`.
-#' @noRd
-.apply_map_to_edges <- function(edge_list_df, canonical_map,
-                                edge_from_col, edge_to_col) {
-  resolved_edge_list <- edge_list_df
-
-  for (col_name in c(edge_from_col, edge_to_col)) {
-    if (col_name %in% names(resolved_edge_list)) {
-      resolved_edge_list[[col_name]] <- .apply_fold_map(
-        resolved_edge_list[[col_name]], canonical_map
-      )
-    }
-  }
-
-  resolved_edge_list
-}
-
-
-# --- Internal: neutral, signal-agnostic terminal-map builder ---
-
-#' Build a terminal fold map from raw (from, to) pairs of any URL signal
+#' Knows nothing of whether the pairs are redirects or canonicals. Rows with an
+#' NA and rows from a page to itself don't fold. `duplicates` then leaves each
+#' page one target, `loops` cuts the loops, and every page follows what is left
+#' to its end.
 #'
-#' This is the reusable graph machinery shared by redirect resolution and
-#' canonical folding. It is deliberately signal-agnostic: it knows nothing
-#' about whether the pairs are 3xx redirects or declared rel=canonicals. Given
-#' source/target vectors it strips NAs and self-references, applies the chosen
-#' duplicate-source policy via `.preprocess_redirects()`, then resolves chains
-#' and cycles to terminal destinations via `.resolve_via_graph()`.
-#'
-#' @param from Character vector of source URLs.
-#' @param to Character vector of target URLs.
+#' @param from,to The source and target of each rule.
 #' @param duplicates,loops One choice each, as in [fold_rules()].
-#' @return A named character vector mapping every reachable source URL to its
-#'   final terminal destination. Entries where a URL maps to itself are
-#'   retained (callers filter via `.apply_fold_map()` / `match()`). Returns an
-#'   empty named vector when there are no effective rules.
+#' @param report Whether to go on where a rule would stop, for [audit_fold()].
+#'   The pages concerned get no target then, and are listed in `open`.
+#' @return A list:
+#'   \describe{
+#'     \item{map}{The final page of every page in the rules, named by the page.
+#'       Pages that stay as they are are in it. Apply it with
+#'       `.apply_fold_map()`.}
+#'     \item{n_hops}{How many hops lead there, with the same names.}
+#'     \item{hops}{A row for every page that still has a target once
+#'       `duplicates` has chosen: `from`, `to`, `loop` (the number of the loop
+#'       the hop is part of, `NA` outside loops) and `kept` (`FALSE` where
+#'       `loops` cut it).}
+#'     \item{duplicates}{The pages with several targets, as `from` and `to`,
+#'       with a row for every target.}
+#'     \item{open}{The pages a rule would have stopped at. Always empty without
+#'       `report`.}
+#'   }
 #' @noRd
-.build_terminal_map <- function(from, to,
-                                duplicates = "strict",
-                                loops = "error") {
+.fold_signal <- function(from, to, duplicates = "strict", loops = "error",
+                         report = FALSE) {
   from <- as.character(from)
   to <- as.character(to)
+  use <- which(!is.na(from) & !is.na(to) & from != to)
+  pairs <- data.frame(from = from[use], to = to[use])
 
-  valid <- !is.na(from) & !is.na(to)
-  from <- from[valid]
-  to <- to[valid]
-
-  if (length(from) == 0) {
-    return(stats::setNames(character(0), character(0)))
-  }
-
-  # Drop self-references (no-op folds, e.g. self-canonicals / self-redirects).
-  self_ref <- from == to
-  from <- from[!self_ref]
-  to <- to[!self_ref]
-
-  if (length(from) == 0) {
-    return(stats::setNames(character(0), character(0)))
-  }
-
-  clean_df <- data.frame(from = from, to = to)
-  clean_df <- .preprocess_redirects(clean_df, "from", "to",
-    policy = duplicates
+  several <- .several_targets(pairs$from, pairs$to)
+  strict <- duplicates %in% .strict_duplicates
+  pairs <- .preprocess_redirects(
+    pairs, "from", "to", unique(several$from),
+    policy = if (report && strict) "prune_source" else duplicates
   )
+  hops <- .settle_loops(pairs$from, pairs$to, loops, report)
+  end <- .follow_hops(hops)
+  list(
+    map = end$page,
+    n_hops = end$n_hops,
+    hops = hops,
+    duplicates = several,
+    open = c(
+      if (report && strict) unique(several$from),
+      if (report && loops == "error") hops$from[!is.na(hops$loop)]
+    )
+  )
+}
 
-  if (nrow(clean_df) == 0) {
-    return(stats::setNames(character(0), character(0)))
+
+#' The pages with several targets, with a row for every target
+#'
+#' The page whose second target comes first is first.
+#' @noRd
+.several_targets <- function(from, to) {
+  repeated <- from %in% from[duplicated(from)]
+  pairs <- unique(data.frame(from = from[repeated], to = to[repeated]))
+  many <- unique(pairs$from[duplicated(pairs$from)])
+  pairs <- pairs[pairs$from %in% many, , drop = FALSE]
+  pairs <- pairs[order(match(pairs$from, many)), , drop = FALSE]
+  row.names(pairs) <- NULL
+  pairs
+}
+
+
+#' Find the loops and cut them as the rule says
+#'
+#' @param from,to One hop per page, so a loop is a plain circle of pages.
+#' @param loops,report See `.fold_signal()`. With `report`, `"error"` cuts a
+#'   loop as `"prune_loop"` does.
+#' @return The `hops` of `.fold_signal()`.
+#' @noRd
+.settle_loops <- function(from, to, loops, report = FALSE) {
+  hops <- data.frame(from = from, to = to)
+  pages <- unique(c(from, to))
+  g <- igraph::graph_from_data_frame(hops, directed = TRUE)
+  part <- unname(igraph::components(g, mode = "strong")$membership)
+  part_from <- part[match(from, pages)]
+  in_loop <- part_from == part[match(to, pages)]
+  hops$loop <- match(part_from, sort(unique(part_from[in_loop])))
+  hops$kept <- !in_loop
+  if (!any(in_loop)) {
+    return(hops)
   }
 
-  .resolve_via_graph(clean_df$from, clean_df$to, loops = loops)
+  if (loops == "error" && !report) {
+    stop("Redirect cycle detected: ", .loop_path(hops, 1L), call. = FALSE)
+  }
+  if (loops == "break_arrow") {
+    # The page of the loop that most redirects point to, from outside the loop
+    # too, keeps its place, the first one on a tie. Only its own hop goes.
+    n_in <- tabulate(match(to, from), length(from))
+    by_loop <- order(hops$loop, -n_in)
+    end <- by_loop[!duplicated(hops$loop[by_loop])]
+    hops$kept <- !(seq_along(from) %in% end[in_loop[end]])
+  }
+  hops
+}
+
+
+#' Write out a loop, from its first page back to it: a -> b -> a
+#' @param hops From `.settle_loops()`.
+#' @param loop The number of the loop.
+#' @noRd
+.loop_path <- function(hops, loop) {
+  hops <- hops[hops$loop %in% loop, , drop = FALSE]
+  at <- 1L
+  while (length(at) < nrow(hops)) {
+    at <- c(at, match(hops$to[at[length(at)]], hops$from))
+  }
+  paste(hops$from[c(at, 1L)], collapse = " -> ")
+}
+
+
+#' Follow the kept hops of every page to the end
+#'
+#' @param hops From `.settle_loops()`: one hop per page and no loop left.
+#' @return A list of two vectors named by page: `page`, the last page, and
+#'   `n_hops`, the number of hops to it.
+#' @noRd
+.follow_hops <- function(hops) {
+  pages <- unique(c(hops$from, hops$to))
+  hops <- hops[hops$kept, , drop = FALSE]
+  ahead <- seq_along(pages)
+  ahead[match(hops$from, pages)] <- match(hops$to, pages)
+  n_hops <- as.integer(ahead != seq_along(pages))
+  # Each round doubles how far `ahead` looks, so this many reach any end.
+  for (round in seq_len(ceiling(log2(length(pages) + 1)))) {
+    more <- n_hops[ahead]
+    if (!any(more > 0L)) break
+    n_hops <- n_hops + more
+    ahead <- ahead[ahead]
+  }
+  list(
+    page = stats::setNames(pages[ahead], pages),
+    n_hops = stats::setNames(n_hops, pages)
+  )
 }
 
 
@@ -279,7 +323,7 @@ resolve_redirects <- function(edge_list_df,
 #'
 #' @param urls Character vector (or coercible) of URLs to fold.
 #' @param map Named character vector (source -> representative), e.g. from
-#'   `.build_terminal_map()` or `.compose_fold_map()`.
+#'   `.fold_signal()` or `.compose_fold_map()`.
 #' @return Character vector the same length as `urls`, with mapped entries
 #'   replaced and original NAs preserved.
 #' @noRd
@@ -295,271 +339,31 @@ resolve_redirects <- function(edge_list_df,
 }
 
 
-# --- Internal: graph-based redirect resolution ---
-
-#' Resolve redirects using igraph and SCC-based loop detection
-#'
-#' Builds a directed graph from redirect pairs, detects loops via strongly
-#' connected components, applies the chosen rule for loops, then
-#' traverses the resulting DAG to produce a canonical redirect map.
-#'
-#' @param from Character vector of redirect sources.
-#' @param to Character vector of redirect targets.
-#' @param loops One of "error", "prune_loop", "break_arrow".
-#' @return Named character vector mapping every reachable URL to its final
-#'   resolved destination.
-#' @noRd
-.resolve_via_graph <- function(from, to, loops = "error") {
-  # Build redirect graph
-  redirect_edges <- data.frame(from = from, to = to)
-  g <- igraph::graph_from_data_frame(redirect_edges, directed = TRUE)
-
-  # --- Detect loops via SCCs ---
-  scc <- igraph::components(g, mode = "strong")
-  # SCCs of size > 1 are cycles; also check self-loops
-  loop_sccs <- which(scc$csize > 1)
-  self_loop_eids <- which(igraph::which_loop(g))
-  has_self_loops <- length(self_loop_eids) > 0
-  has_loops <- length(loop_sccs) > 0 || has_self_loops
-
-  if (has_loops) {
-    if (loops == "error") {
-      # Report the first cycle found
-      if (length(loop_sccs) > 0) {
-        first_scc_id <- loop_sccs[1]
-        cycle_verts <- igraph::V(g)[scc$membership == first_scc_id]
-        cycle_names <- igraph::V(g)$name[cycle_verts]
-        # Build a readable cycle path
-        cycle_path <- .format_cycle_path(g, cycle_names)
-        stop("Redirect cycle detected: ", cycle_path, call. = FALSE)
-      } else {
-        # Self-loop only
-        sl_ends <- igraph::ends(g, self_loop_eids[1])
-        sl_name <- sl_ends[1, 1]
-        stop("Redirect cycle detected: ", sl_name, " -> ", sl_name,
-          call. = FALSE
-        )
-      }
-    }
-
-    # Remove self-loops first (they should have been filtered, but belt &
-    # suspenders)
-    if (has_self_loops) {
-      g <- igraph::delete_edges(g, self_loop_eids)
-    }
-
-    if (loops == "prune_loop") {
-      g <- .prune_loop_edges(g, scc, loop_sccs)
-    } else if (loops == "break_arrow") {
-      g <- .break_arrow_loops(g, scc, loop_sccs)
-    }
-  }
-
-  # --- Build canonical map by traversing the DAG ---
-  .build_canonical_map(g)
-}
-
-
-#' Format a readable cycle path from SCC vertices
-#' @noRd
-.format_cycle_path <- function(g, cycle_names) {
-  # Walk from the first cycle vertex following edges within the SCC
-  # to produce a readable A -> B -> C -> A path
-  visited <- character(0)
-  current <- cycle_names[1]
-  path <- current
-
-  for (i in seq_along(cycle_names)) {
-    neighbors <- igraph::neighbors(g, current, mode = "out")
-    next_in_cycle <- intersect(igraph::V(g)$name[neighbors], cycle_names)
-    # Pick a neighbor we haven't visited yet, or the first one to close cycle
-    unvisited <- setdiff(next_in_cycle, path)
-    if (length(unvisited) > 0) {
-      current <- unvisited[1]
-      path <- c(path, current)
-    } else if (length(next_in_cycle) > 0) {
-      # Close the cycle
-      path <- c(path, next_in_cycle[1])
-      break
-    } else {
-      break
-    }
-  }
-
-  paste(path, collapse = " -> ")
-}
-
-
-#' Remove all edges within SCC loops
-#' @noRd
-.prune_loop_edges <- function(g, scc, loop_sccs) {
-  for (scc_id in loop_sccs) {
-    loop_verts <- igraph::V(g)[scc$membership == scc_id]
-    loop_names <- igraph::V(g)$name[loop_verts]
-    # Remove all edges where both endpoints are in this SCC
-    edges_to_remove <- igraph::E(g)[.inc(loop_verts)] # nolint
-    # Filter to only edges fully within the SCC (not edges leaving/entering)
-    el <- igraph::ends(g, edges_to_remove)
-    within_scc <- el[, 1] %in% loop_names & el[, 2] %in% loop_names
-    g <- igraph::delete_edges(g, edges_to_remove[within_scc])
-  }
-  g
-}
-
-
-#' Break loops by keeping the highest in-degree node as a sink
-#' @noRd
-.break_arrow_loops <- function(g, scc, loop_sccs) {
-  for (scc_id in loop_sccs) {
-    loop_verts <- igraph::V(g)[scc$membership == scc_id]
-    loop_names <- igraph::V(g)$name[loop_verts]
-
-    # Pick the cycle node with the highest GLOBAL in-degree as the sink -- this
-    # counts inbound edges from outside the cycle too, so the most-redirected-to
-    # page becomes the canonical destination (in a bare cycle every within-cycle
-    # in-degree is 1, so external inbound is the meaningful tie-breaker; ties
-    # fall back to first vertex order). Behavior asserted in
-    # test-resolve_redirects.R "break_arrow with asymmetric in-degree".
-    in_deg <- igraph::degree(g, v = loop_verts, mode = "in")
-    sink_idx <- which.max(in_deg)
-    sink_name <- loop_names[sink_idx]
-
-    # Remove outgoing edges FROM the sink that stay within the SCC
-    out_edges <- igraph::E(g)[.from(igraph::V(g)[sink_name])] # nolint
-    el <- igraph::ends(g, out_edges)
-    within_scc <- el[, 2] %in% loop_names
-    g <- igraph::delete_edges(g, out_edges[within_scc])
-  }
-  g
-}
-
-
-#' Build a canonical URL map by traversing the redirect graph
-#'
-#' For every vertex, follow outgoing edges until a terminal vertex (one with
-#' no outgoing edges in the redirect graph, i.e. a final destination) is
-#' reached. Returns a named vector: source -> final_destination.
-#' @noRd
-.build_canonical_map <- function(g) {
-  vnames <- igraph::V(g)$name
-  n <- length(vnames)
-
-  if (n == 0) {
-    return(stats::setNames(character(0), character(0)))
-  }
-
-  # Pre-compute adjacency for speed: for each vertex, its single out-neighbor
-  # (redirect graphs should have out-degree <= 1 per vertex after dedup)
-  out_list <- igraph::as_adj_list(g, mode = "out")
-
-  # Map vertex names to indices for fast lookup
-  name_to_idx <- stats::setNames(seq_len(n), vnames)
-
-  resolved <- rep(NA_character_, n)
-
-  # Iterative traversal with memoization
-  for (i in seq_len(n)) {
-    if (is.na(resolved[i])) {
-      resolved <- .fold_chain_from(i, resolved, out_list, vnames)
-    }
-  }
-
-  # Return map: only include entries where a redirect actually changes the URL
-  # (source vertices from the original redirect data)
-  canonical <- stats::setNames(resolved, vnames)
-  # Keep all entries -- the caller filters by match()
-  canonical
-}
-
-
-#' Walk one redirect chain to its terminal and fold it into `resolved`
-#'
-#' Follows outgoing edges from `start` (out-degree <= 1 after loop handling)
-#' until reaching an already-resolved node, a terminal node, or -- defensively
-#' -- a re-encountered node (which would indicate a cycle that should be
-#' impossible here). Every visited source in the chain is then set to the
-#' terminal destination. Returns the updated `resolved` vector.
-#' @noRd
-.fold_chain_from <- function(start, resolved, out_list, vnames) {
-  chain <- integer(0)
-  current <- start
-
-  while (TRUE) {
-    if (!is.na(resolved[current])) {
-      # Already resolved: apply to whole chain
-      return(.assign_chain(resolved, chain, resolved[current]))
-    }
-
-    if (current %in% chain) {
-      # Defensive: a cycle reached this traversal, which should be impossible
-      # given the out-degree <= 1 invariant plus the rule for loops in
-      # .resolve_via_graph. Break rather than spin forever -- resolve the
-      # chain to the re-encountered node so callers get a usable map instead
-      # of a silent hang. Mirrors the guard in audit_redirects.R's traversal.
-      return(.assign_chain(resolved, chain, vnames[current]))
-    }
-
-    chain <- c(chain, current)
-    out_neighbors <- out_list[[current]]
-    if (length(out_neighbors) == 0) {
-      # Terminal node
-      return(.assign_chain(resolved, chain, vnames[current]))
-    }
-
-    # Follow the first (and ideally only) outgoing edge
-    current <- as.integer(out_neighbors[1])
-  }
-}
-
-
-#' Assign a terminal destination to every index in a redirect chain
-#' @noRd
-.assign_chain <- function(resolved, chain, final) {
-  for (ci in chain) resolved[ci] <- final
-  resolved
-}
-
-
 # --- Internal: preprocess conflicting redirects ---
 
 #' Preprocess redirects to handle conflicting sources
 #'
-#' Given a two-column data frame of (from, to) redirect pairs (already cleaned
-#' of NAs and self-refs), detect conflicting sources and apply the chosen
-#' policy.
+#' Leaves one row per source of a two-column data frame of (from, to) redirect
+#' pairs, already cleaned of NAs and self-refs.
 #'
 #' @param redirects_df Data frame with columns named by `from_col` and `to_col`.
 #' @param from_col Character, name of the source column.
 #' @param to_col Character, name of the target column.
+#' @param conflicting_sources The sources with several distinct targets.
 #' @param policy One of "strict", "first_wins", "last_wins", "most_frequent",
-#'   "prune_source", "resolve_if_consistent".
+#'   "prune_source", "resolve_if_consistent", for those sources.
 #' @return A deduplicated data frame where each source maps to exactly one
 #'   target.
 #' @noRd
 .preprocess_redirects <- function(redirects_df, from_col, to_col,
-                                  policy = "strict") {
+                                  conflicting_sources, policy = "strict") {
   sources <- redirects_df[[from_col]]
-  targets <- redirects_df[[to_col]]
-
-  # --- Detect conflicting sources ---
-  # A source is "conflicting" if it has >1 distinct target
-  src_target_pairs <- paste0(sources, "\t", targets)
-  unique_pairs_df <- redirects_df[!duplicated(src_target_pairs), , drop = FALSE]
-  dup_sources <- unique_pairs_df[[from_col]][
-    duplicated(unique_pairs_df[[from_col]])
-  ]
-  conflicting_sources <- unique(dup_sources)
-
-  # No conflicts: just deduplicate exact duplicates and return
-
-  if (length(conflicting_sources) == 0) {
-    return(unique_pairs_df)
+  if (length(conflicting_sources) == 0L) {
+    return(redirects_df[!duplicated(sources), , drop = FALSE])
   }
-
-  # --- Apply policy ---
   .apply_redirect_conflict_policy(
     redirects_df, from_col, to_col, policy,
-    sources, targets, conflicting_sources
+    sources, redirects_df[[to_col]], conflicting_sources
   )
 }
 

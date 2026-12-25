@@ -326,16 +326,17 @@ simulate_changes <- function(edge_list_df,
   }
 
   endpoints <- function(df) {
-    c(as.character(df[["from"]]), as.character(df[["to"]]))
+    keys$page(unique(c(as.character(df[["from"]]), as.character(df[["to"]]))))
   }
-  nodes <- keys$page(unique(c(endpoints(edges), endpoints(added))))
+  crawled <- endpoints(edges)
+  nodes <- c(crawled, endpoints(added))
   missing_remove <- missing_remove & !remove_keys %in% nodes
   missing_redirect <- missing_redirect & !redirect_keys %in% nodes
 
   # A fold can introduce a removed page before vids projects the result.
   # Its intermediate targets can also feed a redirect without a direct edge.
   if (any(missing_remove) || any(missing_redirect)) {
-    inputs <- .simulate_fold_inputs(nodes, redirects, keys)
+    inputs <- .simulate_fold_inputs(crawled, nodes, redirects, keys)
     missing_remove <- missing_remove & !remove_keys %in% inputs$nodes
     missing_redirect <- missing_redirect & !redirect_keys %in% inputs$sources
   }
@@ -358,58 +359,35 @@ simulate_changes <- function(edge_list_df,
 }
 
 
-# Keep usable one-hop pairs so intermediate targets survive chain resolution.
-# Match .build_terminal_map() before considering overrides or forwarding.
-.simulate_fold_pairs <- function(df, key, duplicates) {
-  if (!.df_has_rows(df)) {
-    return(data.frame(from = character(), to = character()))
-  }
-  from <- key(df[["from"]])
-  to <- key(df[["to"]])
-  keep <- !is.na(from) & !is.na(to) & from != to
-  .preprocess_redirects(
-    data.frame(from = from[keep], to = to[keep]), "from", "to",
-    policy = duplicates
-  )
-}
-
-.simulate_fold_inputs <- function(nodes, redirects, keys) {
-  setting <- keys$setting
+#' The pages that folding adds to the graph of either model
+#'
+#' Only folds reachable from a real endpoint create graph nodes. Priors can
+#' also feed redirects, even when unmatched priors are not injected.
+#' @param crawled,nodes The pages on links before and after the change.
+#' @param redirects The redirects after the change.
+#' @param keys From `.simulate_identity()`.
+#' @return A list: `nodes`, the pages that can be in a graph, and `sources`,
+#'   those a redirect can start from.
+#' @noRd
+.simulate_fold_inputs <- function(crawled, nodes, redirects, keys) {
   rules <- keys$fold_rules()
-  baseline <- .simulate_fold_pairs(
-    setting("redirects_df"), keys$page, rules$duplicates
-  )
-  proposed <- .simulate_fold_pairs(redirects, keys$page, rules$duplicates)
-  canon <- .simulate_fold_pairs(
-    setting("canonicals_df"), keys$page, rules$canonical_duplicates
-  )
-  prior <- setting("prior_df")
+  canonicals <- keys$pairs(keys$setting("canonicals_df"))
+  fold <- function(redirects) {
+    .compose_fold_map(keys$pairs(redirects), canonicals, rules = rules)
+  }
+  before <- fold(keys$setting("redirects_df"))
+  after <- fold(redirects)
+  prior <- keys$setting("prior_df")
   prior_urls <- keys$page(prior[["url"]])
-  if (rules$conflicts == "canonical_wins") {
-    proposed <- proposed[!proposed$from %in% canon$from, ]
-  } else {
-    canon <- canon[!canon$from %in% proposed$from, ]
-  }
-  pairs <- rbind(proposed, canon)
-  # Only folds reachable from a real endpoint create graph nodes. Priors
-  # can also feed redirects, even when unmatched priors are not injected.
-  successor <- match(pairs$to, pairs$from, nomatch = 0L)
-  follow <- function(roots) {
-    reached <- pairs$from %in% roots
-    front <- which(reached)
-    while (length(front)) {
-      front <- successor[front]
-      front <- front[front != 0L]
-      front <- front[!reached[front]]
-      reached[front] <- TRUE
-    }
-    pairs$to[reached]
-  }
-  folded <- follow(nodes)
-  weighted <- c(prior_urls, follow(prior_urls))
+
+  folded <- c(.hops_taken(before, crawled)$to, .hops_taken(after, nodes)$to)
+  weighted <- c(
+    prior_urls, .hops_taken(before, prior_urls)$to,
+    .hops_taken(after, prior_urls)$to
+  )
   list(
     nodes = c(folded, if (keys$prior_rules()$inject_unmatched) weighted),
-    sources = c(baseline$from, folded, weighted)
+    sources = c(before$redirects$hops$from, folded, weighted)
   )
 }
 
@@ -420,8 +398,9 @@ simulate_changes <- function(edge_list_df,
 #' arguments (an explicit argument, else a hand-rolled `preset` list entry,
 #' else `pagerank()`'s default `TRUE`) and returns `page`, a function mapping
 #' raw URLs to the node keys `pagerank()` will score through the resolved
-#' `rurl_params` profile, and for the fold checks for missing sources the
-#' lookup behind it (`setting`), the rules for folding (`fold_rules`) and those
+#' `rurl_params` profile, and for the fold checks for missing sources `pairs`,
+#' which gives a table of redirects or canonicals as node keys, the lookup
+#' behind both (`setting`), the rules for folding (`fold_rules`) and those
 #' for the prior (`prior_rules`). With cleaning off a key is the raw string.
 #' Arguments are bound to `pagerank()`'s formals with R's own matching, so an
 #' abbreviation `pagerank()` accepts (`clean = FALSE`, `rurl = list(...)`) is
@@ -445,8 +424,12 @@ simulate_changes <- function(edge_list_df,
       arg, args[[arg]], if (is.list(preset)) preset[[arg]]
     )
   }
+  page <- function(x) .simulate_key(x, clean, profile)
   list(
-    page = function(x) .simulate_key(x, clean, profile),
+    page = page,
+    pairs = function(df) {
+      data.frame(from = page(df[["from"]]), to = page(df[["to"]]))
+    },
     # As in .pr_apply_preset(), an explicitly disabled table stays disabled.
     setting = function(name, default = NULL) {
       if (name %in% names(args)) return(args[[name]])
@@ -515,7 +498,7 @@ simulate_changes <- function(edge_list_df,
   sources <- page_key(df[["from"]])
   targets <- page_key(df[["to"]])
 
-  # Match .build_terminal_map(): incomplete rows and self-references
+  # Match .fold_signal(): incomplete rows and self-references
   # neither retire the source nor compete with another destination for it.
   valid <- !is.na(sources) & !is.na(targets)
   same <- valid & sources == targets

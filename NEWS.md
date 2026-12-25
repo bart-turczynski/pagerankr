@@ -63,6 +63,9 @@
 * The Redirect Audit tab of the PageRank Explorer now works when the link columns have other names than `from` and `to` (#59).
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` stop when `edge_list_df` lacks its two link columns. They listed redirects as orphaned that links did use (#59).
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` no longer report one orphaned rule, a row of `NA`, when links use every rule (#61).
+* `audit_fold()` follows the `fold_rules` it is given and names every problem that would stop scoring. It showed the first target of a page and no disagreements then (#43).
+* A host filter no longer empties `pagerank()`, `hits()` or `salsa()` when, with `protocol_handling = "strip"`, a page folds through another that has both a redirect and a canonical (#43).
+* `simulate_changes()` no longer warns of a missing node for a page that is in the graph but hidden by `vids` (#43).
 * `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).
 * `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as on some very small graphs. Scores around 1e15 came back without a word (#56).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.

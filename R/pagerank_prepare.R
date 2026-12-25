@@ -148,8 +148,7 @@
   used_leak_sink <- .fold$used_leak_sink
   if (!is.null(attr(.prep$effective_rurl_params, "filter_candidates"))) {
     .prep$effective_rurl_params <- .filter_url_inputs(
-      .prep$effective_rurl_params, .fold$fold_map, .fold$fold_signal,
-      fold_rules
+      .prep$effective_rurl_params, .fold$fold
     )
   }
 

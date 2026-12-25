@@ -53,57 +53,16 @@ audit_canonicals <- function(canonicals_df,
 
 #' @export
 print.canonical_audit <- function(x, ...) {
-  cat("=== Canonical Audit Report ===\n\n")
-  cat("Total rules (after NA removal):", x$n_rules, "\n")
-  cat("Self-referencing canonicals:    ", x$n_self_refs, "\n")
-  cat("Conflicting sources:            ", x$n_conflicts, "\n")
-  cat("Canonical loops:                ", x$n_loops, "\n")
-  cat("Max chain length:               ", x$max_chain_length, "\n")
-
-  if (x$n_self_refs > 0) {
-    cat("\n--- Self-referencing canonicals ---\n")
-    print(x$self_refs, row.names = FALSE)
-  }
-
-  if (x$n_conflicts > 0) {
-    cat("\n--- Conflicting sources ---\n")
-    print(x$conflicts, row.names = FALSE)
-  }
-
-  if (x$n_loops > 0) {
-    cat("\n--- Loops ---\n")
-    for (i in seq_along(x$loops)) {
-      cat("  ", x$loops[[i]], "\n")
-    }
-  }
-
-  if (!is.null(x$orphaned_redirects) && nrow(x$orphaned_redirects) > 0) {
-    cat(
-      "\nOrphaned canonicals (not in edge list):",
-      nrow(x$orphaned_redirects), "\n"
-    )
-  }
-
-  if (nrow(x$chains) > 0) {
-    long <- x$chains[x$chains$chain_length > 1, , drop = FALSE]
-    if (nrow(long) > 0) {
-      cat("\n--- Long chains (>1 hop) ---\n")
-      print(long, row.names = FALSE)
-    }
-  }
-
-  invisible(x)
+  .print_signal_audit(x, "Canonical", "canonicals")
 }
 
 
 #' @title Combined Cross-Signal Fold Audit (Redirects + Canonicals)
 #' @description Audits how 3xx **redirects** and declared **rel=canonical**
-#'   links combine into a single fold map, surfacing exactly where the two
-#'   signals interact. Wraps [audit_redirects()] and [audit_canonicals()] for
-#'   the per-signal views and adds the cross-signal tables from
-#'   [build_fold_map()]: same-source disagreements, canonicals ignored because
-#'   their source also redirects, and what the rule for `conflicts` decides
-#'   (see [fold_rules()]).
+#'   links combine into a single fold map, under the same [fold_rules()] that
+#'   [pagerank()] would get. It shows where every page ends, the pages that both
+#'   redirect and declare a canonical, the canonicals ignored because their
+#'   source also redirects, and every reason why scoring would stop.
 #'
 #'   Disagreements are never silently resolved -- they are always reported here,
 #'   regardless of which rule decides the winner.
@@ -113,15 +72,37 @@ print.canonical_audit <- function(x, ...) {
 #'   orphan detection.
 #' @param edge_from_col,edge_to_col From/to columns in `edge_list_df`.
 #'
+#' @details
+#' ## Where scoring would stop
+#'
+#' With the default rules, scoring stops at the first page with several targets
+#' and at the first loop. The audit goes on. It names every such problem in
+#' `problems` and reports the rest as usual. A page has `NA` as its final page
+#' when a problem names it, or when its way ends at such a page. A problem can
+#' hide another: whether `a` is on a loop can depend on which of its two targets
+#' you keep. So run the audit again once the listed ones are fixed.
+#'
+#' [audit_redirects()] and [audit_canonicals()] take no rules. They describe the
+#' file: the first target of each page counts there, and loops are cut.
+#'
 #' @return A list with class `"fold_audit"` containing:
 #'   \describe{
-#'     \item{redirects}{The [audit_redirects()] result (or `NULL`).}
-#'     \item{canonicals}{The [audit_canonicals()] result (or `NULL`).}
+#'     \item{redirects}{An [audit_redirects()] result (or `NULL`), except that
+#'       its loops and chains follow `fold_rules`. The chains go along redirects
+#'       only.}
+#'     \item{canonicals}{The same for [audit_canonicals()].}
 #'     \item{conflicts}{Data frame of same-source redirect-vs-canonical cases:
-#'       `source`, `redirect_to`, `canonical_to`, `disagrees`, `resolution`.}
+#'       `source`, `redirect_to`, `canonical_to`, `disagrees`, `resolution`.
+#'       `disagrees` is `NA` when a problem leaves one of the two open.}
 #'     \item{ignored_canonicals}{Data frame of canonicals dropped because their
 #'       source also redirects (populated under `"redirect_wins"`).}
 #'     \item{conflict_policy}{The rule for `conflicts` in effect.}
+#'     \item{problems}{Character vector of the reasons why scoring would stop,
+#'       such as "Scoring would stop: `a` maps to `b` and `c` in
+#'       `redirects_df`." Empty when it would not.}
+#'     \item{fold_map}{Data frame of every page that folds, with `from`, its
+#'       final page `to` and the `signal` that folds it, as from
+#'       [build_fold_map()]. `to` is `NA` for a page that a problem affects.}
 #'   }
 #' @seealso [audit_redirects()], [audit_canonicals()], [build_fold_map()]
 #' @export
@@ -130,6 +111,11 @@ print.canonical_audit <- function(x, ...) {
 #' canonicals <- data.frame(from = "http://a", to = "http://d")
 #' # a redirects to b but also declares canonical d => disagreement
 #' audit_fold(redirects, canonicals)
+#'
+#' # With the default rules, two targets for one page stop pagerank().
+#' redirects <- data.frame(from = c("a", "a", "x"), to = c("b", "c", "a"))
+#' audit_fold(redirects)$problems
+#' audit_fold(redirects, fold_rules = "lenient")$fold_map
 audit_fold <- function(redirects_df = NULL,
                        canonicals_df = NULL,
                        edge_list_df = NULL,
@@ -146,130 +132,144 @@ audit_fold <- function(redirects_df = NULL,
     fold_rules, "audit_fold", redirects_df, canonicals_df,
     unused = "out_of_scope"
   )
-
-  result <- list(
-    redirects = NULL,
-    canonicals = NULL,
-    conflicts = NULL,
-    ignored_canonicals = NULL,
-    conflict_policy = fold_rules$conflicts
-  )
-
-  signals <- .audit_fold_per_signal(
-    redirects_df, canonicals_df, edge_list_df,
-    redirect_from_col, redirect_to_col,
-    canonical_from_col, canonical_to_col,
-    edge_from_col, edge_to_col
-  )
-  result$redirects <- signals$redirects
-  result$canonicals <- signals$canonicals
-
-  fold <- .audit_fold_cross_signal(
-    redirects_df, canonicals_df,
-    redirect_from_col, redirect_to_col,
-    canonical_from_col, canonical_to_col,
-    fold_rules
-  )
-  if (!is.null(fold)) {
-    result$conflicts <- fold$conflicts
-    result$ignored_canonicals <- fold$ignored_canonicals
-  }
-
-  class(result) <- "fold_audit"
-  result
-}
-
-
-#' Run the per-signal audits ([audit_redirects()] / [audit_canonicals()])
-#'
-#' Returns each audit (or `NULL` when its input is absent/empty).
-#'
-#' @keywords internal
-#' @noRd
-.audit_fold_per_signal <- function(redirects_df, canonicals_df, edge_list_df,
-                                   redirect_from_col, redirect_to_col,
-                                   canonical_from_col, canonical_to_col,
-                                   edge_from_col, edge_to_col) {
-  redirects <- NULL
-  canonicals <- NULL
-  if (!is.null(redirects_df) && nrow(redirects_df) > 0) {
-    redirects <- audit_redirects(
-      redirects_df,
-      edge_list_df = edge_list_df,
-      redirect_from_col = redirect_from_col,
-      redirect_to_col = redirect_to_col,
-      edge_from_col = edge_from_col,
-      edge_to_col = edge_to_col
+  if (!is.null(redirects_df)) {
+    .audit_validate_inputs(
+      redirects_df, redirect_from_col, redirect_to_col, "redirects_df"
     )
   }
-  if (!is.null(canonicals_df) && nrow(canonicals_df) > 0) {
-    canonicals <- audit_canonicals(
-      canonicals_df,
-      edge_list_df = edge_list_df,
-      canonical_from_col = canonical_from_col,
-      canonical_to_col = canonical_to_col,
-      edge_from_col = edge_from_col,
-      edge_to_col = edge_to_col
+  if (!is.null(canonicals_df)) {
+    .audit_validate_inputs(
+      canonicals_df, canonical_from_col, canonical_to_col, "canonicals_df"
     )
   }
-  list(redirects = redirects, canonicals = canonicals)
-}
 
+  fold <- .compose_fold_map(
+    redirects_df = redirects_df,
+    canonicals_df = canonicals_df,
+    redirect_from_col = redirect_from_col,
+    redirect_to_col = redirect_to_col,
+    canonical_from_col = canonical_from_col,
+    canonical_to_col = canonical_to_col,
+    rules = fold_rules,
+    report = TRUE
+  )
+  audit <- function(df, from_col, to_col, what, signal, class) {
+    if (!.df_has_rows(df)) {
+      return(NULL)
+    }
+    structure(
+      .audit_signal(
+        df, edge_list_df, from_col, to_col, edge_from_col, edge_to_col,
+        what = what, fold = signal
+      ),
+      class = class
+    )
+  }
+  fold_map <- .fold_map_data_frame(fold)
+  attr(fold_map, "conflicts") <- attr(fold_map, "ignored_canonicals") <- NULL
 
-#' Compute the cross-signal fold tables via the composition engine
-#'
-#' Reports conflicts without aborting -- even under `"error"` it composes with
-#' `"redirect_wins"` so the disagreement is flagged (via `disagrees`) rather
-#' than thrown. Returns `NULL` on any composition error.
-#'
-#' @keywords internal
-#' @noRd
-.audit_fold_cross_signal <- function(redirects_df, canonicals_df,
-                                     redirect_from_col, redirect_to_col,
-                                     canonical_from_col, canonical_to_col,
-                                     rules) {
-  # Cross-signal tables come from the same composition engine pagerank() uses.
-  # Under "error" a genuine disagreement throws, but the audit's job is to show
-  # conflicts, so it composes without that rule. `disagrees` still flags them.
-  if (rules$conflicts == "error") rules$conflicts <- "redirect_wins"
-  tryCatch(
-    .compose_fold_map(
-      redirects_df = redirects_df,
-      canonicals_df = canonicals_df,
-      redirect_from_col = redirect_from_col,
-      redirect_to_col = redirect_to_col,
-      canonical_from_col = canonical_from_col,
-      canonical_to_col = canonical_to_col,
-      rules = rules
+  structure(
+    list(
+      redirects = audit(
+        redirects_df, redirect_from_col, redirect_to_col,
+        "redirects_df", fold$redirects, "redirect_audit"
+      ),
+      canonicals = audit(
+        canonicals_df, canonical_from_col, canonical_to_col,
+        "canonicals_df", fold$canonicals, "canonical_audit"
+      ),
+      conflicts = fold$conflicts,
+      ignored_canonicals = fold$ignored_canonicals,
+      conflict_policy = fold_rules$conflicts,
+      problems = .fold_problems(fold, fold_rules),
+      fold_map = fold_map
     ),
-    error = function(e) NULL
+    class = "fold_audit"
   )
+}
+
+
+#' Say why scoring would stop, one sentence per reason
+#' @param fold From `.compose_fold_map()` with `report`.
+#' @param rules Every rule, from `.resolve_fold_rules()`.
+#' @noRd
+.fold_problems <- function(fold, rules) {
+  disagree <- fold$conflicts[
+    which(rules$conflicts == "error" & fold$conflicts$disagrees),
+  ]
+  found <- c(
+    .signal_problems(
+      fold$redirects, rules$duplicates, rules$loops, "`redirects_df`"
+    ),
+    .signal_problems(
+      fold$canonicals, rules$canonical_duplicates, rules$canonical_loops,
+      "`canonicals_df`"
+    ),
+    sprintf(
+      "`%s` redirects to `%s` but declares the canonical `%s`",
+      disagree$source, disagree$redirect_to, disagree$canonical_to
+    ),
+    .loop_problems(
+      fold$joint, rules$loops, "`redirects_df` and `canonicals_df` together"
+    )
+  )
+  sprintf("Scoring would stop: %s.", found)
+}
+
+
+#' Name the pages with several targets, and the loops, where they stop scoring
+#' @param signal From `.fold_signal()`.
+#' @param table What to call its table.
+#' @noRd
+.signal_problems <- function(signal, duplicates, loops, table) {
+  several <- signal$duplicates
+  if (!duplicates %in% .strict_duplicates) {
+    several <- several[0L, ]
+  }
+  listed <- vapply(.targets_by_page(several), function(to) {
+    to <- paste0("`", to, "`")
+    last <- length(to)
+    paste(toString(to[-last]), "and", to[last])
+  }, "")
+  c(
+    sprintf("`%s` maps to %s in %s", names(listed), listed, table),
+    .loop_problems(signal$hops, loops, table)
+  )
+}
+
+.loop_problems <- function(hops, loops, table) {
+  found <- if (loops == "error") sort(unique(hops$loop))
+  paths <- vapply(found, .loop_path, "", hops = hops)
+  sprintf("%s is a loop in %s", paths, rep(table, length(paths)))
 }
 
 
 #' @export
 print.fold_audit <- function(x, ...) {
+  rules <- function(audit) if (is.null(audit)) 0L else audit$n_rules
   cat("=== Combined Fold Audit (redirects + canonicals) ===\n\n")
   cat("Conflict policy:", x$conflict_policy, "\n")
+  cat("Redirect rules: ", rules(x$redirects), "\n")
+  cat("Canonical rules:", rules(x$canonicals), "\n")
+  cat(
+    "Same-source disagreements:", sum(x$conflicts$disagrees, na.rm = TRUE),
+    "\n"
+  )
+  cat(
+    "Ignored canonicals (source also redirects):", nrow(x$ignored_canonicals),
+    "\n"
+  )
 
-  n_redirect_rules <- if (is.null(x$redirects)) 0L else x$redirects$n_rules
-  n_canonical_rules <- if (is.null(x$canonicals)) 0L else x$canonicals$n_rules
-  cat("Redirect rules: ", n_redirect_rules, "\n")
-  cat("Canonical rules:", n_canonical_rules, "\n")
-
-  n_disagree <- if (is.null(x$conflicts)) 0L else sum(x$conflicts$disagrees)
-  n_ignored <- if (is.null(x$ignored_canonicals)) {
-    0L
-  } else {
-    nrow(x$ignored_canonicals)
+  shown <- utils::head(x$problems, 20L)
+  if (length(shown) > 0L) {
+    cat("\n--- Problems ---\n")
+    cat(shown, sep = "\n")
+    more <- length(x$problems) - length(shown)
+    if (more > 0L) cat("... and", more, "more in `problems`\n")
   }
-  cat("Same-source disagreements:", n_disagree, "\n")
-  cat("Ignored canonicals (source also redirects):", n_ignored, "\n")
-
-  if (!is.null(x$conflicts) && nrow(x$conflicts) > 0) {
+  if (nrow(x$conflicts) > 0L) {
     cat("\n--- Same-source redirect/canonical cases ---\n")
     print(x$conflicts, row.names = FALSE)
   }
-
   invisible(x)
 }
