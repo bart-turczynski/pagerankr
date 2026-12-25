@@ -228,6 +228,8 @@ describe("a graph shared by several runs", {
     args$keep_domains <- character(0)
     args$rurl_params <- list(www_handling = "strip")[-1L]
     args$prior_rules <- prior_rules(inject_unmatched = TRUE)
+    # A column of an S4 class, as lubridate has them.
+    args$edge_list_df$period <- asS4(structure(1:10 + 0, class = "sg_period"))
     expect_identical(.own_copy(args), args)
 
     seen <- sg_probe()
@@ -239,6 +241,22 @@ describe("a graph shared by several runs", {
       expect_gt(length(kept), 30L)
       expect_length(intersect(kept, addresses(args)), 0L)
     }
+  })
+
+  it("is not used when numbers differ in a way that R shows as equal", {
+    # integer64 keeps -1 and -2 as two doubles that are both NaN.
+    minus <- lapply(c(0xff, 0xfe), function(last) {
+      readBin(as.raw(c(last, rep(0xff, 7L))), "double", endian = "little")
+    })
+    expect_identical(minus[[1L]], minus[[2L]])
+    links <- lapply(minus, function(x) {
+      sg_set(sg_args()$edge_list_df, list(position = rep(x, 10L)))
+    })
+    seen <- sg_probe()
+    grid(list(list(), list(edge_list_df = links[[2L]])),
+      sg_set(sg_args(), list(edge_list_df = links[[1L]]))
+    )
+    expect_length(seen$graphs, 2L)
   })
 
   it("names the pages of a prior once", {

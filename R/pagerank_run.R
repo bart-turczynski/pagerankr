@@ -134,7 +134,9 @@ formals(.bind_pagerank) <- formals(pagerank)
   if (is.null(shared) || changing) {
     return(prepare())
   }
-  if (identical(args, shared$args, num.eq = FALSE)) {
+  # Bit by bit: negative integer64 numbers are stored as different kinds of NaN,
+  # which identical() otherwise takes for equal.
+  if (identical(args, shared$args, num.eq = FALSE, single.NA = FALSE)) {
     for (cnd in shared$conditions) {
       if (inherits(cnd, "warning")) warning(cnd) else message(cnd)
     }
@@ -168,11 +170,13 @@ formals(.bind_pagerank) <- formals(pagerank)
   if (is.null(x) || !(is.atomic(x) || is.list(x))) {
     return(x)
   }
-  copy <- if (is.list(x)) {
-    lapply(unclass(x), .own_copy)
+  # No method of a class may have a say in this.
+  plain <- unclass(x)
+  copy <- if (is.list(plain)) {
+    lapply(plain, .own_copy)
   } else {
-    unclass(x)[seq_along(x)]
+    plain[seq_along(plain)]
   }
   attributes(copy) <- lapply(attributes(x), .own_copy)
-  copy
+  if (isS4(x)) asS4(copy) else copy
 }
