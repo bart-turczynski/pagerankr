@@ -168,7 +168,11 @@ formals(.bind_pagerank) <- formals(pagerank)
   if (is.null(x) || !(is.atomic(x) || is.list(x))) {
     return(x)
   }
-  copy <- if (is.list(x)) lapply(unclass(x), .own_copy) else unclass(x)[TRUE]
+  copy <- if (is.list(x)) {
+    lapply(unclass(x), .own_copy)
+  } else {
+    unclass(x)[seq_along(x)]
+  }
   attributes(copy) <- lapply(attributes(x), .own_copy)
   copy
 }

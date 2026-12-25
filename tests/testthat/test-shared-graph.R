@@ -211,7 +211,10 @@ describe("a graph shared by several runs", {
     vectors <- function(x) {
       if (is.null(x) || !(is.atomic(x) || is.list(x))) return(NULL)
       parts <- if (is.list(x)) lapply(seq_along(x), function(i) .subset2(x, i))
-      c(list(x), unlist(lapply(parts, vectors), FALSE), list(names(x)))
+      # R makes the row numbers of a table anew each time they are read.
+      kept <- setdiff(names(attributes(x)), "row.names")
+      parts <- c(parts, attributes(x)[kept])
+      c(list(x), unlist(lapply(parts, vectors), FALSE))
     }
     addresses <- function(x) {
       on.exit(lapply(all, untracemem))
@@ -221,13 +224,20 @@ describe("a graph shared by several runs", {
     args <- sg_args()
     args$edge_list_df$placement <- factor(args$edge_list_df$placement)
     attr(args$edge_list_df$w, "label") <- "weight"
-    args$rurl_params <- list(www_handling = "strip")
-    args$inject_urls <- sg_url(c("a", "new"))
-    copy <- .own_copy(args)
-    expect_identical(copy, args)
+    args$status_df <- args$status_df[0L, ]
+    args$keep_domains <- character(0)
+    args$rurl_params <- list(www_handling = "strip")[-1L]
+    args$prior_rules <- prior_rules(inject_unmatched = TRUE)
+    expect_identical(.own_copy(args), args)
+
+    seen <- sg_probe()
+    shared <- .new_shared_graph()
+    for (i in 1:2) .run_pagerank(do.call(.bind_pagerank, args), shared)
+    expect_length(seen$graphs, 1L)
     if (capabilities("profmem")) {
-      expect_gt(length(addresses(args)), 20L)
-      expect_length(intersect(addresses(copy), addresses(args)), 0L)
+      kept <- addresses(shared$args)
+      expect_gt(length(kept), 30L)
+      expect_length(intersect(kept, addresses(args)), 0L)
     }
   })
 
