@@ -77,15 +77,15 @@ the strongest applicable discount wins, so both are recorded
 \strong{separately}: the resulting weight alone cannot say which detector
 produced it. \code{position} records the orthogonal reading-order axis the
 same way when it was used (\code{position_col}, \code{position_transform},
-\code{position_alpha}, \code{position_floor}, and the counts \code{n_edges_scored},
+\code{position_exponent}, \code{position_floor}, and the counts \code{n_edges_scored},
 \code{n_sources_scored}, and \code{min_position_weight}), or \code{NULL} when it was
 not -- it \emph{multiplies} into the weight rather than competing for the
 minimum, so it too is recorded on its own so an edge weighing \code{0.02} can
 be explained as region times reading order. The other fields are the
 resolved configuration itself: \code{self_loops}, \code{drop_isolates_flag},
-\code{reverse},
-\code{weight_col}, \code{nofollow_col}, \code{nofollow_action}, \code{robots_blocked_action},
-\code{prior_alpha}, \code{prior_transform}, \code{prior_inject_unmatched}, and the
+\code{reverse}, \code{weight_col}, \code{nofollow_col}, \code{nofollow_action},
+\code{robots_blocked_action}, \code{prior_uniform_share}, \code{prior_transform},
+\code{prior_inject_unmatched}, and the
 logical flags \code{has_redirects} / \code{has_canonicals} (whether that signal
 \emph{materially} folded an edge — an effective no-op such as a self-canonical
 reads \code{FALSE}), \code{has_indexability}, and \code{has_prior}.}

@@ -7,7 +7,7 @@ test_that("linear share is proportional to weight and sums to 1", {
 
   expect_equal(sum(p), 1)
   expect_equal(p[1] / p[2], 9) # 900:100
-  expect_equal(p[3], 0) # c has no authority, alpha = 0
+  expect_equal(p[3], 0) # c has no authority, uniform_share = 0
 })
 
 test_that("multiple rows for the same URL are summed (raw, additive)", {
@@ -33,7 +33,7 @@ test_that("excluded (synthetic) nodes get exactly zero in both components", {
 
   # Even under a pure-uniform mixture the sink stays at zero.
   p_uni <- align_prior_to_vertices(v, prior,
-    alpha = 1,
+    uniform_share = 1,
     exclude_nodes = "__pr_waste_sink__",
     verbose = FALSE
   )
@@ -42,18 +42,18 @@ test_that("excluded (synthetic) nodes get exactly zero in both components", {
   expect_equal(unname(p_uni[2]), 0.5)
 })
 
-test_that("alpha=1 reproduces uniform teleport over real vertices", {
+test_that("uniform_share=1 reproduces uniform teleport over real vertices", {
   v <- c("a", "b", "c", "d")
   prior <- data.frame(url = "a", weight = 999)
-  p <- align_prior_to_vertices(v, prior, alpha = 1, verbose = FALSE)
+  p <- align_prior_to_vertices(v, prior, uniform_share = 1, verbose = FALSE)
   expect_equal(p, rep(0.25, 4))
 })
 
-test_that("alpha mixes uniform and authority", {
+test_that("uniform_share mixes uniform and authority", {
   v <- c("a", "b")
   prior <- data.frame(url = "a", weight = 100)
   # p = 0.5*uniform(0.5,0.5) + 0.5*authority(1,0) = (0.75, 0.25)
-  p <- align_prior_to_vertices(v, prior, alpha = 0.5, verbose = FALSE)
+  p <- align_prior_to_vertices(v, prior, uniform_share = 0.5, verbose = FALSE)
   expect_equal(unname(p), c(0.75, 0.25))
 })
 
@@ -67,7 +67,7 @@ test_that("log transform compresses the dynamic range vs linear", {
   expect_gt(lin[1] / lin[2], lg[1] / lg[2]) # linear far more concentrated
 })
 
-test_that("vertices absent from the prior get zero under alpha=0", {
+test_that("vertices absent from the prior get zero under uniform_share=0", {
   v <- c("a", "b", "c")
   prior <- data.frame(url = "a", weight = 10)
   p <- align_prior_to_vertices(v, prior, verbose = FALSE)
@@ -135,14 +135,14 @@ test_that("empty vertex set returns numeric(0)", {
   )
 })
 
-test_that("validation rejects bad alpha and missing columns", {
+test_that("validation rejects bad uniform_share and missing columns", {
   v <- c("a", "b")
   expect_error(
     align_prior_to_vertices(v, data.frame(url = "a", weight = 1),
-      alpha = 2,
+      uniform_share = 2,
       verbose = FALSE
     ),
-    "alpha"
+    "uniform_share"
   )
   expect_error(
     align_prior_to_vertices(v, data.frame(u = "a", weight = 1),
@@ -159,23 +159,25 @@ test_that("prior_df must be a data frame", {
   )
 })
 
-test_that("additional invalid alpha branches are rejected", {
+test_that("additional invalid uniform_share branches are rejected", {
   v <- c("a", "b")
   prior <- data.frame(url = "a", weight = 1)
   expect_error(
-    align_prior_to_vertices(v, prior, alpha = "nope", verbose = FALSE),
+    align_prior_to_vertices(v, prior, uniform_share = "nope", verbose = FALSE),
     "single number between 0 and 1"
   )
   expect_error(
-    align_prior_to_vertices(v, prior, alpha = c(0, 1), verbose = FALSE),
+    align_prior_to_vertices(v, prior, uniform_share = c(0, 1), verbose = FALSE),
     "single number between 0 and 1"
   )
   expect_error(
-    align_prior_to_vertices(v, prior, alpha = NA_real_, verbose = FALSE),
+    align_prior_to_vertices(
+      v, prior, uniform_share = NA_real_, verbose = FALSE
+    ),
     "single number between 0 and 1"
   )
   expect_error(
-    align_prior_to_vertices(v, prior, alpha = -0.5, verbose = FALSE),
+    align_prior_to_vertices(v, prior, uniform_share = -0.5, verbose = FALSE),
     "single number between 0 and 1"
   )
 })

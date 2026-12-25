@@ -124,10 +124,10 @@ describe("a mistyped argument", {
     ))
   })
 
-  it("points a damping sweep to `alphas`", {
-    alphas <- "Unknown argument `dampng`. Did you mean `alphas`?"
+  it("suggests `damping` in a sweep", {
+    damping <- "Unknown argument `dampng`. Did you mean `damping`?"
     for (sweep in list(damping_sensitivity, pagerank_stability)) {
-      expect_identical(ua_error(sweep(ua_edges, dampng = 0.5)), alphas)
+      expect_identical(ua_error(sweep(ua_edges, dampng = 0.5)), damping)
     }
   })
 
@@ -231,7 +231,7 @@ describe("a mistyped argument", {
 
   it("is found before any value in `...` is computed", {
     e <- ua_edges
-    sweep <- "Unknown argument `dampng`. Did you mean `alphas`?"
+    sweep <- "Unknown argument `dampng`. Did you mean `damping`?"
     expect_identical(ua_error(damping_sensitivity(e, dampng = stop())), sweep)
     expect_identical(ua_error(pagerank_stability(e, dampng = stop())), sweep)
     expect_identical(ua_error(trustrank(e, "A", dampng = stop())), damping)

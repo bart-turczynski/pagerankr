@@ -25,7 +25,7 @@ compute_pagerank(
   prior_url_col = "url",
   prior_weight_col = "weight",
   prior_transform = "none",
-  prior_alpha = 0,
+  prior_uniform_share = 0,
   prior_exclude_nodes = character(0),
   prior_verbose = TRUE,
   ...
@@ -120,11 +120,11 @@ that. Default \code{NULL} (uniform teleport).}
 \item{prior_url_col, prior_weight_col}{Column names in \code{prior_df}. Defaults
 \code{"url"} / \code{"weight"}.}
 
-\item{prior_transform, prior_alpha, prior_exclude_nodes, prior_verbose}{Passed
-to \code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} as \code{transform}, \code{alpha}, \code{exclude_nodes},
-\code{verbose}. See that function for semantics. When \code{prior_df} is \code{NULL},
-\code{prior_exclude_nodes} still applies: the teleport is uniform over the
-vertices it does not name (empty vector => plain uniform teleport).}
+\item{prior_transform, prior_uniform_share, prior_exclude_nodes, prior_verbose}{Passed to \code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}} as \code{transform}, \code{uniform_share},
+\code{exclude_nodes}, \code{verbose}. See that function for semantics. When
+\code{prior_df} is \code{NULL}, \code{prior_exclude_nodes} still applies: the teleport is
+uniform over the vertices it does not name (empty vector => plain uniform
+teleport).}
 
 \item{...}{Additional arguments passed to \code{igraph::page_rank()}. With
 \code{vids}, the full graph is scored and the selected scores are returned

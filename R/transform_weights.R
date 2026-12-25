@@ -19,15 +19,15 @@
 #'       0.01) is added so that the lowest-weighted edge still carries some
 #'       weight rather than zero.}
 #'     \item{\code{"zipf"}}{Convert to rank order, then apply Zipf's law:
-#'       \code{weight = 1 / rank^alpha}. Position 1 gets 1.0, position 2
-#'       gets \code{1/2^alpha}, etc. Controlled by the \code{alpha} parameter
-#'       (default 1).}
+#'       \code{weight = 1 / rank^exponent}. Position 1 gets 1.0, position 2
+#'       gets \code{1/2^exponent}, etc. Controlled by
+#'       \code{exponent} (default 1).}
 #'     \item{\code{"rank_linear"}}{Convert to rank order (1 = highest value),
 #'       then assign linearly decreasing weights:
 #'       \code{weight = (n - rank + 1) / n}. Position 1 gets 1.0, position
 #'       \emph{n} gets \code{1/n}.}
 #'   }
-#' @param alpha Numeric, exponent for the \code{"zipf"} method.
+#' @param exponent Numeric, how steeply \code{"zipf"} falls with the rank.
 #'   Default \code{1.0}. Higher values make the drop-off steeper
 #'   (position 1 dominates more).
 #' @param offset Numeric, added to \code{x} before the \code{"log"}
@@ -40,6 +40,8 @@
 #'   Default \code{TRUE} (e.g., if the input is click counts, more clicks
 #'   = higher weight). Set to \code{FALSE} when the input is link position
 #'   on a page (position 1 = most valuable, but numerically smallest).
+#' @param ... Not used. The argument name \code{alpha}, from before version
+#'   0.2.0, stops with its new name.
 #'
 #' @return Numeric vector of the same length as \code{x} with transformed
 #'   weights. \code{NA} values in \code{x} are preserved as \code{NA} in
@@ -50,8 +52,8 @@
 #' # Link positions on a page (1 = top, most valuable)
 #' positions <- c(1, 2, 3, 4, 5)
 #' transform_weights(positions, "rank_linear", descending = FALSE)
-#' transform_weights(positions, "zipf", alpha = 1, descending = FALSE)
-#' transform_weights(positions, "zipf", alpha = 2, descending = FALSE)
+#' transform_weights(positions, "zipf", exponent = 1, descending = FALSE)
+#' transform_weights(positions, "zipf", exponent = 2, descending = FALSE)
 #'
 #' # GA4 click counts (wide range)
 #' clicks <- c(50000, 12000, 800, 150, 3)
@@ -74,13 +76,15 @@ transform_weights <- function(x,
                                 "none", "log", "percentile",
                                 "minmax", "zipf", "rank_linear"
                               ),
-                              alpha = 1.0,
+                              exponent = 1.0,
                               offset = 1,
                               floor_value = 0.01,
-                              descending = TRUE) {
+                              descending = TRUE,
+                              ...) {
+  .check_no_dots(...names(), ...length(), "transform_weights")
   method <- match.arg(method)
 
-  .tw_validate(x, alpha, offset, floor_value, descending)
+  .tw_validate(x, exponent, offset, floor_value, descending)
 
   # Handle all-NA or empty input
   non_na <- !is.na(x)
@@ -95,7 +99,7 @@ transform_weights <- function(x,
   vals <- x[non_na]
   result <- rep(NA_real_, length(x))
   result[non_na] <- .tw_compute(
-    method, vals, alpha, offset, floor_value, descending
+    method, vals, exponent, offset, floor_value, descending
   )
   result
 }
@@ -105,14 +109,14 @@ transform_weights <- function(x,
 #' Preserves the original short-circuit order and error-message text.
 #'
 #' @noRd
-.tw_validate <- function(x, alpha, offset, floor_value, descending) {
+.tw_validate <- function(x, exponent, offset, floor_value, descending) {
   if (!is.numeric(x)) {
     stop("`x` must be a numeric vector.", call. = FALSE)
   }
-  msg_alpha <- "`alpha` must be a single positive number."
-  if (!is.numeric(alpha)) stop(msg_alpha, call. = FALSE)
-  if (length(alpha) != 1) stop(msg_alpha, call. = FALSE)
-  if (alpha <= 0) stop(msg_alpha, call. = FALSE)
+  msg_exponent <- "`exponent` must be a single positive number."
+  if (!is.numeric(exponent)) stop(msg_exponent, call. = FALSE)
+  if (length(exponent) != 1) stop(msg_exponent, call. = FALSE)
+  if (exponent <= 0) stop(msg_exponent, call. = FALSE)
 
   msg_offset <- "`offset` must be a single number."
   if (!is.numeric(offset)) stop(msg_offset, call. = FALSE)
@@ -133,12 +137,13 @@ transform_weights <- function(x,
 #'
 #' @return Numeric vector aligned to the non-NA entries of `x`.
 #' @noRd
-.tw_compute <- function(method, vals, alpha, offset, floor_value, descending) {
+.tw_compute <- function(method, vals, exponent, offset, floor_value,
+                        descending) {
   if (method == "rank_linear") {
     return(.tw_rank_linear(vals, descending))
   }
   if (method == "zipf") {
-    return(.tw_zipf(vals, alpha, descending))
+    return(.tw_zipf(vals, exponent, descending))
   }
   if (method == "log") {
     return(log(vals + offset))
@@ -175,9 +180,9 @@ transform_weights <- function(x,
 
 #' zipf transform
 #' @noRd
-.tw_zipf <- function(vals, alpha, descending) {
+.tw_zipf <- function(vals, exponent, descending) {
   r <- .tw_rank(vals, descending)
-  1 / (r^alpha)
+  1 / (r^exponent)
 }
 
 #' minmax transform

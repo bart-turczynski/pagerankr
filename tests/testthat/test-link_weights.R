@@ -231,7 +231,7 @@ describe("functions that pass link_weights on", {
     expect_equal(weighted$pagerank, want$pagerank)
 
     swept <- damping_sensitivity(
-      lw_edges, alphas = 0.85, clean_urls = FALSE, link_weights = settings
+      lw_edges, damping = 0.85, clean_urls = FALSE, link_weights = settings
     )
     expect_equal(
       swept$score[match(want$node_name, swept$url)], want$pagerank

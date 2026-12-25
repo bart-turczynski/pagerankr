@@ -496,10 +496,10 @@ describe("topic_sensitive_pagerank against explicit walks", {
 
   it("does not warn when equal seeds cover every vertex (a flat teleport)", {
     every <- list(all = nodes, ok = "/a")
-    for (alpha in c(0, 0.1)) {
+    for (share in c(0, 0.1)) {
       expect_no_message(
         got <- warnings_of(run_ts(
-          tp = every, prior_rules = prior_rules(uniform_share = alpha)
+          tp = every, prior_rules = prior_rules(uniform_share = share)
         ))
       )
       expect_identical(got$warnings, character(0))

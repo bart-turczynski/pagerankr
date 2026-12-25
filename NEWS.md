@@ -23,6 +23,10 @@
 * `prior_rules()` replaces the `prior_` arguments of `pagerank()`, except `prior_df`. `prior_alpha` is now its `uniform_share`. The old names stop with their new form (#54).
 * `transform`, `uniform_share`, `inject_unmatched` and `weight_col` in `prior_rules()` stop with an error without `prior_df`. They were ignored (#54).
 * The presets `"declared"` and `"reversed"` are gone and stop with an error. Leave `preset` out for the first and use `cheirank()` for the second (#54).
+* `damping` replaces `alphas` in `damping_sensitivity()` and `pagerank_stability()`, and the result column `alpha` is now `damping`. The old name stops with an error (#55).
+* `uniform_share` replaces `alpha` in `align_prior_to_vertices()` and `ga4_entrance_teleport()`, and `prior_uniform_share` replaces `prior_alpha` in `compute_pagerank()`. The old names stop with an error (#55).
+* `exponent` replaces `alpha` in `transform_weights()` and `transform_edge_weights()`. The old name stops with an error (#55).
+* The transition audit renames two fields of `config`: `prior_alpha` to `prior_uniform_share`, and `position_alpha` under `position` to `position_exponent` (#55).
 
 ## New features
 

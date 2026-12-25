@@ -60,9 +60,9 @@ bench_input <- function(n = 50000L, shape = "uniform") {
     to = sample(urls, n, replace = TRUE)
   )
 }
-alphas <- c(0.7, 0.8, 0.85, 0.9, 0.95)
+dampings <- c(0.7, 0.8, 0.85, 0.9, 0.95)
 bench_grid <- stats::setNames(
-  lapply(alphas, function(d) list(damping = d)),
+  lapply(dampings, function(d) list(damping = d)),
   letters[1:5]
 )
 run_grid <- function(edges) {
@@ -104,7 +104,7 @@ if (!is.null(memory)) {
       self_loops = "drop", duplicate_edge_policy = "collapse",
       drop_isolates_flag = FALSE),
     grid = function() run_grid(edges),
-    sensitivity = function() pagerankr::damping_sensitivity(edges, alphas,
+    sensitivity = function() pagerankr::damping_sensitivity(edges, dampings,
       clean_urls = FALSE, self_loops = "drop",
       duplicate_edge_policy = "collapse")
   )

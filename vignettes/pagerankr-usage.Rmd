@@ -625,11 +625,11 @@ iterations are needed to reach tolerance `eps` at damping factor `damping`.
 
 ### damping_sensitivity() and pagerank_stability()
 
-`damping_sensitivity()` sweeps a vector of damping factors and returns one
-PageRank result per alpha:
+`damping_sensitivity()` sweeps a vector of damping factors and returns the
+scores for each of them:
 
 ```r
-damping_sensitivity(edge_list_df, alphas = c(0.75, 0.80, 0.85, 0.90, 0.95), ...)
+damping_sensitivity(edge_list_df, damping = c(0.75, 0.80, 0.85, 0.90, 0.95), ...)
 ```
 
 `pagerank_stability()` wraps the sweep into a ready-to-read stability report:
@@ -637,20 +637,21 @@ damping_sensitivity(edge_list_df, alphas = c(0.75, 0.80, 0.85, 0.90, 0.95), ...)
 ```r
 pagerank_stability(
   edge_list_df,
-  alphas     = c(0.75, 0.80, 0.85, 0.90, 0.95),
+  damping    = c(0.75, 0.80, 0.85, 0.90, 0.95),
   reference  = 0.85,
   top_k      = 10,
   ...
 )
 ```
 
-It returns a data frame with one row per alpha and two comparison columns
-relative to the reference run:
+It returns a data frame with one row per damping factor and two
+comparison columns relative to the reference run:
 
 - `spearman_rho` — rank-order correlation across all URLs.
 - `top_k_overlap` — fraction of the top-`k` URLs shared with the reference.
 
-The raw per-(url, alpha) scores are available via `attr(stab, "sensitivity")`.
+The scores of every page at every damping factor are in
+`attr(stab, "sensitivity")`.
 
 ### Worked example
 
@@ -663,19 +664,19 @@ toy_edges <- data.frame(
 # Stability report: how sensitive are ranks to damping?
 stab <- pagerank_stability(
   toy_edges,
-  alphas            = c(0.75, 0.80, 0.85, 0.90, 0.95),
+  damping           = c(0.75, 0.80, 0.85, 0.90, 0.95),
   reference         = 0.85,
   top_k             = 4,
   clean_urls        = FALSE
 )
 print(stab)
 
-# Drill into raw per-(url, alpha) scores
+# Drill into the scores behind it
 head(attr(stab, "sensitivity"))
 ```
 
-At `alpha` values close to the reference the `spearman_rho` and `top_k_overlap`
-columns will be near 1; larger deviations flag URLs whose importance is
+At damping factors close to the reference the `spearman_rho` and
+`top_k_overlap` columns will be near 1; larger deviations flag URLs whose importance is
 damping-sensitive.
 
 ## Topic-Sensitive PageRank
@@ -920,7 +921,7 @@ values that may contain query strings or fragments.
 | `pr_entropy()` | Entropy of PR distribution |
 | `pr_top_k_share()` | Top-k concentration of PR |
 | `damping_sensitivity()` | Sweep PageRank across a range of damping factors |
-| `pagerank_stability()` | Alpha-stability report: rank correlation across damping grid |
+| `pagerank_stability()` | Stability report: rank correlation across damping factors |
 | `topic_sensitive_pagerank()` | Per-topic personalized PageRank with blended scores |
 | `cheirank()` | Global outflow centrality, equivalent to `pagerank(reverse = TRUE)` |
 | `topic_feeder_pagerank()` | Reverse-graph seeded PageRank: find pages that feed a target cluster |

@@ -38,15 +38,13 @@
 #'   \code{"minmax"}, \code{"zipf"}, \code{"rank_linear"}. The transform is
 #'   applied only to vertices that actually carry authority; vertices with no
 #'   prior contribute zero to the authority component.
-#' @param alpha Numeric in \code{[0, 1]}, the mixture weight between a uniform
-#'   teleport and the authority-weighted teleport:
-#'   \code{p = alpha * uniform + (1 - alpha) * authority_share}.
-#'   \code{alpha = 0} (default) is pure authority teleport (pages with no
-#'   external authority get no teleport mass, though they still receive rank
-#'   via inlinks);
-#'   \code{alpha = 1} reproduces standard uniform PageRank. \code{alpha} is a
-#'   smoothing knob, \emph{not} a dead-node mechanism — isolate/self-loop
-#'   handling owns dead nodes.
+#' @param uniform_share Numeric in \code{[0, 1]}, the share \code{u} of the
+#'   teleport that is spread evenly; the rest follows the authority:
+#'   \code{p = u * uniform + (1 - u) * authority_share}. \code{0} (default)
+#'   is pure authority teleport (pages with no external authority get no
+#'   teleport mass, though they still receive rank via inlinks); \code{1}
+#'   reproduces standard uniform PageRank. It is a smoothing knob, \emph{not}
+#'   a dead-node mechanism — isolate/self-loop handling owns dead nodes.
 #' @param exclude_nodes Character vector of vertex names that must receive
 #'   \strong{zero} teleport in both components: the synthetic sinks
 #'   (e.g. \code{"__pr_waste_sink__"}) and, when [pagerank()] runs with
@@ -58,23 +56,25 @@
 #'   \code{message()} (vertices receiving authority, unmatched prior URLs and
 #'   their dropped weight, and the realized uniform mass fraction). Default
 #'   \code{TRUE}.
+#' @param ... Not used. The argument name \code{alpha}, from before version
+#'   0.2.0, stops with its new name.
 #'
 #' @return A numeric vector the same length as \code{vertex_names}, in the same
 #'   order, summing to 1 (suitable for
 #'   \code{igraph::page_rank(personalized = )}).
 #'   Excluded vertices get exactly 0. If the prior matches no vertex and
-#'   \code{alpha = 0}, the function falls back to a uniform vector over the
-#'   non-excluded vertices and warns.
+#'   \code{uniform_share = 0}, the function falls back to a uniform vector over
+#'   the non-excluded vertices and warns.
 #'
 #' @details
 #' Alignment proceeds as: sum raw weights per URL -> match onto
 #' \code{vertex_names} (unmatched vertices get raw 0) -> apply \code{transform}
 #' to the vertices that carry authority -> normalize to an authority share ->
-#' mix with a uniform-over-real-vertices vector via \code{alpha} -> normalize to
-#' sum 1. Because \code{igraph} re-normalizes the personalization vector
-#' internally, only the \emph{relative} weights matter; normalization here is
-#' for interpretability and to make \code{alpha} and \code{exclude_nodes} behave
-#' predictably.
+#' mix with a uniform-over-real-vertices vector by \code{uniform_share} ->
+#' normalize to sum 1. Because \code{igraph} re-normalizes the personalization
+#' vector internally, only the \emph{relative} weights matter; normalization
+#' here is for interpretability and to make \code{uniform_share} and
+#' \code{exclude_nodes} behave predictably.
 #'
 #' @seealso [pagerank()], [transform_weights()]
 #' @export
@@ -96,7 +96,7 @@
 #' )
 #' # Authority-tilted uniform (every real page keeps a baseline)
 #' align_prior_to_vertices(v, prior,
-#'   alpha = 0.15,
+#'   uniform_share = 0.15,
 #'   exclude_nodes = "__pr_waste_sink__", verbose = FALSE
 #' )
 align_prior_to_vertices <- function(vertex_names,
@@ -108,14 +108,16 @@ align_prior_to_vertices <- function(vertex_names,
                                       "minmax", "zipf",
                                       "rank_linear"
                                     ),
-                                    alpha = 0,
+                                    uniform_share = 0,
                                     exclude_nodes = character(0),
-                                    verbose = TRUE) {
+                                    verbose = TRUE,
+                                    ...) {
+  .check_no_dots(...names(), ...length(), "align_prior_to_vertices")
   transform <- match.arg(transform)
 
   # --- Validation ---
   vertex_names <- as.character(vertex_names)
-  .align_validate(prior_df, prior_url_col, prior_weight_col, alpha)
+  .align_validate(prior_df, prior_url_col, prior_weight_col, uniform_share)
 
   n <- length(vertex_names)
   if (n == 0) {
@@ -140,14 +142,14 @@ align_prior_to_vertices <- function(vertex_names,
 
   # --- Mixture + normalization (with uniform fallback) ---
   p <- .align_mix_normalize(
-    auth$auth_share, uniform, n_real, n, alpha, verbose
+    auth$auth_share, uniform, n_real, n, uniform_share, verbose
   )
 
   # --- Diagnostics ---
   if (verbose) {
     .align_emit_diagnostics(
       vertex_names, agg$urls, agg$w, auth$has_auth, n_real,
-      auth$auth_sum, transform, alpha
+      auth$auth_sum, transform, uniform_share
     )
   }
 
@@ -156,7 +158,8 @@ align_prior_to_vertices <- function(vertex_names,
 
 #' Validate align_prior_to_vertices inputs
 #' @noRd
-.align_validate <- function(prior_df, prior_url_col, prior_weight_col, alpha) {
+.align_validate <- function(prior_df, prior_url_col, prior_weight_col,
+                            uniform_share) {
   if (!is.data.frame(prior_df)) {
     stop("`prior_df` must be a data frame.", call. = FALSE)
   }
@@ -168,19 +171,19 @@ align_prior_to_vertices <- function(vertex_names,
       )
     }
   }
-  .align_validate_alpha(alpha)
+  .align_validate_share(uniform_share)
   invisible(NULL)
 }
 
-#' Validate the alpha mixture knob
+#' Validate the share of the uniform part
 #' @noRd
-.align_validate_alpha <- function(alpha) {
-  msg <- "`alpha` must be a single number between 0 and 1."
-  if (!is.numeric(alpha)) stop(msg, call. = FALSE)
-  if (length(alpha) != 1) stop(msg, call. = FALSE)
-  if (is.na(alpha)) stop(msg, call. = FALSE)
-  if (alpha < 0) stop(msg, call. = FALSE)
-  if (alpha > 1) stop(msg, call. = FALSE)
+.align_validate_share <- function(uniform_share) {
+  msg <- "`uniform_share` must be a single number between 0 and 1."
+  if (!is.numeric(uniform_share)) stop(msg, call. = FALSE)
+  if (length(uniform_share) != 1) stop(msg, call. = FALSE)
+  if (is.na(uniform_share)) stop(msg, call. = FALSE)
+  if (uniform_share < 0) stop(msg, call. = FALSE)
+  if (uniform_share > 1) stop(msg, call. = FALSE)
   invisible(NULL)
 }
 
@@ -229,14 +232,14 @@ align_prior_to_vertices <- function(vertex_names,
 
 #' Mix uniform + authority teleport and normalize to sum 1
 #' @noRd
-.align_mix_normalize <- function(auth_share, uniform, n_real, n, alpha,
+.align_mix_normalize <- function(auth_share, uniform, n_real, n, uniform_share,
                                  verbose) {
-  p <- alpha * uniform + (1 - alpha) * auth_share
+  p <- uniform_share * uniform + (1 - uniform_share) * auth_share
   s <- sum(p)
   if (s > 0) {
     return(p / s)
   }
-  # alpha == 0 and nothing matched: fall back to uniform over real vertices.
+  # No uniform share and nothing matched: uniform over real vertices.
   if (n_real > 0) {
     if (verbose) {
       warning("Prior matched no vertices; falling back to uniform teleport ",
@@ -252,20 +255,21 @@ align_prior_to_vertices <- function(vertex_names,
 #' Emit TIPR coverage diagnostics via message()
 #' @noRd
 .align_emit_diagnostics <- function(vertex_names, prior_urls, prior_w, has_auth,
-                                    n_real, auth_sum, transform, alpha) {
+                                    n_real, auth_sum, transform,
+                                    uniform_share) {
   n_auth <- sum(has_auth)
   unmatched_mask <- !(prior_urls %in% vertex_names)
   n_unmatched <- sum(unmatched_mask)
   w_unmatched <- sum(prior_w[unmatched_mask])
-  uniform_mass <- if (auth_sum > 0) alpha else 1
+  uniform_mass <- if (auth_sum > 0) uniform_share else 1
   message(sprintf(
     paste0(
       "TIPR prior aligned: %d/%d real vertices carry authority; ",
-      "transform='%s', alpha=%.3g (uniform mass ~%.1f%%). ",
+      "transform='%s', uniform_share=%.3g (uniform mass ~%.1f%%). ",
       "%d prior URL(s) (sum weight %.0f) did not fold onto any vertex ",
       "and were dropped."
     ),
-    n_auth, n_real, transform, alpha, uniform_mass * 100,
+    n_auth, n_real, transform, uniform_share, uniform_mass * 100,
     n_unmatched, w_unmatched
   ))
 }

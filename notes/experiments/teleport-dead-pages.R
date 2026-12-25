@@ -37,8 +37,8 @@ run <- function(k, exclude_teleport = FALSE) {
       weight = c(rep(1, length(live)), rep(0, length(d))),
       stringsAsFactors = FALSE
     )
-    args$prior_alpha <- 0 # 0 = pure prior teleport; 1 would be uniform
-    args$prior_verbose <- FALSE
+    # 0 = pure prior teleport; 1 would be uniform
+    args$prior_rules <- prior_rules(uniform_share = 0, verbose = FALSE)
   }
   res <- do.call(pagerank, args)
   list(res = res, dead = d)

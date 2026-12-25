@@ -1,22 +1,21 @@
 #' @title Sweep PageRank across a range of damping factors
-#' @description Runs [pagerank()] at each damping factor \eqn{\alpha} in
-#'   `alphas` and returns a tidy data frame of per-URL scores alongside the
-#'   convergence metadata for each solve. This makes the sensitivity of the
-#'   ranking to \eqn{\alpha} directly inspectable on *your* graph, rather than
-#'   relying on the field default of `0.85` (see the "Damping factor" section of
-#'   [pagerank()] for why that default is only an empirical convention).
+#' @description Runs [pagerank()] with each value of `damping` and returns a
+#'   tidy data frame of per-URL scores alongside the convergence metadata for
+#'   each solve. This shows how much the ranking depends on the damping factor
+#'   on *your* graph, rather than relying on the field default of `0.85` (see
+#'   the "Damping factor" section of [pagerank()] for why that default is only
+#'   an empirical convention).
 #'
 #' @details
-#' The helper is the empirical companion to the closed-form
-#' \eqn{\alpha}-derivative analysis of Boldi, Santini & Vigna (\emph{PageRank as
-#' a Function of the Damping Factor}, WWW 2005): instead of differentiating the
-#' PageRank vector with respect to \eqn{\alpha} analytically, it samples the
-#' vector at a grid of \eqn{\alpha} values so you can see how much each page's
-#' score (and the overall ranking) actually moves. Pair it with
-#' [compare_pagerank()] to quantify the rank churn between any two \eqn{\alpha}
-#' values.
+#' The helper is the empirical companion to the closed-form analysis of
+#' Boldi, Santini & Vigna (\emph{PageRank as a Function of the Damping Factor},
+#' WWW 2005): instead of differentiating the PageRank vector with respect to
+#' the damping factor \eqn{\alpha}, it samples the vector at several values so
+#' you can see how much each page's score (and the overall ranking) actually
+#' moves. Pair it with [compare_pagerank()] to quantify the rank churn between
+#' any two values.
 #'
-#' Each row also carries the convergence metadata for that \eqn{\alpha}'s solve.
+#' Each row also carries the convergence metadata for its solve.
 #' The empirical `iters` count is only reported by the ARPACK solver; under the
 #' default PRPACK direct solver it is `NA` (PRPACK exposes no iteration count).
 #' To populate it, forward `algo = "arpack"` (or an `eps` / `niter` control)
@@ -24,24 +23,23 @@
 #' populated: it is the power-iteration rule of thumb
 #' \eqn{\lceil \log_{10}(\tau) / \log_{10}(\alpha) \rceil} (Langville & Meyer,
 #' 2004) at the convergence tolerance \eqn{\tau}, and shows how the required
-#' iteration count climbs as \eqn{\alpha} approaches 1 regardless of solver.
+#' iteration count climbs as the damping factor approaches 1 regardless of
+#' solver.
 #'
 #' @param edge_list_df A data frame with one row per link, in the columns
 #'   `from` and `to`, passed to every [pagerank()] call.
-#' @param alphas Numeric vector of damping factors to sweep, each strictly
+#' @param damping Numeric vector of damping factors to sweep, each strictly
 #'   between 0 and 1. Default `c(0.75, 0.80, 0.85, 0.90, 0.95)`. Duplicate
 #'   values are dropped.
 #' @param ... Additional arguments forwarded to [pagerank()] (e.g.
-#'   `redirects_df`, `weight_col`, `algo`, `eps`, `niter`, `prior_df`). Passing
-#'   `damping` here is an error, since `alphas` is what drives the damping
-#'   factor.
+#'   `redirects_df`, `weight_col`, `algo`, `eps`, `niter`, `prior_df`).
 #'
-#' @return A tidy data frame with one row per (URL, \eqn{\alpha}) pair, sorted
-#'   by `alpha` ascending then `score` descending, with columns:
+#' @return A tidy data frame with one row for each page and damping factor,
+#'   sorted by `damping` ascending then `score` descending, with columns:
 #'   \describe{
 #'     \item{`url`}{Node / page identifier.}
-#'     \item{`alpha`}{The damping factor used for this solve.}
-#'     \item{`score`}{The page's PageRank score at this `alpha`.}
+#'     \item{`damping`}{The damping factor used for this solve.}
+#'     \item{`score`}{The page's PageRank score at this damping factor.}
 #'     \item{`iters`}{Iterations the solver used (ARPACK only; `NA` under
 #'       PRPACK).}
 #'     \item{`iters_estimate`}{Power-iteration iteration-count estimate at the
@@ -50,9 +48,9 @@
 #'     \item{`converged`}{Whether the residual met the tolerance.}
 #'   }
 #'
-#'   A `"convergence"` attribute is attached: a compact one-row-per-`alpha` data
-#'   frame (`alpha`, `algo`, `iters`, `iters_estimate`, `residual`, `tol`,
-#'   `converged`, `n_nodes`) summarizing each solve.
+#'   A `"convergence"` attribute is attached: a compact data frame with one row
+#'   per damping factor (`damping`, `algo`, `iters`, `iters_estimate`,
+#'   `residual`, `tol`, `converged`, `n_nodes`) summarizing each solve.
 #'
 #' @seealso [pagerank()] (the "Damping factor" section), [pagerank_convergence],
 #'   [compare_pagerank()], [pagerank_grid()]
@@ -72,45 +70,45 @@
 #' )
 #' attr(sens_ar, "convergence")
 damping_sensitivity <- function(edge_list_df,
-                                alphas = c(0.75, 0.80, 0.85, 0.90, 0.95),
+                                damping = c(0.75, 0.80, 0.85, 0.90, 0.95),
                                 ...) {
-  .ds_validate(edge_list_df, alphas, ...names())
+  .ds_validate(edge_list_df, damping)
   .check_pagerank_args(
-    c("edge_list_df", "damping", ...names()), damping_sensitivity,
-    c(damping = "alphas")
+    c("edge_list_df", "damping", ...names()), damping_sensitivity
   )
   dots <- list(...)
 
   # Sweep in ascending order so both the result and the summary attribute are
-  # ordered by alpha (documented contract); duplicates collapse to one solve.
-  alphas <- sort(unique(alphas))
+  # ordered by damping (documented contract); duplicates collapse to one solve.
+  damping <- sort(unique(damping))
 
   empty_cols <- c(
-    "url", "alpha", "score", "iters", "iters_estimate", "residual", "converged"
+    "url", "damping", "score", "iters", "iters_estimate", "residual",
+    "converged"
   )
 
-  per_alpha <- vector("list", length(alphas))
-  summary_rows <- vector("list", length(alphas))
+  solves <- vector("list", length(damping))
+  summary_rows <- vector("list", length(damping))
   once <- .show_notes_once()
-  sweep <- once(.ds_prepare_sweep(edge_list_df, alphas, dots))
+  sweep <- once(.ds_prepare_sweep(edge_list_df, damping, dots))
 
-  for (i in seq_along(alphas)) {
-    alpha <- alphas[i]
+  for (i in seq_along(damping)) {
+    value <- damping[i]
     if (is.null(sweep)) {
       res <- once(
-        do.call(pagerank, c(list(edge_list_df, damping = alpha), dots))
+        do.call(pagerank, c(list(edge_list_df, damping = value), dots))
       )
     } else {
-      sweep$prepared$damping <- alpha
+      sweep$prepared$damping <- value
       res <- once(do.call(.pagerank_score(sweep$prepared), sweep$solver))
       if (!sweep$reuse) sweep <- NULL
     }
-    meta <- .ds_conv_meta(attr(res, "convergence"), alpha)
-    per_alpha[[i]] <- .ds_per_alpha_df(res, alpha, meta)
-    summary_rows[[i]] <- .ds_summary_df(alpha, meta, nrow(res))
+    meta <- .ds_conv_meta(attr(res, "convergence"), value)
+    solves[[i]] <- .ds_score_rows(res, value, meta)
+    summary_rows[[i]] <- .ds_summary_df(value, meta, nrow(res))
   }
 
-  result <- .ds_assemble(per_alpha, empty_cols)
+  result <- .ds_assemble(solves, empty_cols)
   attr(result, "convergence") <- do.call(rbind, summary_rows)
   result
 }
@@ -118,8 +116,8 @@ damping_sensitivity <- function(edge_list_df,
 # Only exact, named options with known destinations can skip pagerank()'s
 # argument matching. Leave presets, custom weighting policies, unevaluated
 # calls and unfamiliar options to the public wrapper on every iteration.
-.ds_prepare_sweep <- function(edges, alphas, dots) {
-  if (length(alphas) == 1L || is.object(alphas)) return(NULL)
+.ds_prepare_sweep <- function(edges, damping, dots) {
+  if (length(damping) == 1L || is.object(damping)) return(NULL)
   policy <- c(
     "clean_urls", "self_loops", "duplicate_edge_policy",
     "drop_isolates_flag", "reverse", "weight_col", "prior_df",
@@ -134,13 +132,13 @@ damping_sensitivity <- function(edge_list_df,
   }
 
   # A warning or message from preparation belongs to each call. Let it
-  # through for the first alpha and prepare independently thereafter.
+  # through for the first value and prepare independently thereafter.
   sweep <- new.env(parent = emptyenv())
   sweep$reuse <- TRUE
   disable <- function(cnd) sweep$reuse <- FALSE
   sweep$solver <- dots[keys %in% solver]
   sweep$prepared <- withCallingHandlers(
-    .ds_prepare(edges, alphas[1L], dots[keys %in% policy]),
+    .ds_prepare(edges, damping[1L], dots[keys %in% policy]),
     warning = disable, message = disable
   )
   sweep
@@ -158,7 +156,7 @@ damping_sensitivity <- function(edge_list_df,
 # Read the public defaults before overlaying the fixed sweep arguments.
 # The only vector defaults are match.arg choices. No supported option can
 # select a placement preset or conflict with an explicit weight column.
-.ds_prepare <- function(edges, alpha, policy) {
+.ds_prepare <- function(edges, damping, policy) {
   defaults <- as.list(formals(pagerank))
   defaults[c("edge_list_df", "...", "algo", "eps", "niter")] <- NULL
   defaults <- lapply(defaults, eval, envir = baseenv())
@@ -175,7 +173,7 @@ damping_sensitivity <- function(edge_list_df,
   args$link_weights <- .resolve_link_weights(args$link_weights)
   args$prior_rules <- .resolve_prior_rules(args$prior_rules, args$prior_df)
   args$edge_list_df <- edges
-  args$damping <- alpha
+  args$damping <- damping
   checks <- names(formals(.validate_pagerank_args))
   do.call(.validate_pagerank_args, args[checks])
   do.call(.pagerank_prepare, args)
@@ -188,45 +186,22 @@ damping_sensitivity <- function(edge_list_df,
 #' sequential `if` statements (same order, same text) to keep complexity low.
 #'
 #' @param edge_list_df Candidate edge-list data frame.
-#' @param alphas Candidate numeric vector of damping factors.
-#' @param dot_names The names in `...`, checked for a stray `damping`.
+#' @param damping Candidate numeric vector of damping factors.
 #' @return Invisibly `NULL`; called for its side effect of erroring on bad
 #'   input.
 #' @noRd
-.ds_validate <- function(edge_list_df, alphas, dot_names) {
+.ds_validate <- function(edge_list_df, damping) {
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
-  if (!is.numeric(alphas)) {
-    stop(
-      "`alphas` must be a non-empty numeric vector with no missing values.",
-      call. = FALSE
-    )
-  }
-  if (length(alphas) == 0) {
-    stop(
-      "`alphas` must be a non-empty numeric vector with no missing values.",
-      call. = FALSE
-    )
-  }
-  if (anyNA(alphas)) {
-    stop(
-      "`alphas` must be a non-empty numeric vector with no missing values.",
-      call. = FALSE
-    )
-  }
-  if (any(alphas <= 0 | alphas >= 1)) {
-    stop(
-      "`alphas` must lie strictly between 0 and 1.",
-      call. = FALSE
-    )
-  }
-  if ("damping" %in% dot_names) {
-    stop(
-      "Do not pass `damping` to `damping_sensitivity()`; `alphas` drives the ",
-      "damping factor.",
-      call. = FALSE
-    )
+  empty <- paste(
+    "`damping` must be a non-empty numeric vector with no missing values."
+  )
+  if (!is.numeric(damping)) stop(empty, call. = FALSE)
+  if (length(damping) == 0) stop(empty, call. = FALSE)
+  if (anyNA(damping)) stop(empty, call. = FALSE)
+  if (any(damping <= 0 | damping >= 1)) {
+    stop("`damping` must lie strictly between 0 and 1.", call. = FALSE)
   }
   invisible(NULL)
 }
@@ -238,10 +213,10 @@ damping_sensitivity <- function(edge_list_df,
 #'
 #' @param conv The `"convergence"` attribute from a [pagerank()] result, or
 #'   `NULL`.
-#' @param alpha The damping factor used for this solve.
+#' @param damping The damping factor used for this solve.
 #' @return A named list of the per-solve metadata fields.
 #' @noRd
-.ds_conv_meta <- function(conv, alpha) {
+.ds_conv_meta <- function(conv, damping) {
   tol <- if (is.null(conv)) NA_real_ else conv$tol
   iters <- if (is.null(conv)) NA_integer_ else conv$iters
   residual <- if (is.null(conv)) NA_real_ else conv$residual
@@ -250,7 +225,7 @@ damping_sensitivity <- function(edge_list_df,
   iters_estimate <- if (is.na(tol)) {
     NA_real_
   } else {
-    ceiling(log10(tol) / log10(alpha))
+    ceiling(log10(tol) / log10(damping))
   }
   list(
     tol = tol, iters = iters, residual = residual,
@@ -261,12 +236,12 @@ damping_sensitivity <- function(edge_list_df,
 #' Build the per-URL rows for one solve
 #'
 #' @param res A [pagerank()] result data frame.
-#' @param alpha The damping factor used for this solve.
+#' @param damping The damping factor used for this solve.
 #' @param meta The per-solve metadata list from `.ds_conv_meta()`.
 #' @return A data frame of per-URL rows sorted by score descending then node,
 #'   or `NULL` when the solve scored no nodes.
 #' @noRd
-.ds_per_alpha_df <- function(res, alpha, meta) {
+.ds_score_rows <- function(res, damping, meta) {
   if (nrow(res) == 0) {
     return(NULL)
   }
@@ -275,7 +250,7 @@ damping_sensitivity <- function(edge_list_df,
   ord <- order(-res[[value_col]], res[[node_col]])
   data.frame(
     url = as.character(res[[node_col]])[ord],
-    alpha = alpha,
+    damping = damping,
     score = as.numeric(res[[value_col]])[ord],
     iters = meta$iters,
     iters_estimate = meta$iters_estimate,
@@ -286,14 +261,14 @@ damping_sensitivity <- function(edge_list_df,
 
 #' Build the one-row summary for one solve
 #'
-#' @param alpha The damping factor used for this solve.
+#' @param damping The damping factor used for this solve.
 #' @param meta The per-solve metadata list from `.ds_conv_meta()`.
 #' @param n_nodes Number of nodes scored by this solve.
 #' @return A one-row data frame for the `"convergence"` summary attribute.
 #' @noRd
-.ds_summary_df <- function(alpha, meta, n_nodes) {
+.ds_summary_df <- function(damping, meta, n_nodes) {
   data.frame(
-    alpha = alpha,
+    damping = damping,
     algo = meta$algo,
     iters = meta$iters,
     iters_estimate = meta$iters_estimate,
@@ -306,20 +281,20 @@ damping_sensitivity <- function(edge_list_df,
 
 #' Assemble the per-URL result data frame
 #'
-#' @param per_alpha List of per-solve data frames (some possibly `NULL`).
+#' @param solves List of per-solve data frames (some possibly `NULL`).
 #' @param empty_cols Column order for the zero-row fallback frame.
 #' @return The row-bound tidy result, or a typed zero-row frame when nothing was
 #'   scored.
 #' @noRd
-.ds_assemble <- function(per_alpha, empty_cols) {
-  per_alpha <- per_alpha[!vapply(per_alpha, is.null, logical(1))]
-  if (length(per_alpha) > 0) {
-    out <- do.call(rbind, per_alpha)
+.ds_assemble <- function(solves, empty_cols) {
+  solves <- solves[!vapply(solves, is.null, logical(1))]
+  if (length(solves) > 0) {
+    out <- do.call(rbind, solves)
     row.names(out) <- NULL
     return(out)
   }
   empty <- data.frame(
-    url = character(0), alpha = numeric(0), score = numeric(0),
+    url = character(0), damping = numeric(0), score = numeric(0),
     iters = integer(0), iters_estimate = numeric(0),
     residual = numeric(0), converged = logical(0)
   )

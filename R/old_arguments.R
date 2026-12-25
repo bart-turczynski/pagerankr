@@ -4,7 +4,9 @@
 #' the tests check every row. `arg` is the argument to use now. `column` is
 #' set for an argument that named a column of that table; the column now has
 #' this fixed name. `setting` is set for one that moved into a settings
-#' object: `arg` is the function that makes it as well as the argument.
+#' object: `arg` is the function that makes it as well as the argument. The
+#' last rows only change a name. "Alpha" stood for three things there, so the
+#' function tells which name is meant.
 #' @keywords internal
 #' @noRd
 .old_args <- rbind(
@@ -82,6 +84,12 @@
       "transform", "uniform_share", "inject_unmatched",
       "exclude_waste", "verbose", "weight_col"
     )
+  ),
+  data.frame(
+    old = c("alphas", "prior_alpha", "alpha", "alpha"),
+    arg = c("damping", "prior_uniform_share", "uniform_share", "exponent"),
+    column = NA_character_,
+    setting = NA_character_
   )
 )
 
@@ -107,7 +115,7 @@
 .old_arg_messages <- function(nms, args, where = "") {
   known <- .old_args[
     .old_args$arg %in% args &
-      ("clean_urls" %in% args | !is.na(.old_args$setting)), ,
+      ("clean_urls" %in% args | is.na(.old_args$column)), ,
     drop = FALSE
   ]
   low_level <- c(from_col = "edge_from_col", to_col = "edge_to_col")
@@ -121,7 +129,8 @@
 
   now <- known[at, ]
   text <- ifelse(is.na(at), NA_character_, paste0(
-    "`", nms, "`", where, " is now `", now$arg, "`, one switch for all tables."
+    "`", nms, "`", where, " is now `", now$arg, "`",
+    ifelse(now$arg == "clean_urls", ", one switch for all tables", ""), "."
   ))
   for (i in which(!is.na(now$column))) {
     text[i] <- paste0(

@@ -81,10 +81,10 @@ describe("print.pagerank_convergence branches", {
 # ---------------------------------------------------------------------------
 
 describe("damping_sensitivity input validation", {
-  it("errors when `alphas` is not numeric", {
+  it("errors when `damping` is not numeric", {
     edges <- data.frame(from = "A", to = "B")
     expect_error(
-      damping_sensitivity(edges, alphas = "0.85"),
+      damping_sensitivity(edges, damping = "0.85"),
       "non-empty numeric vector",
       fixed = TRUE
     )

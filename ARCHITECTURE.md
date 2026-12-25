@@ -71,9 +71,7 @@ calls two stages:
    runs the crawl policies in order. It returns the edge list with the
    synthetic sink rows, the ordered vertex set, the folded prior with the
    teleport exclusions, the sinks, the page-state inputs and the audit
-   counts. The prior weight column and `prior_verbose` stay unevaluated until
-   the solver reads them, as promises in `pagerank()`'s frame, so the
-   prepared object holds none of the preparation's intermediates.
+   counts, and none of the preparation's intermediates.
 2. **Score**: `.pagerank_score()` runs `.pagerank_solve()`, then
    `.pagerank_report()`. The solve calls `compute_pagerank()` on the full
    vertex set, synthetic sinks included. The report removes the internal

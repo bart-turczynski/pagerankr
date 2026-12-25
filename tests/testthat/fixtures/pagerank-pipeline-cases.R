@@ -193,7 +193,7 @@ pp_cases <- function() {
     cp_reverse_prior = function() {
       compute_pagerank(
         e,
-        reverse = TRUE, prior_df = prior, prior_alpha = 0.2,
+        reverse = TRUE, prior_df = prior, prior_uniform_share = 0.2,
         prior_verbose = FALSE
       )
     },

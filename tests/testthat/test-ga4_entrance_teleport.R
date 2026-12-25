@@ -41,7 +41,7 @@ test_that("with vertex_names, returns a teleport vector aligned to that set", {
   expect_length(p, length(v))
   expect_equal(sum(p), 1)
   expect_equal(p[1] / p[2], 9) # 900:100 entrances
-  expect_equal(p[3], 0) # no entrances, alpha = 0
+  expect_equal(p[3], 0) # no entrances, uniform_share = 0
 })
 
 test_that("UNIFORM entrances recover the uniform teleport vector", {
@@ -63,10 +63,12 @@ test_that("uniform recovery holds for any common positive count", {
   expect_equal(p, rep(1 / 3, 3))
 })
 
-test_that("alpha = 1 forces uniform teleport regardless of entrance skew", {
+test_that("uniform_share = 1 gives uniform teleport for any entrances", {
   v <- c("a", "b", "c", "d")
   ga4 <- data.frame(url = "a", entrances = 999)
-  p <- ga4_entrance_teleport(ga4, vertex_names = v, alpha = 1, verbose = FALSE)
+  p <- ga4_entrance_teleport(
+    ga4, vertex_names = v, uniform_share = 1, verbose = FALSE
+  )
   expect_equal(p, rep(0.25, 4))
 })
 

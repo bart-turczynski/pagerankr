@@ -39,7 +39,7 @@ describe("transform_edge_weights: per-source grouping", {
   it("computes the transform within each source's choice set", {
     edges <- multi_source_edges()
     out <- transform_edge_weights(edges, "position",
-      method = "zipf", alpha = 1, descending = FALSE
+      method = "zipf", exponent = 1, descending = FALSE
     )
 
     # Source A: positions 1,2,3 -> zipf ranks 1,2,3 -> 1, 0.5, 1/3
@@ -132,10 +132,10 @@ describe("transform_edge_weights: single-group equivalence", {
       position = c(1, 2, 3)
     )
     out <- transform_edge_weights(edges, "position",
-      method = "zipf", alpha = 2, descending = FALSE
+      method = "zipf", exponent = 2, descending = FALSE
     )
     expected <- transform_weights(edges$position,
-      method = "zipf", alpha = 2, descending = FALSE
+      method = "zipf", exponent = 2, descending = FALSE
     )
     expect_equal(out$weight, expected)
   })

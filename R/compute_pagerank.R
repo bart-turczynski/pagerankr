@@ -72,11 +72,12 @@
 #'   that. Default `NULL` (uniform teleport).
 #' @param prior_url_col,prior_weight_col Column names in `prior_df`. Defaults
 #'   `"url"` / `"weight"`.
-#' @param prior_transform,prior_alpha,prior_exclude_nodes,prior_verbose Passed
-#'   to [align_prior_to_vertices()] as `transform`, `alpha`, `exclude_nodes`,
-#'   `verbose`. See that function for semantics. When `prior_df` is `NULL`,
-#'   `prior_exclude_nodes` still applies: the teleport is uniform over the
-#'   vertices it does not name (empty vector => plain uniform teleport).
+#' @param prior_transform,prior_uniform_share,prior_exclude_nodes,prior_verbose
+#'   Passed to [align_prior_to_vertices()] as `transform`, `uniform_share`,
+#'   `exclude_nodes`, `verbose`. See that function for semantics. When
+#'   `prior_df` is `NULL`, `prior_exclude_nodes` still applies: the teleport is
+#'   uniform over the vertices it does not name (empty vector => plain uniform
+#'   teleport).
 #' @param ... Additional arguments passed to `igraph::page_rank()`. With
 #'   `vids`, the full graph is scored and the selected scores are returned
 #'   in `vids` order, without rescaling; the `"convergence"` residual
@@ -162,7 +163,7 @@ compute_pagerank <- function(edge_list_df,
                              prior_url_col = "url",
                              prior_weight_col = "weight",
                              prior_transform = "none",
-                             prior_alpha = 0,
+                             prior_uniform_share = 0,
                              prior_exclude_nodes = character(0),
                              prior_verbose = TRUE,
                              ...) {
@@ -207,7 +208,8 @@ compute_pagerank <- function(edge_list_df,
     niter = niter, pr_node_col = pr_node_col, pr_value_col = pr_value_col,
     empty_pr_result = empty_pr_result, prior_df = prior_df,
     prior_url_col = prior_url_col, prior_weight_col = prior_weight_col,
-    prior_transform = prior_transform, prior_alpha = prior_alpha,
+    prior_transform = prior_transform,
+    prior_uniform_share = prior_uniform_share,
     prior_exclude_nodes = prior_exclude_nodes, prior_verbose = prior_verbose
   )
 }
@@ -284,11 +286,11 @@ compute_pagerank <- function(edge_list_df,
 .finalize_pagerank <- function(graph, algo, damping, eps, niter,
                                pr_node_col, pr_value_col, empty_pr_result,
                                prior_df, prior_url_col, prior_weight_col,
-                               prior_transform, prior_alpha,
+                               prior_transform, prior_uniform_share,
                                prior_exclude_nodes, prior_verbose, ...) {
   personalized_vec <- .compute_personalization(
     graph, prior_df, prior_url_col, prior_weight_col,
-    prior_transform, prior_alpha, prior_exclude_nodes, prior_verbose
+    prior_transform, prior_uniform_share, prior_exclude_nodes, prior_verbose
   )
 
   # Read the walk from `...` once, matched as igraph matches it. `vids` is
@@ -948,7 +950,7 @@ compute_pagerank <- function(edge_list_df,
                                      prior_url_col,
                                      prior_weight_col,
                                      prior_transform,
-                                     prior_alpha,
+                                     prior_uniform_share,
                                      prior_exclude_nodes,
                                      prior_verbose) {
   if (is.null(prior_df)) {
@@ -968,7 +970,7 @@ compute_pagerank <- function(edge_list_df,
     prior_url_col = prior_url_col,
     prior_weight_col = prior_weight_col,
     transform = prior_transform,
-    alpha = prior_alpha,
+    uniform_share = prior_uniform_share,
     exclude_nodes = prior_exclude_nodes,
     verbose = prior_verbose
   )

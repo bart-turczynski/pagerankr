@@ -139,7 +139,7 @@
     provenance = list(
       position_col = position_col,
       position_transform = position_transform,
-      position_alpha = position_exponent,
+      position_exponent = position_exponent,
       position_floor = position_floor,
       n_edges_scored = sum(scorable),
       n_sources_scored = length(unique(source_page[scorable])),
@@ -171,7 +171,7 @@
     out[rows] <- transform_weights(
       index[rows],
       method = transform,
-      alpha = exponent,
+      exponent = exponent,
       descending = FALSE
     )
   }

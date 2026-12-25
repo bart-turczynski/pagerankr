@@ -14,11 +14,9 @@
 #'   * `graph`: the edge list to score, synthetic sink rows included, with
 #'     `vertices_df` (the ordered vertex set, in column `node_col`),
 #'     `from_col`, `to_col`, the effective `weight_col` and `reverse`.
-#'   * `prior`: an environment holding the folded `prior_df`, the
-#'     `exclude_nodes` teleport exclusions and the prior settings
-#'     (`weight_col`, `transform`, `alpha`, `verbose`). `weight_col` and
-#'     `verbose` stay promises until the solver reads them, so they are
-#'     evaluated when, and only if, they were before the split.
+#'   * `prior`: the folded `prior_df`, the `exclude_nodes` teleport exclusions
+#'     and the prior settings (`weight_col`, `transform`, `uniform_share`,
+#'     `verbose`).
 #'   * `damping`.
 #'   * `sinks`: the waste and leak sink names and whether each was used.
 #'   * `states`: what `.attach_page_state()` and `.strip_internal_nodes()`

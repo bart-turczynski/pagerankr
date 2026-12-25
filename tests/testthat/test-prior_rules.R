@@ -153,11 +153,11 @@ describe("functions that pass prior_rules on", {
       transform = "log", uniform_share = 0.2, verbose = FALSE
     )
     swept <- damping_sensitivity(
-      rr_edges, alphas = c(0.5, 0.85), clean_urls = FALSE,
+      rr_edges, damping = c(0.5, 0.85), clean_urls = FALSE,
       prior_df = rr_prior, prior_rules = rules
     )
     want <- rr_score(prior_rules = rules)
-    last <- swept[swept$alpha == 0.85, ]
+    last <- swept[swept$damping == 0.85, ]
     expect_equal(
       last$score[match(want$node_name, last$url)], want$pagerank
     )

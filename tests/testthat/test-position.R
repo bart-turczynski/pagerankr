@@ -4,7 +4,7 @@
 apply_pos <- function(edges,
                       position_col = "pos",
                       transform = "zipf",
-                      alpha = 1,
+                      exponent = 1,
                       floor = 0.01,
                       weight_col = NULL) {
   pagerankr:::.pr_apply_position(
@@ -12,7 +12,7 @@ apply_pos <- function(edges,
     position_col = position_col,
     source_page = edges[["from"]],
     position_transform = transform,
-    position_exponent = alpha,
+    position_exponent = exponent,
     position_floor = floor,
     weight_col = weight_col
   )
@@ -49,8 +49,8 @@ describe("the reading-order decay", {
     expect_equal(weight_of(res), c(1, 2 / 3, 1 / 3, 1, 1 / 2))
   })
 
-  it("makes the drop-off steeper as alpha rises", {
-    res <- apply_pos(two_page_edges(), alpha = 2)
+  it("makes the drop-off steeper as the exponent rises", {
+    res <- apply_pos(two_page_edges(), exponent = 2)
     # 1 / rank^2: A -> 1, 1/4, 1/9.
     expect_equal(weight_of(res)[1:3], c(1, 1 / 4, 1 / 9))
   })
@@ -82,10 +82,10 @@ describe("the reading-order decay", {
   })
 
   it("records the factors it used in provenance", {
-    res <- apply_pos(two_page_edges(), alpha = 1.5, floor = 0.02)
+    res <- apply_pos(two_page_edges(), exponent = 1.5, floor = 0.02)
     prov <- res$provenance
     expect_equal(prov$position_transform, "zipf")
-    expect_equal(prov$position_alpha, 1.5)
+    expect_equal(prov$position_exponent, 1.5)
     expect_equal(prov$position_floor, 0.02)
     expect_equal(prov$n_edges_scored, 5L)
     expect_equal(prov$n_sources_scored, 2L)
@@ -159,7 +159,7 @@ describe("validation", {
 
   it("rejects a non-positive exponent", {
     expect_error(
-      apply_pos(two_page_edges(), alpha = 0),
+      apply_pos(two_page_edges(), exponent = 0),
       "position_exponent"
     )
   })

@@ -38,7 +38,7 @@ per-source normalized \code{transition_probability}. Default
 \code{"transition_probability"}.}
 
 \item{...}{Additional arguments forwarded to \code{\link{transform_weights}}
-(e.g. \code{alpha}, \code{offset}, \code{floor_value}, \code{descending}).}
+(\code{exponent}, \code{offset}, \code{floor_value}, \code{descending}).}
 }
 \value{
 The input data frame with two columns added (or overwritten):

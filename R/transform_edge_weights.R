@@ -31,7 +31,7 @@
 #'   per-source normalized \code{transition_probability}. Default
 #'   \code{"transition_probability"}.
 #' @param ... Additional arguments forwarded to \code{\link{transform_weights}}
-#'   (e.g. \code{alpha}, \code{offset}, \code{floor_value}, \code{descending}).
+#'   (\code{exponent}, \code{offset}, \code{floor_value}, \code{descending}).
 #'
 #' @return The input data frame with two columns added (or overwritten):
 #'   \code{weight_col} (the per-source transformed weight) and \code{prob_col}
@@ -77,6 +77,10 @@ transform_edge_weights <- function(edge_list_df,
     "none", "log", "percentile", "minmax", "zipf", "rank_linear"
   ))
 
+  .check_unknown_args(
+    ...names(), c("exponent", "offset", "floor_value", "descending"),
+    suggest = names(formals(transform_edge_weights))
+  )
   .validate_tew_args(edge_list_df, value_col, by, weight_col, prob_col)
 
   res <- .compute_tew_columns(edge_list_df, value_col, by, method, ...)
