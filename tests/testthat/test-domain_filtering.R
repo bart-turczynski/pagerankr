@@ -37,30 +37,30 @@ describe("filter_links_by_domain basic functionality", {
     expect_equal(nrow(result), 1)
   })
 
-  it("ignore overrides keep", {
+  it("excluding overrides keeping", {
     links <- data.frame(
       from = c("http://www.example.com/a", "http://cdn.example.com/b"),
       to = c("http://example.com/c", "http://example.com/d")
     )
     result <- filter_links_by_domain(links,
       keep_domains = "example.com",
-      ignore_hosts = "cdn.example.com"
+      exclude_hosts = "cdn.example.com"
     )
     # Row 1: www.example.com -> example.com (keep)
     # Row 2: cdn.example.com -> example.com
-    #        (cdn ignored even though domain matches)
+    #        (cdn excluded even though domain matches)
     expect_equal(nrow(result), 1)
   })
 
-  it("ignore_domains works without keep lists", {
+  it("exclude_domains works without keep lists", {
     links <- data.frame(
       from = c("http://good.com/a", "http://bad.com/b", "http://good.com/c"),
       to = c("http://good.com/d", "http://good.com/e", "http://bad.com/f")
     )
-    result <- filter_links_by_domain(links, ignore_domains = "bad.com")
+    result <- filter_links_by_domain(links, exclude_domains = "bad.com")
     # Row 1: good -> good (keep)
-    # Row 2: bad -> good (drop, from is ignored)
-    # Row 3: good -> bad (drop, to is ignored)
+    # Row 2: bad -> good (drop, from is excluded)
+    # Row 3: good -> bad (drop, to is excluded)
     expect_equal(nrow(result), 1)
   })
 
@@ -153,8 +153,7 @@ describe("filter_links_by_domain report and edge cases", {
   it("psl_section selects the registrable-domain PSL section", {
     # github.io is a PRIVATE suffix: under "all" the registrable domain of
     # user.github.io is user.github.io, but under "icann" (suffix "io") it is
-    # github.io. So a keep on user.github.io scopes to that one subdomain under
-    # "all" but folds all *.github.io together under "icann".
+    # github.io, which covers every *.github.io.
     links <- data.frame(
       from = "https://user.github.io/a",
       to = "https://other.github.io/b"
@@ -166,9 +165,20 @@ describe("filter_links_by_domain report and edge cases", {
     expect_equal(nrow(all_res), 0)
     icann_res <- filter_links_by_domain(
       links,
-      keep_domains = "user.github.io", psl_section = "icann"
+      keep_domains = "github.io", psl_section = "icann"
     )
     expect_equal(nrow(icann_res), 1)
+    # Each section has its own domains, so the other one's is refused.
+    expect_error(
+      filter_links_by_domain(links, keep_domains = "github.io"),
+      "public suffix"
+    )
+    expect_error(
+      filter_links_by_domain(
+        links, keep_domains = "user.github.io", psl_section = "icann"
+      ),
+      "`keep_domains = \"github.io\"` for the domain", fixed = TRUE
+    )
   })
 
   it("host_encoding folds IDN hosts for host-based matching", {
@@ -278,15 +288,17 @@ describe("filter_links_by_domain report and edge cases", {
     expect_error(filter_links_by_domain(df, keep_hosts = 42), "character")
   })
 
-  it("errors on invalid ignore_domains type", {
-    df <- data.frame(from = "a", to = "b")
-    expect_error(filter_links_by_domain(df, ignore_domains = TRUE), "character")
-  })
-
-  it("errors on invalid ignore_hosts type", {
+  it("errors on invalid exclude_domains type", {
     df <- data.frame(from = "a", to = "b")
     expect_error(
-      filter_links_by_domain(df, ignore_hosts = list("x")),
+      filter_links_by_domain(df, exclude_domains = TRUE), "character"
+    )
+  })
+
+  it("errors on invalid exclude_hosts type", {
+    df <- data.frame(from = "a", to = "b")
+    expect_error(
+      filter_links_by_domain(df, exclude_hosts = list("x")),
       "character"
     )
   })
@@ -311,23 +323,6 @@ describe("filter_links_by_domain report and edge cases", {
     expect_equal(result$report$rows_before, 1)
     expect_equal(result$report$rows_after, 1)
     expect_equal(result$report$rows_dropped, 0)
-  })
-
-  it("handles domains that resolve to empty after trim/NA removal", {
-    links <- data.frame(
-      from = "http://a.com/1", to = "http://a.com/2"
-    )
-    # Whitespace-only and NA values should be treated as no filter
-    result <- filter_links_by_domain(links, keep_domains = c("  ", NA))
-    expect_equal(nrow(result), 1) # No effective filter
-  })
-
-  it("handles hosts that resolve to empty after trim/NA removal", {
-    links <- data.frame(
-      from = "http://a.com/1", to = "http://a.com/2"
-    )
-    result <- filter_links_by_domain(links, keep_hosts = c("", NA))
-    expect_equal(nrow(result), 1)
   })
 
   it(

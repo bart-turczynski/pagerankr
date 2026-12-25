@@ -102,7 +102,8 @@ describe("status_df vertex identity", {
     page <- "https://example.com/b"
     edges <- data.frame(from = c("A", page), to = c(page, "A"))
     statuses <- data.frame(
-      page = factor(c(page, "https://EXAMPLE.com:443/b", paste0(page, "#x"),
+      page = factor(c(paste0(page, "?utm_source=a"),
+        "https://EXAMPLE.com:443/b", paste0(page, "#x"),
         "https://example.com/missing", NA)),
       code = c(200L, 404L, 503L, 404L, 500L)
     )

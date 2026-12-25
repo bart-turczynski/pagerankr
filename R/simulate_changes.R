@@ -11,6 +11,10 @@
 #'   from/to column names as \code{edge_list_df}. Columns present in
 #'   \code{edge_list_df} but absent here are padded with \code{NA} on the added
 #'   rows, so weighted / annotated edge lists keep their schema.
+#'   With \code{position_col}, an added link is ranked among the links its
+#'   page has in the crawl, even when the page is spelled differently there.
+#'   Of several crawled spellings it joins the page name itself, or else the
+#'   one with the most links.
 #'   Default \code{NULL}.
 #' @param remove_links_df Optional data frame of links to remove. Matching is
 #'   by from+to pair. Must have the same from/to column names as
@@ -51,11 +55,12 @@
 #'   the mass it absorbed once, flagged \code{"removed-dead"} in
 #'   \code{node_status} so its residual score is never misread as earned
 #'   authority. Under the hood this forces a \code{status_df} entry (HTTP
-#'   \code{404}) into the proposed model only; 4xx and 5xx are one class (no
-#'   split). A URL appearing in both \code{remove_urls} and
-#'   \code{redirect_urls_df} is an error (a page cannot be both a 301 and a
-#'   404). To also model cleaning up the inbound links, compose with
-#'   \code{remove_links_df}. Default \code{NULL}.
+#'   \code{404}) into the proposed model only, and clears the page's statuses in
+#'   \code{indexability_df} there; 4xx and 5xx are one class (no split). A URL
+#'   appearing in both \code{remove_urls} and \code{redirect_urls_df} is an
+#'   error (a page cannot be both a 301 and a 404). To also model cleaning up
+#'   the inbound links, compose with \code{remove_links_df}. Default
+#'   \code{NULL}.
 #' @param redirects_df Optional data frame of existing redirects (baseline).
 #'   Default \code{NULL}.
 #' @param remove_redirects Optional character vector of baseline redirect
@@ -645,8 +650,10 @@ simulate_changes <- function(edge_list_df,
 #' marked `404`, overriding any real crawled status it carried. Rows for
 #' non-removed URLs are preserved. Uses the caller's resolved `status_url_col` /
 #' `status_col` (defaulting to `"url"` / `"status_code"`, matching `pagerank()`)
-#' so a supplied status table and the synthetic dead rows share a schema. This
-#' mutates the proposed arguments only. Match on edge keys, but pass the raw
+#' so a supplied status table and the synthetic dead rows share a schema. A
+#' robots.txt or noindex row would outrank the 404, so the statuses of removed
+#' URLs in `indexability_df` are cleared. This mutates the proposed arguments
+#' only. Match on edge keys, but pass the raw
 #' URLs to `pagerank()` so it cleans them only once (decoding a path twice
 #' can identify a different page).
 #' @noRd
@@ -694,6 +701,19 @@ simulate_changes <- function(edge_list_df,
   }
   proposed_args$status_url_col <- url_col
   proposed_args$status_col <- code_col
+
+  crawl <- setting("indexability_df")
+  if (is.data.frame(crawl) && nrow(crawl) > 0) {
+    column <- function(name) {
+      if (is.null(setting(name))) formals(pagerank)[[name]] else setting(name)
+    }
+    state_col <- column("indexability_status_col")
+    removed <- edge_key(crawl[[column("indexability_url_col")]]) %in%
+      remove_keys
+    # The rows stay: they also tell which pages were crawled.
+    crawl[[state_col]] <- replace(as.character(crawl[[state_col]]), removed, "")
+    proposed_args$indexability_df <- crawl
+  }
   proposed_args
 }
 
@@ -785,10 +805,38 @@ simulate_changes <- function(edge_list_df,
   }
 
   if (!is.null(add_links_df) && nrow(add_links_df) > 0) {
+    add_links_df[[from_col]] <- .as_crawled(
+      as.character(add_links_df[[from_col]]),
+      as.character(proposed_edges[[from_col]]), edge_key
+    )
     proposed_edges <- .rbind_aligned(proposed_edges, add_links_df)
   }
 
   proposed_edges
+}
+
+
+#' Spell added link sources as the crawl does
+#'
+#' Link position is ranked within each page as crawled, so an added link has to
+#' join its page's list even when it spells the page differently. Of several
+#' crawled spellings, it takes the page name itself, or else the one with the
+#' most links, the first in alphabetical order on a tie.
+#' @param crawled The source of every crawled link.
+#' @noRd
+.as_crawled <- function(urls, crawled, edge_key) {
+  new <- which(!(urls %in% crawled))
+  if (length(new) == 0L) {
+    return(urls)
+  }
+  crawled <- crawled[!is.na(crawled)]
+  spelling <- unique(crawled)
+  key <- edge_key(spelling)
+  n_links <- tabulate(match(crawled, spelling), length(spelling))
+  first <- order(spelling != key, -n_links, spelling, method = "radix")
+  at <- match(edge_key(urls[new]), key[first], incomparables = NA)
+  urls[new] <- ifelse(is.na(at), urls[new], spelling[first][at])
+  urls
 }
 
 

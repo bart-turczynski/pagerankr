@@ -10,8 +10,8 @@ filter_links_by_domain(
   to_col = "to",
   keep_domains = NULL,
   keep_hosts = NULL,
-  ignore_domains = NULL,
-  ignore_hosts = NULL,
+  exclude_domains = NULL,
+  exclude_hosts = NULL,
   drop_third_party = TRUE,
   return_report = FALSE,
   psl_section = c("all", "icann", "private"),
@@ -26,20 +26,18 @@ two URL columns.}
 
 \item{to_col}{Name of the target URL column. Default \code{"to"}.}
 
-\item{keep_domains}{Character vector of registrable domains to keep (e.g.,
-\code{"example.com"}). Subdomains are included when their registrable domain
-matches.}
+\item{keep_domains, exclude_domains}{Character vectors of registrable domains
+to keep or drop, such as \code{"example.com"}. A domain covers itself and every
+subdomain. \code{NULL} or an empty vector means no filter. See "Domains and
+hosts".}
 
-\item{keep_hosts}{Character vector of specific hosts to keep (e.g.,
-\code{"www.example.com"}). Only exact host matches are kept.}
-
-\item{ignore_domains}{Character vector of registrable domains to drop.}
-
-\item{ignore_hosts}{Character vector of specific hosts to drop.}
+\item{keep_hosts, exclude_hosts}{Character vectors of hosts to keep or drop,
+such as \code{"www.example.com"}. A host is exactly that one host. \code{NULL} or an
+empty vector means no filter.}
 
 \item{drop_third_party}{Logical. When keep lists are provided and this is
 \code{TRUE} (default), URLs outside the keep lists are dropped. When \code{FALSE},
-only explicitly ignored URLs are dropped.}
+only explicitly excluded URLs are dropped.}
 
 \item{return_report}{Logical. If \code{TRUE}, returns a list with the filtered
 data frame and a filter report. Default \code{FALSE}.}
@@ -47,13 +45,13 @@ data frame and a filter report. Default \code{FALSE}.}
 \item{psl_section}{Public Suffix List section used to derive registrable
 domains, passed to \code{rurl::get_domain()} / \code{rurl::safe_parse_urls()}. One of
 \code{"all"} (default, ICANN + private suffixes), \code{"icann"}, or \code{"private"}.
-Affects domain-based (not host-based) keep/ignore matching; e.g. under
+Affects domain-based (not host-based) matching; e.g. under
 \code{"icann"}, \code{user.github.io} has registrable domain \code{github.io}, while under
 \code{"all"} it is \code{user.github.io}.}
 
 \item{rurl_params}{A list of \code{rurl} canonicalization arguments overriding
 pagerankr's profile per key, used when extracting hosts/domains from both
-the edge URLs and the keep/ignore values. For raw inputs, pass the same
+the edge URLs and the filter values. For raw inputs, pass the same
 profile used to clean the graph. For already cleaned URLs, supply
 selectors in their cleaned form and omit transformations that would
 change the host again. For example, after stripping \code{www.} from
@@ -74,9 +72,9 @@ If \code{return_report = FALSE} (default), the filtered data frame
 }
 \description{
 Filters an edge list by registrable domain and/or host rules. Rows are kept
-only when both endpoints satisfy the keep/ignore logic. Ignore rules always
-override keep rules. When keep rules are provided, \code{drop_third_party = TRUE}
-removes URLs outside the keep lists.
+only when both endpoints pass. Excluded values always win over kept ones.
+When keep rules are provided, \code{drop_third_party = TRUE} removes URLs outside
+the keep lists.
 
 This function is intended as a \strong{pre-processing step} before calling
 \code{\link[=pagerank]{pagerank()}}. For example, to scope a PageRank analysis to a single site
@@ -92,6 +90,29 @@ domain-scope the \strong{crawled input} instead, call \code{filter_links_by_doma
 on the edge list yourself \emph{before} folding (i.e. before passing it to
 \code{pagerank()}).
 }
+\section{Domains and hosts}{
+
+A domain covers the domain itself and every subdomain. A host is exactly one
+host. Kept values add up: a URL passes when it is on any kept domain or
+host. Excluded values always win.\tabular{lll}{
+   Value \tab Option \tab Covers \cr
+   \code{"example.com"} \tab domain \tab example.com and every subdomain \cr
+   \code{"example.com"} \tab host \tab example.com only \cr
+   \code{"blog.example.com"} \tab host \tab blog.example.com only \cr
+   \code{"blog.example.com"} \tab domain \tab an error: use a host option \cr
+   \code{"*.example.com"} \tab either \tab an error: use a domain option \cr
+}
+
+
+A value that cannot be used is an error that lists every such value with a
+fix: an empty or missing value, a wildcard, and in a domain option a single
+host, a public suffix such as \code{"co.uk"}, an IP address or a name like
+\code{"localhost"}. So is a kept host that does nothing, because its domain is
+kept or excluded as well. A bare host or domain works under every
+\code{scheme_policy}. A full URL stands for its host, whatever its port and path.
+\code{\link[=pagerank]{pagerank()}}, \code{\link[=hits]{hits()}} and \code{\link[=salsa]{salsa()}} follow the same rules.
+}
+
 \examples{
 links <- data.frame(
   from = c(
@@ -107,8 +128,16 @@ links <- data.frame(
 # Keep only example.com edges
 filter_links_by_domain(links, keep_domains = "example.com")
 
-# Ignore a specific subdomain
-filter_links_by_domain(links, ignore_hosts = "cdn.tracker.com")
+# Drop one host
+filter_links_by_domain(links, exclude_hosts = "cdn.tracker.com")
+
+# A domain without one of its hosts, and a domain plus a host elsewhere
+filter_links_by_domain(links,
+  keep_domains = "example.com", exclude_hosts = "help.example.com"
+)
+filter_links_by_domain(links,
+  keep_domains = "example.com", keep_hosts = "cdn.tracker.com"
+)
 
 # Get a report of what was filtered
 result <- filter_links_by_domain(links,

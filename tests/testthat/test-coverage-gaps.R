@@ -353,10 +353,6 @@ describe("pagerank argument validation", {
 })
 
 describe("pagerank internal defensive helpers", {
-  it(".sf_faf_present is FALSE for an empty node set", {
-    expect_false(.sf_faf_present(character(0), "example.com", "domain", list()))
-  })
-
   it(".duplicate_edge_audit_rows returns NULL without an instance-count col", {
     expect_null(
       .duplicate_edge_audit_rows(
@@ -382,7 +378,9 @@ describe("pagerank internal defensive helpers", {
         )
       ),
       indexability_url_col = "url",
-      indexability_status_col = "indexability_status"
+      indexability_status_col = "indexability_status",
+      clean_edge_urls = FALSE,
+      effective_rurl_params = list()
     )
     expect_equal(res$noindex_urls, "A")
     # C is both, but robots.txt takes priority, so it is never noindex.

@@ -27,11 +27,13 @@ this wrapper only supplies the bundle's normalized \code{placement} column as
 Leave them out to use a \code{preset}'s values. An explicit \code{NULL} overrides
 the preset.}
 
-\item{link_origins}{Optional character vector of normalized link origins to
-retain. Values must be among \code{"html"}, \code{"rendered"}, and
-\code{"html_rendered"}. \code{NULL} keeps all origins present in \code{bundle$edges}.
-Unlike placement, link origin \emph{is} a Screaming Frog concept and stays
-wrapper-owned.}
+\item{link_origins}{Optional character vector of the links to keep, by where
+Screaming Frog saw them: \code{"html_only"} (in the raw HTML and not in the
+rendered page), \code{"rendered_only"} (the other way around) or \code{"both"}. So
+\code{c("html_only", "both")} keeps every link in the raw HTML and
+\code{c("rendered_only", "both")} every link in the rendered page. \code{NULL} keeps
+all links. The \code{origin_policy} of \code{\link[=screaming_frog_bundle]{screaming_frog_bundle()}} works at
+import instead, where \code{"html"} and \code{"rendered"} keep links seen in both.}
 
 \item{weight_col}{Optional existing edge weight column, forwarded to
 \code{\link[=pagerank]{pagerank()}}. Cannot be combined with \code{placement_weights}.}

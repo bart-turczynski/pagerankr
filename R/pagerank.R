@@ -128,7 +128,9 @@
 #'   supersedes by building a weight column of its own.
 #' @param position_transform The reading-order decay applied to `position_col`,
 #'   one of `"zipf"` (default) or `"rank_linear"`, reusing [transform_weights()]
-#'   within each source page's choice set. `"zipf"` gives
+#'   within each source page's choice set. A page crawled under two spellings,
+#'   such as `/x` and `/x?utm_source=a`, has two sets, each ranked on its own.
+#'   `"zipf"` gives
 #'   `weight = 1 / rank^position_alpha` (position 1 keeps weight `1`, later
 #'   positions drop off as a power law); `"rank_linear"` gives
 #'   `weight = (n - rank + 1) / n` across a source's `n` indexed links. Only
@@ -264,11 +266,13 @@
 #'   Regardless of policy, the count and list of out-of-scope folds (source,
 #'   target, signal) are recorded in the `fold` section of the
 #'   `transition_audit` object. See [transition_audit].
-#' @param keep_domains Optional character vector of domains to keep. When
-#'   provided, edges are filtered via [filter_links_by_domain()] so that only
-#'   links where both endpoints belong to one of the specified domains are
-#'   included. Useful for restricting to internal links. Default `NULL` (no
-#'   domain filtering).
+#' @param keep_domains Optional character vector of domains to keep, such as
+#'   `"example.com"`, which covers the domain and every subdomain. Only links
+#'   with both endpoints on a kept domain or host stay. Useful for restricting
+#'   to internal links. Default `NULL` (no filter). A value that cannot be used,
+#'   such as `"*.example.com"` or `"www.example.com"`, is an error. See the
+#'   "Domains and hosts" section of [filter_links_by_domain()] for the rules
+#'   and examples.
 #'
 #'   **Ordering:** filtering runs *after* redirect/canonical folding, so it
 #'   scopes the post-fold (canonical) namespace, not the crawled input. If an
@@ -276,18 +280,18 @@
 #'   different one, filtering on the crawled domain matches nothing (an empty
 #'   graph). To scope the INPUT you crawled, run [filter_links_by_domain()] on
 #'   the edge list *before* calling `pagerank()`.
-#' @param exclude_domains Optional character vector of domains to exclude.
-#'   Edges where either endpoint belongs to one of these domains are removed.
-#'   Like `keep_domains`, this filters the post-fold namespace (see the ordering
-#'   note above). Default `NULL` (no exclusion).
-#' @param keep_hosts Optional character vector of exact hosts to keep (e.g.
-#'   `"www.example.com"`), as opposed to registrable domains. Matched on the
-#'   exact host using the same canonicalization profile as cleaning, so IDN
-#'   folding (`host_encoding` in `rurl_params`) applies consistently. Default
-#'   `NULL`.
-#' @param exclude_hosts Optional character vector of exact hosts to exclude.
-#'   Edges where either endpoint matches one of these hosts are removed. Ignore
-#'   rules override keep rules. Default `NULL`.
+#' @param exclude_domains Optional character vector of domains to exclude, each
+#'   with every subdomain. Links with either endpoint on one of them are
+#'   removed, whatever is kept. Like `keep_domains`, this filters the post-fold
+#'   namespace (see the ordering note above). Default `NULL` (no exclusion).
+#' @param keep_hosts Optional character vector of hosts to keep, each exactly
+#'   one host, such as `"www.example.com"`. Kept hosts and kept domains add up.
+#'   Hosts are matched under the same canonicalization profile as cleaning, so
+#'   IDN folding (`host_encoding` in `rurl_params`) applies consistently.
+#'   Default `NULL`.
+#' @param exclude_hosts Optional character vector of hosts to exclude, each
+#'   exactly one host. Links with either endpoint on one of them are removed,
+#'   whatever is kept. Default `NULL`.
 #' @param prior_df Optional per-URL external-authority prior for TIPR
 #'   (authority-weighted teleport). A data frame with one row per URL and a
 #'   numeric weight. The prior URLs are canonicalized with the same
@@ -448,12 +452,23 @@
 #' **Priority rule:** robots.txt always takes precedence over noindex. If a
 #' page is both robots-blocked and noindex, it is treated as robots-blocked.
 #'
+#' **Which row counts:** URLs in `indexability_df` and `status_df` are cleaned
+#' with the same `clean_edge_urls` and `rurl_params` settings as edge URLs, so
+#' several rows can name one page. The page's own row decides: the one spelled
+#' exactly like its name in the result. Cleaning rewrites some normal
+#' addresses, such as `/s?q=a+b`, so if no row has the exact name, a row with
+#' the page's normal address and all its parameters is its own. Other
+#' spellings, such as `/x?utm_source=a`, `/x#top` or `https://EXAMPLE.com/x`
+#' for `/x`, count only when the page has no row of its own. If several rows
+#' count, the worst one applies. An own row with a blank indexability status
+#' keeps its page `live`; a row without a status code is skipped. With
+#' `clean_edge_urls = FALSE` only the exact spelling matches.
+#'
 #' ## HTTP response status
 #'
-#' Status URLs use the same `clean_edge_urls` and `rurl_params` settings as
-#' edge URLs. If several rows match one vertex, any code in `400:599` marks
-#' it response-dead once. Only surviving vertices count. A redirect or
-#' canonical target does not inherit the source's status.
+#' Rows of `status_df` are matched to pages as described above. Only surviving
+#' vertices count. A redirect or canonical target does not inherit the
+#' source's status.
 #'
 #' When `status_df` is provided, pages whose HTTP status code falls in
 #' `400:599` are recognized as **response-dead**: at crawl time they returned
@@ -472,8 +487,9 @@
 #' recovery on its behalf.
 #'
 #' `3xx` redirects are **not** part of this class; they are modeled through
-#' `redirects_df`. Codes below `400`, and rows whose status is missing or
-#' cannot be parsed as an integer, are treated as live. Response-dead pages
+#' `redirects_df`. Codes below `400` are live. A row whose status is missing or
+#' cannot be parsed as an integer is skipped, and a page with no other row is
+#' treated as live. Response-dead pages
 #' that are present in the graph are counted in the returned `transition_audit`
 #' (`config$has_status` and `n_status_dead`).
 #'
@@ -918,10 +934,17 @@ pagerank <- function(
   clean_redirect_urls,
   clean_canonical_urls,
   rurl_params,
-  filter_active = FALSE
+  keep_domains,
+  exclude_domains,
+  keep_hosts,
+  exclude_hosts
 ) {
   n_input_rows <- nrow(edge_list_df)
   effective_rurl_params <- .resolve_rurl_params(rurl_params)
+  filters <- .resolve_url_filters(
+    keep_domains, exclude_domains, keep_hosts, exclude_hosts,
+    "all", effective_rurl_params
+  )
   cleaned <- .clean_pipeline_urls(
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
@@ -936,7 +959,7 @@ pagerank <- function(
     clean_redirect_urls = clean_redirect_urls,
     clean_canonical_urls = clean_canonical_urls,
     effective_rurl_params = effective_rurl_params,
-    filter_active = filter_active
+    filter_active = .has_url_filters(filters)
   )
   edge_list_df <- cleaned$edge_list_df
   sf_prefold_nodes <- unique(stats::na.omit(c(
@@ -948,6 +971,7 @@ pagerank <- function(
     redirects_df = cleaned$redirects_df,
     canonicals_df = cleaned$canonicals_df,
     effective_rurl_params = cleaned$effective_rurl_params,
+    filters = filters,
     sf_prefold_nodes = sf_prefold_nodes,
     n_input_rows = n_input_rows
   )
@@ -966,10 +990,7 @@ pagerank <- function(
 .pagerank_scope_and_prior <- function(
   edge_list_df,
   sf_prefold_nodes,
-  keep_domains,
-  exclude_domains,
-  keep_hosts,
-  exclude_hosts,
+  filters,
   edge_from_col,
   edge_to_col,
   reverse,
@@ -986,10 +1007,7 @@ pagerank <- function(
   edge_list_df <- .apply_domain_host_filter(
     edge_list_df = edge_list_df,
     prefold_nodes = sf_prefold_nodes,
-    keep_domains = keep_domains,
-    exclude_domains = exclude_domains,
-    keep_hosts = keep_hosts,
-    exclude_hosts = exclude_hosts,
+    filters = filters,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col,
     effective_rurl_params = effective_rurl_params
@@ -1049,6 +1067,8 @@ pagerank <- function(
   indexability_df,
   indexability_url_col,
   indexability_status_col,
+  clean_edge_urls,
+  effective_rurl_params,
   status_dead_urls,
   nofollow_col,
   all_vertex_universe,
@@ -1073,7 +1093,9 @@ pagerank <- function(
   idx <- .classify_indexability(
     indexability_df = indexability_df,
     indexability_url_col = indexability_url_col,
-    indexability_status_col = indexability_status_col
+    indexability_status_col = indexability_status_col,
+    clean_edge_urls = clean_edge_urls,
+    effective_rurl_params = effective_rurl_params
   )
 
   # Real rel=nofollow edges evaporate to (or drop before reaching) the shared
@@ -1139,104 +1161,31 @@ pagerank <- function(
 
 #' Detect keep/exclude filter values folded out of scope.
 #'
-#' Returns the subset of the supplied domain / host filter values that
-#' classified one or more crawled (pre-fold) nodes but no surviving post-fold
-#' node -- i.e. an out-of-scope canonical/redirect fold rewrote the crawled
-#' domain/host away before the domain filter ran. Presence is tested by
-#' delegating to [filter_links_by_domain()] in `return_report` mode on a
-#' self-loop edge list of the node set: a self-loop row survives a single-value
-#' keep filter iff that node is classified on the named domain/host, so this
-#' reuses the filter's own extraction + resolution (same rurl profile, same
-#' PSL) rather than re-parsing hosts here.
+#' Returns the supplied domain / host filter values, as typed, that match one or
+#' more crawled (pre-fold) nodes but no surviving post-fold node -- i.e. an
+#' out-of-scope canonical/redirect fold rewrote the crawled domain/host away
+#' before the domain filter ran.
+#' @param values The `values` of `.resolve_url_filters()`.
+#' @param url_maps From `.build_url_maps()`, covering both node sets, so each
+#'   page is read once however many values there are.
 #' @keywords internal
 #' @noRd
 .sf_folded_away_filter_values <- function(
   prefold_nodes,
   postfold_nodes,
-  domain_values,
-  host_values,
-  rurl_params
-) {
-  domain_values <- .sf_faf_keep_present(domain_values)
-  host_values <- .sf_faf_keep_present(host_values)
-
-  folded_away <- c(
-    .sf_faf_collect(
-      domain_values,
-      prefold_nodes,
-      postfold_nodes,
-      "domain",
-      rurl_params
-    ),
-    .sf_faf_collect(
-      host_values,
-      prefold_nodes,
-      postfold_nodes,
-      "host",
-      rurl_params
-    )
-  )
-  unique(folded_away)
-}
-
-#' Drop NA/empty filter values and de-duplicate.
-#' @keywords internal
-#' @noRd
-.sf_faf_keep_present <- function(values) {
-  values <- values[!is.na(values) & nzchar(values)]
-  unique(values)
-}
-
-#' Test whether a domain/host filter value classifies any of `nodes`.
-#'
-#' Probes [filter_links_by_domain()] in `return_report` mode on a self-loop
-#' edge list of the node set: a self-loop row survives a single-value keep
-#' filter iff that node is classified on the named domain/host.
-#' @keywords internal
-#' @noRd
-.sf_faf_present <- function(nodes, value, type, rurl_params) {
-  if (length(nodes) == 0) {
-    return(FALSE)
-  }
-  probe_df <- data.frame(
-    from = nodes,
-    to = nodes
-  )
-  args <- list(
-    edge_list_df = probe_df,
-    return_report = TRUE,
-    rurl_params = rurl_params
-  )
-  if (identical(type, "domain")) {
-    args$keep_domains <- value
-  } else {
-    args$keep_hosts <- value
-  }
-  report <- do.call(filter_links_by_domain, args)$report
-  isTRUE(report$rows_after > 0)
-}
-
-#' Collect filter values present pre-fold but folded away post-fold.
-#' @keywords internal
-#' @noRd
-.sf_faf_collect <- function(
   values,
-  prefold_nodes,
-  postfold_nodes,
-  type,
-  rurl_params
+  url_maps
 ) {
-  folded_away <- character(0)
-  for (value in values) {
-    if (!.sf_faf_present(prefold_nodes, value, type, rurl_params)) {
-      next
-    }
-    if (.sf_faf_present(postfold_nodes, value, type, rurl_params)) {
-      next
-    }
-    folded_away <- c(folded_away, value)
+  matches_any <- function(nodes) {
+    ifelse(
+      values$kind == "domain",
+      values$key %in% url_maps$domain_map[nodes],
+      values$key %in% url_maps$host_map[nodes]
+    )
   }
-  folded_away
+  unique(values$value[
+    matches_any(prefold_nodes) & !matches_any(postfold_nodes)
+  ])
 }
 
 #' Merge the followed and nofollow edges of a pair for the duplicate audit.
@@ -1697,13 +1646,14 @@ pagerank <- function(
 
 #' Identify response-dead URLs (HTTP 4xx/5xx) present in the graph.
 #'
-#' Parses `status_df[[status_col]]` to integer and returns the subset of
-#' `status_df[[status_url_col]]` whose code is in `400:599` AND that appears as
-#' a vertex in `vertex_universe`. Restricting to actual vertices keeps phantom
-#' rows (URLs listed in the status export but never linked in the graph) out of
-#' the count and out of any downstream flow treatment. 4xx and 5xx are one
-#' class (no split); 3xx and codes below 400 are not dead; codes that cannot be
-#' parsed as an integer are treated as live.
+#' Parses `status_df[[status_col]]` to integer and returns the pages whose code
+#' is in `400:599` (see `.worst_row_per_page()` for a page with several rows)
+#' AND that appear as a vertex in `vertex_universe`. Restricting to actual
+#' vertices keeps phantom rows (URLs listed in the status export but never
+#' linked in the graph) out of the count and out of any downstream flow
+#' treatment. 4xx and 5xx are one class (no split); 3xx and codes below 400 are
+#' not dead. A code that cannot be parsed as an integer says nothing, so its
+#' row is skipped, and a page with no other row is live.
 #' @keywords internal
 #' @noRd
 .classify_status_dead <- function(
@@ -1718,17 +1668,120 @@ pagerank <- function(
     return(character(0))
   }
   codes <- suppressWarnings(as.integer(as.character(status_df[[status_col]])))
-  urls <- as.character(status_df[[status_url_col]])
-  is_dead <- !is.na(codes) & codes >= 400L & codes <= 599L
-  # Only dead rows can affect the graph. Clean them before intersecting
-  # so multiple spellings count once, regardless of status row order.
-  dead_urls <- urls[is_dead]
-  if (clean_edge_urls && length(dead_urls) > 0L) {
-    dead_urls <- .clean_cols_if(
-      data.frame(url = dead_urls), "url", TRUE, effective_rurl_params
-    )$url
+  known <- !is.na(codes)
+  dead <- .worst_row_per_page(
+    urls = status_df[[status_url_col]][known],
+    severity = as.integer(codes >= 400L & codes <= 599L)[known],
+    clean = clean_edge_urls,
+    rurl_params = effective_rurl_params
+  )
+  intersect(dead$page, vertex_universe)
+}
+
+#' What a table of URL states says about each page.
+#'
+#' Rows are matched to pages by cleaned URL. The page's own row decides (see
+#' `.is_own_row()`). Other spellings count only for a page without a row of its
+#' own, since cleaning drops tracking parameters and a noindex on
+#' `/x?utm_source=a` must not hide `/x`. Among the rows that count, the highest
+#' `severity` applies. Without cleaning, every row is the own row of the page
+#' it names.
+#'
+#' @param urls URLs as given in the table.
+#' @param severity Integer per row, `0` for a page in good order.
+#' @return A list with the `page` names above severity 0, in the order the
+#'   table first mentions them, and the `severity` of each.
+#' @keywords internal
+#' @noRd
+.worst_row_per_page <- function(urls, severity, clean, rurl_params) {
+  urls <- as.character(urls)
+  # R stops when text marked as bytes is compared with a page name.
+  marked <- Encoding(urls) == "bytes"
+  Encoding(urls[marked]) <- "unknown"
+  flagged <- severity > 0L
+  # Only a flagged page needs its other rows, and its exact row settles it, so
+  # most of a large table is not cleaned as long as that row is there. Without
+  # it any row may turn out to be the page's own, so all are cleaned.
+  flagged_pages <- unique(.simulate_key(urls[flagged], clean, rurl_params))
+  rows <- which(flagged | urls %in% flagged_pages)
+  page <- .simulate_key(urls[rows], clean, rurl_params)
+  if (!all(flagged_pages %in% c(NA, page[which(page == urls[rows])]))) {
+    page <- .simulate_key(urls, clean, rurl_params)
+    rows <- which(page %in% flagged_pages)
+    page <- page[rows]
   }
-  intersect(dead_urls, vertex_universe)
+  urls <- urls[rows]
+  severity <- severity[rows]
+  own <- .is_own_row(urls, page, rurl_params)
+  counts <- own | !(page %in% page[own])
+  worst <- integer(length(flagged_pages))
+  for (level in sort(unique(severity[counts]))) {
+    at <- match(page[counts & severity == level], flagged_pages)
+    worst[at[!is.na(at)]] <- level
+  }
+  list(page = flagged_pages[worst > 0L], severity = worst[worst > 0L])
+}
+
+#' Which rows of a crawl table are the pages' own?
+#'
+#' The row spelled exactly like the page name. Cleaning rewrites some normal
+#' addresses, though: it escapes the `+` of a query, encodes an international
+#' host, and `rurl_params` can drop `www.` or a trailing slash. No row can then
+#' have the exact name. So for a page without an exact row, a row is its own
+#' when cleaning dropped none of its parameters and the address is spelled the
+#' usual way.
+#'
+#' Whether a parameter was dropped shows in the key made with the query kept
+#' whole. Every other option acts on both keys alike, whatever it rewrites.
+#' @param urls URLs as crawled.
+#' @param page The page each one names.
+#' @param rurl_params The profile that cleaned them.
+#' @keywords internal
+#' @noRd
+.is_own_row <- function(urls, page, rurl_params) {
+  own <- !is.na(urls) & urls == page
+  rest <- which(!is.na(page) & !(page %in% page[own]))
+  if (length(rest) == 0L) {
+    return(own)
+  }
+  rurl_params$query_handling <- "keep"
+  rurl_params$empty_param_handling <- "keep"
+  own[rest] <- .simulate_key(urls[rest], TRUE, rurl_params) == page[rest] &
+    .is_usual_spelling(urls[rest], page[rest])
+  own
+}
+
+#' Is each address spelled the way a crawler would report it?
+#'
+#' `FALSE` for a fragment, an uppercase host, an explicit default port,
+#' userinfo, stray whitespace, a home page without its slash and the like: a
+#' second way to write an address that has a usual one. Works on bytes, because
+#' a crawl can hold URLs in a broken encoding.
+#' @noRd
+.is_usual_spelling <- function(urls, page) {
+  stray <- grepl("#|[\\x01-\\x1F]|^ | $", urls, perl = TRUE, useBytes = TRUE)
+  # The default profile undoes the other spellings, so it must leave the part
+  # before the query alone. It would also encode an international host and
+  # escape a space, which are usual spellings, so letters stand in for those.
+  # A `?` with nothing after it stays, for the profile to remove.
+  plain <- gsub("[^!-~]+", "x", urls, perl = TRUE, useBytes = TRUE)
+  plain <- sub("[?].+", "", plain)
+  # A crawl may leave out the scheme, which the page name always has.
+  plain <- sub("^//", "", plain)
+  bare <- !grepl("^[A-Za-z][A-Za-z0-9+.-]*:/", plain)
+  plain[bare] <- paste0("http://", plain[bare], recycle0 = TRUE)
+  !stray & .simulate_key(plain, TRUE, list()) == plain &
+    .count_idle_escapes(urls) <= .count_idle_escapes(page)
+}
+
+#' Count the escapes of characters that never need one, as `%61` for `a`
+#'
+#' A page name has fewer of them than the row if cleaning resolved some.
+#' @noRd
+.count_idle_escapes <- function(urls) {
+  idle <- "%(?:2[DE]|3[0-9]|[46][1-9A-F]|[57][0-9A]|5F|7E)"
+  rest <- gsub(idle, "", urls, perl = TRUE, useBytes = TRUE, ignore.case = TRUE)
+  (nchar(urls, "bytes") - nchar(rest, "bytes")) / 3L
 }
 
 #' Validate the TIPR `prior_df` and its url/weight column names.
@@ -1901,8 +1954,8 @@ pagerank <- function(
 
 #' Canonicalize known crawled URLs into the edge namespace.
 #'
-#' Indexability URLs are not cleaned elsewhere, so clean them here through the
-#' same resolved rurl profile when edge cleaning is on, then drop NA/duplicates.
+#' Cleans them through the same resolved rurl profile when edge cleaning is on,
+#' then drops NA and duplicates.
 #' @keywords internal
 #' @noRd
 .detect_crawl_urls <- function(
@@ -1940,47 +1993,48 @@ pagerank <- function(
 ) {
   fold_sources <- names(fold_map)
   fold_targets <- unname(fold_map)
-
-  targets <- character(0)
-  nrefs <- integer(0)
-  sources <- character(0)
+  is_real <- fold_sources %in% prefold_nodes
 
   # Candidate targets: pure link-targets (never a `from`) that are ALSO not
-  # known crawled URLs.
-  cand_targets <- unique(fold_targets[
-    !(fold_targets %in% prefold_from) & !(fold_targets %in% crawl_urls)
-  ])
-  for (tgt in cand_targets) {
-    srcs <- fold_sources[fold_targets == tgt]
-    # A merge only happens if >=1 folding source is a real crawled node.
-    if (!any(srcs %in% prefold_nodes)) {
-      next
-    }
-    # Independent inbound references: edges to `tgt` from a page that is not one
-    # of the sources folding onto `tgt`.
-    indep <- prefold_to == tgt & !(prefold_from %in% srcs)
-    n_indep <- sum(indep, na.rm = TRUE)
-    if (n_indep > 0L) {
-      targets <- c(targets, tgt)
-      nrefs <- c(nrefs, as.integer(n_indep))
-      sources <- c(
-        sources,
-        toString(unique(srcs[srcs %in% prefold_nodes]))
-      )
-    }
-  }
+  # known crawled URLs. A merge only happens if >=1 folding source is a real
+  # crawled node.
+  targets <- unique(fold_targets)
+  targets <- targets[
+    targets %in% fold_targets[is_real] &
+      !(targets %in% prefold_from) &
+      !(targets %in% crawl_urls)
+  ]
 
-  list(targets = targets, nrefs = nrefs, sources = sources)
+  # Independent inbound references: edges to a target from a page that does not
+  # itself fold onto that target.
+  target_id <- match(prefold_to, targets)
+  own_target_id <- match(fold_targets, targets)[
+    match(prefold_from, fold_sources)
+  ]
+  is_own <- !is.na(own_target_id) & own_target_id == target_id
+  nrefs <- tabulate(target_id[!is_own], nbins = length(targets))
+
+  hit <- nrefs > 0L
+  sources <- split(
+    fold_sources[is_real],
+    factor(match(fold_targets[is_real], targets), levels = which(hit))
+  )
+  list(
+    targets = targets[hit],
+    nrefs = nrefs[hit],
+    sources = vapply(sources, toString, "", USE.NAMES = FALSE)
+  )
 }
 
 #' Classify indexability directives into noindex / robots-blocked URL sets.
 #'
-#' Detection only: parses `indexability_df` statuses and returns the URLs
+#' Detection only: parses `indexability_df` statuses and returns the pages
 #' declared noindex or robots.txt-blocked, with robots.txt taking priority (a
-#' page that is both is treated as robots-blocked, never noindex). Flow
-#' treatment — routing the whole "collects PR but cannot pass it" class through
-#' the waste sink — happens uniformly in `.route_waste_class`, so this no longer
-#' mutates edges or the nofollow column.
+#' page that is both is treated as robots-blocked, never noindex). Rows are
+#' matched to pages by `.worst_row_per_page()`. Flow treatment — routing the
+#' whole "collects PR but cannot pass it" class through the waste sink — happens
+#' uniformly in `.route_waste_class`, so this no longer mutates edges or the
+#' nofollow column.
 #'
 #' @return A list with `noindex_urls` and `robots_blocked_urls` character
 #'   vectors (both empty when no `indexability_df` was supplied).
@@ -1989,7 +2043,9 @@ pagerank <- function(
 .classify_indexability <- function(
   indexability_df,
   indexability_url_col,
-  indexability_status_col
+  indexability_status_col,
+  clean_edge_urls,
+  effective_rurl_params
 ) {
   if (is.null(indexability_df) || nrow(indexability_df) == 0) {
     return(list(
@@ -1998,16 +2054,20 @@ pagerank <- function(
     ))
   }
   statuses <- as.character(indexability_df[[indexability_status_col]])
-  urls <- as.character(indexability_df[[indexability_url_col]])
-
   # robots.txt takes priority over noindex.
-  is_robots_blocked <- grepl("Blocked by robots.txt", statuses, fixed = TRUE)
-  is_noindex <- grepl("noindex", statuses, ignore.case = TRUE) &
-    !is_robots_blocked
-
+  severity <- ifelse(
+    grepl("Blocked by robots.txt", statuses, fixed = TRUE), 2L,
+    as.integer(grepl("noindex", statuses, ignore.case = TRUE))
+  )
+  state <- .worst_row_per_page(
+    urls = indexability_df[[indexability_url_col]],
+    severity = severity,
+    clean = clean_edge_urls,
+    rurl_params = effective_rurl_params
+  )
   list(
-    noindex_urls = unique(urls[is_noindex]),
-    robots_blocked_urls = unique(urls[is_robots_blocked])
+    noindex_urls = state$page[state$severity == 1L],
+    robots_blocked_urls = state$page[state$severity == 2L]
   )
 }
 
@@ -2574,29 +2634,22 @@ pagerank <- function(
 #' No-op when no keep/exclude domain or host values are supplied. Otherwise
 #' warns when an out-of-scope canonical/redirect fold rewrote a crawled filter
 #' value onto a different domain/host (so filtering on the crawled value now
-#' matches zero post-fold nodes), then delegates to [filter_links_by_domain()]
-#' using the same resolved rurl profile as cleaning.
+#' matches zero post-fold nodes), then filters with the same resolved rurl
+#' profile as cleaning.
 #'
+#' @param filters From `.resolve_url_filters()`.
 #' @return The (possibly filtered) edge list data frame.
 #' @keywords internal
 #' @noRd
 .apply_domain_host_filter <- function(
   edge_list_df,
   prefold_nodes,
-  keep_domains,
-  exclude_domains,
-  keep_hosts,
-  exclude_hosts,
+  filters,
   edge_from_col,
   edge_to_col,
   effective_rurl_params
 ) {
-  if (
-    is.null(keep_domains) &&
-      is.null(exclude_domains) &&
-      is.null(keep_hosts) &&
-      is.null(exclude_hosts)
-  ) {
+  if (!.has_url_filters(filters)) {
     return(edge_list_df)
   }
 
@@ -2609,13 +2662,18 @@ pagerank <- function(
     as.character(edge_list_df[[edge_to_col]])
   )))
 
-  folded_away <- .sf_folded_away_filter_values(
-    prefold_nodes = prefold_nodes,
-    postfold_nodes = postfold_nodes,
-    domain_values = c(keep_domains, exclude_domains),
-    host_values = c(keep_hosts, exclude_hosts),
-    rurl_params = effective_rurl_params
+  # Nothing was folded away when the pages are the same, and each page is read
+  # once, for the check and the filter alike.
+  is_folded <- !setequal(prefold_nodes, postfold_nodes)
+  url_maps <- .build_url_maps(
+    if (is_folded) c(postfold_nodes, prefold_nodes) else postfold_nodes,
+    "all", effective_rurl_params
   )
+  folded_away <- if (is_folded) {
+    .sf_folded_away_filter_values(
+      prefold_nodes, postfold_nodes, filters$values, url_maps
+    )
+  }
   if (length(folded_away) > 0) {
     warning(
       "Domain/host filter value(s) ",
@@ -2631,15 +2689,8 @@ pagerank <- function(
     )
   }
 
-  filter_links_by_domain(
-    edge_list_df = edge_list_df,
-    from_col = edge_from_col,
-    to_col = edge_to_col,
-    keep_domains = keep_domains,
-    ignore_domains = exclude_domains,
-    keep_hosts = keep_hosts,
-    ignore_hosts = exclude_hosts,
-    rurl_params = effective_rurl_params
+  .apply_url_filters(
+    edge_list_df, edge_from_col, edge_to_col, filters, url_maps
   )
 }
 

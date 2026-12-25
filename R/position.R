@@ -102,13 +102,16 @@
 #' numerically the smallest. Edges with no index (`NA` -- e.g. site chrome,
 #' whose discount is the placement axis's job) keep position weight `1`.
 #'
+#' @param source_page The source of each row as crawled, before URL cleaning:
+#'   an index counts the links of one crawled page, so two spellings of a page
+#'   are two lists that both start at 1.
 #' @return A list with `edge_list_df`, the possibly-updated `weight_col`, and a
 #'   `provenance` list recorded in the transition audit.
 #' @keywords internal
 #' @noRd
 .pr_apply_position <- function(edge_list_df,
                                position_col,
-                               from_col,
+                               source_page,
                                position_transform,
                                position_alpha,
                                position_floor,
@@ -132,7 +135,7 @@
   }
 
   index <- suppressWarnings(as.numeric(edge_list_df[[position_col]]))
-  source_page <- as.character(edge_list_df[[from_col]])
+  source_page <- as.character(source_page)
   scorable <- !is.na(index) & !is.na(source_page)
 
   position_weight <- rep(1, nrow(edge_list_df))

@@ -188,7 +188,7 @@ describe("pagerank_screaming_frog()", {
     result <- pagerank_screaming_frog(
       bundle,
       accepted_placements = c("nav", "content"),
-      link_origins = c("html", "html_rendered"),
+      link_origins = c("html_only", "both"),
       clean_edge_urls = FALSE,
       clean_redirect_urls = FALSE,
       clean_canonical_urls = FALSE,
@@ -198,7 +198,7 @@ describe("pagerank_screaming_frog()", {
 
     import <- attr(result, "screaming_frog_import")
     expect_identical(import$scoring$accepted_placements, c("nav", "content"))
-    expect_identical(import$scoring$link_origins, c("html", "html_rendered"))
+    expect_identical(import$scoring$link_origins, c("html_only", "both"))
     expect_identical(import$scoring$edge_rows_to_pagerank, 3L)
   })
 
@@ -455,7 +455,7 @@ describe("pagerank_screaming_frog()", {
     expect_error(
       pagerank_screaming_frog(
         sf_pr_crossdomain_bundle_fixture(),
-        link_origins = "rendered"
+        link_origins = "rendered_only"
       ),
       "after Screaming Frog wrapper filters"
     )
@@ -516,6 +516,55 @@ describe("pagerank_screaming_frog()", {
     expect_error(
       pagerank_screaming_frog(bundle, link_origins = "bogus"),
       "must contain only"
+    )
+  })
+
+  it("keeps the links seen where each link_origins value says", {
+    bundle <- sf_pr_bundle_fixture()
+    labels <- c("HTML", "Rendered HTML", "HTML & Rendered HTML")
+    n <- nrow(bundle$edges)
+    bundle$edges$link_origin <- rep(labels, length.out = n)
+    seen <- c(html_only = labels[1], rendered_only = labels[2],
+              both = labels[3])
+    rows_kept <- function(origins) {
+      result <- pagerank_screaming_frog(bundle, link_origins = origins)
+      scoring <- attr(result, "screaming_frog_import")$scoring
+      expect_identical(scoring$link_origins, origins)
+      scoring$edge_rows_to_pagerank
+    }
+    for (origins in list(
+      "html_only", "both", c("html_only", "both"), c("rendered_only", "both")
+    )) {
+      expect_equal(
+        rows_kept(origins), sum(bundle$edges$link_origin %in% seen[origins])
+      )
+    }
+    expect_identical(.sf_validate_link_origins(" BOTH "), "both")
+  })
+
+  it("stops on the old link_origins names and gives the new ones", {
+    bundle <- sf_pr_bundle_fixture()
+    old_names <- list(
+      html = c("\"html_only\"", "c(\"html_only\", \"both\")"),
+      rendered = c("\"rendered_only\"", "c(\"rendered_only\", \"both\")"),
+      html_rendered = "is now \"both\"",
+      "Rendered HTML" = "\"Rendered HTML\" is now \"rendered_only\""
+    )
+    for (old in names(old_names)) {
+      for (text in old_names[[old]]) {
+        expect_error(
+          pagerank_screaming_frog(bundle, link_origins = old), text,
+          fixed = TRUE
+        )
+        expect_error(
+          simulate_changes_screaming_frog(bundle, link_origins = old), text,
+          fixed = TRUE
+        )
+      }
+    }
+    expect_error(
+      pagerank_screaming_frog(bundle, link_origins = c("html", "both")),
+      "\"html\" is now \"html_only\"", fixed = TRUE
     )
   })
 

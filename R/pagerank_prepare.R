@@ -123,9 +123,10 @@
     clean_redirect_urls = clean_redirect_urls,
     clean_canonical_urls = clean_canonical_urls,
     rurl_params = rurl_params,
-    filter_active = .has_url_filters(
-      keep_domains, exclude_domains, keep_hosts, exclude_hosts
-    )
+    keep_domains = keep_domains,
+    exclude_domains = exclude_domains,
+    keep_hosts = keep_hosts,
+    exclude_hosts = exclude_hosts
   )
   current_edge_list <- .prep$edge_list_df
 
@@ -153,14 +154,16 @@
   # The orthogonal axis. Placement and recurrence feed one graded axis (via
   # `pmin`); position measures reading order instead and so *multiplies* into
   # the weight. Runs after boilerplate so it composes on top of whatever the
-  # graded axis produced, and before the fold so the per-source choice sets are
-  # still the ones that were crawled. The per-source position index is data the
-  # caller supplies (materialized at ingest); pagerank() never reads order from
+  # graded axis produced. Links are ranked per source page as crawled, so by
+  # the spelling from before URL cleaning (step 1) as well as before the fold
+  # (step 2): a page crawled under two spellings has two lists of links, each
+  # with its own first link. The per-source position index is data the caller
+  # supplies (materialized at ingest); pagerank() never reads order from
   # row order here. See .pr_apply_position() in R/position.R.
   .position <- .pr_apply_position(
     edge_list_df = current_edge_list,
     position_col = position_col,
-    from_col = edge_from_col,
+    source_page = edge_list_df[[edge_from_col]],
     position_transform = position_transform,
     position_alpha = position_alpha,
     position_floor = position_floor,
@@ -217,10 +220,7 @@
   .scoped <- .pagerank_scope_and_prior(
     edge_list_df = .fold$edge_list_df,
     sf_prefold_nodes = .prep$sf_prefold_nodes,
-    keep_domains = keep_domains,
-    exclude_domains = exclude_domains,
-    keep_hosts = keep_hosts,
-    exclude_hosts = exclude_hosts,
+    filters = .prep$filters,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col,
     reverse = reverse,
@@ -280,6 +280,8 @@
     indexability_df = indexability_df,
     indexability_url_col = indexability_url_col,
     indexability_status_col = indexability_status_col,
+    clean_edge_urls = clean_edge_urls,
+    effective_rurl_params = .prep$effective_rurl_params,
     status_dead_urls = status_dead_urls,
     nofollow_col = nofollow_col,
     all_vertex_universe = all_vertex_universe,

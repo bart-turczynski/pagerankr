@@ -101,9 +101,9 @@ test_that("filter keys follow the cleaned host for raw and cleaned endpoints", {
           filter_links_by_domain(input, rurl_params = params, ...)$id
         }
         expect_identical(filter(keep_hosts = domain), expected)
-        expect_identical(filter(ignore_hosts = third), 1:2)
+        expect_identical(filter(exclude_hosts = third), 1:2)
         expect_identical(filter(keep_domains = domain), 1:2)
-        expect_identical(filter(ignore_domains = third), 1:2)
+        expect_identical(filter(exclude_domains = third), 1:2)
       }
     }
   }

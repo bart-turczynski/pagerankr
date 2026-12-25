@@ -39,7 +39,9 @@ the current graph. See \code{\link[=simulate_changes]{simulate_changes()}}.}
 
 \item{accepted_placements, link_origins, placement_weights, weight_col}{Bundle
 scoring controls forwarded to the shared adapter, identical to
-\code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}.}
+\code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}. \code{link_origins} takes \code{"html_only"} (links in
+the raw HTML only), \code{"rendered_only"} (in the rendered page only) and
+\code{"both"}.}
 
 \item{apply_canonicals, apply_redirects, preset}{Fold and view controls
 forwarded to the shared adapter, identical to \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}.

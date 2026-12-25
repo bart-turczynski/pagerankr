@@ -29,6 +29,10 @@ simulate_changes(
 from/to column names as \code{edge_list_df}. Columns present in
 \code{edge_list_df} but absent here are padded with \code{NA} on the added
 rows, so weighted / annotated edge lists keep their schema.
+With \code{position_col}, an added link is ranked among the links its
+page has in the crawl, even when the page is spelled differently there.
+Of several crawled spellings it joins the page name itself, or else the
+one with the most links.
 Default \code{NULL}.}
 
 \item{remove_links_df}{Optional data frame of links to remove. Matching is
@@ -72,11 +76,12 @@ page's own outbound links are dropped. The node stays in the output holding
 the mass it absorbed once, flagged \code{"removed-dead"} in
 \code{node_status} so its residual score is never misread as earned
 authority. Under the hood this forces a \code{status_df} entry (HTTP
-\code{404}) into the proposed model only; 4xx and 5xx are one class (no
-split). A URL appearing in both \code{remove_urls} and
-\code{redirect_urls_df} is an error (a page cannot be both a 301 and a
-404). To also model cleaning up the inbound links, compose with
-\code{remove_links_df}. Default \code{NULL}.}
+\code{404}) into the proposed model only, and clears the page's statuses in
+\code{indexability_df} there; 4xx and 5xx are one class (no split). A URL
+appearing in both \code{remove_urls} and \code{redirect_urls_df} is an
+error (a page cannot be both a 301 and a 404). To also model cleaning up
+the inbound links, compose with \code{remove_links_df}. Default
+\code{NULL}.}
 
 \item{redirects_df}{Optional data frame of existing redirects (baseline).
 Default \code{NULL}.}

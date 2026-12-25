@@ -240,7 +240,7 @@ describe("folded-away domain filter warning (PAGE-owdnylqo)", {
       pagerank(
         edges,
         canonicals_df = can,
-        keep_domains = crawled,
+        keep_hosts = crawled,
         drop_isolates_flag = FALSE
       ),
       regexp = crawled
@@ -250,7 +250,7 @@ describe("folded-away domain filter warning (PAGE-owdnylqo)", {
       pagerank(
         edges,
         canonicals_df = can,
-        keep_domains = crawled,
+        keep_hosts = crawled,
         drop_isolates_flag = FALSE
       ),
       regexp = "fold"
@@ -258,7 +258,7 @@ describe("folded-away domain filter warning (PAGE-owdnylqo)", {
   })
 
   it("does not warn for a normal same-domain crawl (post-fold match)", {
-    # Canonicals fold within the crawled domain, so keep_domains still matches.
+    # Canonicals fold within the crawled domain, so the filter still matches.
     can_in <- data.frame(
       from = "https://reviews-microsite.example.net/a",
       to = "https://reviews-microsite.example.net/"
@@ -267,7 +267,7 @@ describe("folded-away domain filter warning (PAGE-owdnylqo)", {
       pagerank(
         edges,
         canonicals_df = can_in,
-        keep_domains = crawled,
+        keep_hosts = crawled,
         drop_isolates_flag = FALSE
       )
     )
@@ -284,6 +284,85 @@ describe("folded-away domain filter warning (PAGE-owdnylqo)", {
         drop_isolates_flag = FALSE
       )
     )
+  })
+})
+
+describe("the values the folded-away warning names", {
+  # Every page of moved.net and old.site.com folds onto new.com. stay.com
+  # keeps a page; gone.org was never crawled.
+  crawled <- data.frame(
+    from = c("http://moved.net/", "http://www.moved.net/a", "http://stay.com/"),
+    to = c("http://www.moved.net/a", "http://stay.com/", "http://old.site.com/")
+  )
+  moves <- data.frame(
+    from = c(
+      "http://moved.net/", "http://www.moved.net/a", "http://old.site.com/"
+    ),
+    to = c("http://new.com/", "http://new.com/a", "http://new.com/b")
+  )
+  named_values <- function(redirects = NULL, canonicals = NULL, ...) {
+    warned <- capture_warnings(suppressMessages(pagerank(
+      crawled, redirects_df = redirects, canonicals_df = canonicals, ...
+    )))
+    about <- grepl("Domain/host filter value(s) ", warned, fixed = TRUE)
+    sub(" matched the crawled input but no node.*", "", sub(
+      "Domain/host filter value(s) ", "", warned[about], fixed = TRUE
+    ))
+  }
+
+  it("are the same for redirects, canonicals and both", {
+    signals <- list(
+      list(moves, NULL), list(NULL, moves), list(moves[1:2, ], moves[3, ])
+    )
+    for (signal in signals) {
+      expect_identical(
+        named_values(
+          signal[[1]], signal[[2]],
+          keep_hosts = c("old.site.com", "stay.com", "gone.org"),
+          exclude_hosts = "www.moved.net", exclude_domains = "moved.net"
+        ),
+        "`moved.net`, `old.site.com`, `www.moved.net`"
+      )
+    }
+  })
+
+  it("are shown once and as typed", {
+    expect_identical(
+      named_values(
+        moves,
+        exclude_domains = "Moved.NET",
+        keep_hosts = c("OLD.site.com", "stay.com", "old.site.com")
+      ),
+      "`Moved.NET`, `OLD.site.com`, `old.site.com`"
+    )
+  })
+
+  it("leave out values that still match, or never did", {
+    expect_identical(
+      named_values(moves, keep_domains = c("stay.com", "gone.org", "new.com")),
+      character(0)
+    )
+    expect_identical(
+      named_values(NULL, keep_domains = c("moved.net", "gone.org")),
+      character(0)
+    )
+  })
+
+  it("take one reading of the pages, however many values there are", {
+    readings <- function(...) {
+      calls <- new.env()
+      calls$n <- 0L
+      build <- .build_url_maps
+      local_mocked_bindings(.build_url_maps = function(...) {
+        calls$n <- calls$n + 1L
+        build(...)
+      })
+      suppressWarnings(suppressMessages(pagerank(crawled, ...)))
+      calls$n
+    }
+    hosts <- c("moved.net", "stay.com", sprintf("h%d.com", 1:20))
+    expect_identical(readings(keep_hosts = hosts), 1L)
+    expect_identical(readings(keep_hosts = hosts, redirects_df = moves), 1L)
   })
 })
 
@@ -379,5 +458,40 @@ describe("fold-target collision detection (PAGE-rjrduvmy)", {
       "transition_audit"
     )
     expect_null(audit$fold$collisions)
+  })
+})
+
+describe("fold collisions with many targets", {
+  it("lists targets in fold order with their links and sources", {
+    # t2 has two crawled sources and one that was not crawled. Links from a
+    # source do not count for its own target, but do for another one.
+    fold_map <- c(
+      s1 = "t2", ghost = "t1", s2 = "t1", s3 = "t2", ghost2 = "t2",
+      s4 = "t3", s5 = "crawled", s6 = "links_out", ghost3 = "t4"
+    )
+    from <- c("p", "p", "s1", "s1", "q", "s4", "links_out", "p", "p", NA)
+    to <- c("t1", "t2", "t2", "t1", "t2", "t3", "p", "t4", "crawled", "t2")
+    expect_identical(
+      .collect_fold_collisions(
+        fold_map, from, to,
+        prefold_nodes = c("p", "q", paste0("s", 1:6), "t1", "t2", "t3"),
+        crawl_urls = c("p", "crawled")
+      ),
+      list(
+        targets = c("t2", "t1"), nrefs = c(3L, 2L), sources = c("s1, s3", "s2")
+      )
+    )
+  })
+
+  it("finds nothing when no target is linked from elsewhere", {
+    none <- list(
+      targets = character(0), nrefs = integer(0), sources = character(0)
+    )
+    expect_identical(
+      .collect_fold_collisions(c(s = "t"), "s", "t", c("s", "t"), "s"), none
+    )
+    expect_identical(
+      .collect_fold_collisions(c(x = "t"), "s", "t", c("s", "t"), "s"), none
+    )
   })
 })

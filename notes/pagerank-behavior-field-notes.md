@@ -57,8 +57,8 @@ if the crawled host is a faithful mirror of the target, which the tool *assumes*
 rather than establishes.
 
 **Verified failure modes** (repro in the `SF-scope` fp issues):
-- **Crawled-domain erasure.** After folding, filtering on the domain you
-  actually crawled (`keep_domains = "reviews-microsite.example.net"`) returns **0
+- **Crawled-domain erasure.** After folding, filtering on the host you
+  actually crawled (`keep_hosts = "reviews-microsite.example.net"`) returns **0
   nodes**; you must filter on a domain never present in the input.
 - **Collision → real corruption.** If the crawl contains any genuine link to
   the canonical *target* domain, that external link **merges into** the

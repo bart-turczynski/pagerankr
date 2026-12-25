@@ -22,7 +22,9 @@
 #'   the current graph. See [simulate_changes()].
 #' @param accepted_placements,link_origins,placement_weights,weight_col Bundle
 #'   scoring controls forwarded to the shared adapter, identical to
-#'   [pagerank_screaming_frog()].
+#'   [pagerank_screaming_frog()]. `link_origins` takes `"html_only"` (links in
+#'   the raw HTML only), `"rendered_only"` (in the rendered page only) and
+#'   `"both"`.
 #' @param apply_canonicals,apply_redirects,preset Fold and view controls
 #'   forwarded to the shared adapter, identical to [pagerank_screaming_frog()].
 #'   All of these shape the baseline and the proposed model equally, so the two

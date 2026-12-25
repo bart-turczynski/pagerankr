@@ -5,6 +5,11 @@
 * pagerankr now requires R >= 4.1.0 (was R >= 4.0.0), as `pslr`, which it needs through `rurl`, does (`SEOR-wurguiqa`).
 * `duplicate_edge_policy = "aggregate"` now stops with an error in `pagerank()`, `hits()` and `salsa()`. Use `"count_instances"` with weights and `"collapse"` without (#50).
 * An argument that no function takes, such as `dampng`, now stops the call and suggests the closest name. It used to give an empty table or a missing grid model (#51).
+* Domain and host filters now stop on a value they can't use, such as `"*.example.com"` or `"co.uk"`, and suggest a fix. The value was dropped, sometimes with the whole filter (#40).
+* `keep_domains` and `exclude_domains` now refuse a single host such as `"blog.example.com"`, which used to cover its whole domain. Use `keep_hosts` or `exclude_hosts` for one host (#40).
+* A kept host now stops with an error when its domain is kept or excluded too, because the host then does nothing (#40).
+* `filter_links_by_domain()` renames `ignore_domains` and `ignore_hosts` to `exclude_domains` and `exclude_hosts`, in its report as well. The old names no longer work (#40).
+* `link_origins` in the Screaming Frog functions renames `"html"`, `"rendered"` and `"html_rendered"` to `"html_only"`, `"rendered_only"` and `"both"`. The old names stop with an error (#39).
 
 ## New features
 
@@ -26,6 +31,10 @@
 * `pagerank_screaming_frog()` and `simulate_changes_screaming_frog()` now apply every setting of a `preset`. `preset = "content"` returned the plain ranking there (#49).
 * When several links join two pages, row order no longer decides the score. `duplicate_edge_policy = "collapse"` counts the strongest link: followed before nofollow, then the highest weight (#50).
 * With `duplicate_edge_policy = "count_instances"`, a nofollow link no longer costs the followed links between the same two pages their share (#50).
+* `pagerank()` and the Screaming Frog functions now match noindex and robots.txt rows spelled differently from their page, such as `/x#top`. A page's own row outranks other spellings (#36).
+* With `position_col`, `pagerank()` now ranks the links of `/x` and `/x?utm_source=a` separately, as crawled. It pooled them into one list, which gave wrong weights (#41).
+* The PageRank Explorer draws its graph, hidden so far with visNetwork installed, with each page's score instead of 0. Its downloads hold the scored pages, and the edge list download works (#37).
+* `export_graph()` now warns when linked URLs have no score instead of writing 0 without a word. Pass the links through `resolve_links()` first, as its help shows (#37).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.
 * With rurl versions after 3.1.0, explicit `path_encoding = "decode"` preserves `%25` and `%2F` in node keys. The default keeps these paths distinct on both versions.
 * `pagerank()` now matches HTTP statuses from `status_df` and Screaming Frog using the same URL cleaning settings as the graph edges (#21).
@@ -45,6 +54,8 @@
 * `topic_sensitive_pagerank()` warns, naming the topic, when a topic's seeds match no vertex; such a topic scored as uniform PageRank without notice (`PAGE-sxggigma`).
 * `topic_sensitive_pagerank()` now rejects negative seed weights and names the affected topic (#20).
 * Scoring with a `weight_col` is much faster on graphs with many pages. `validate_edge_weights()`, which took most of the time, returns the same report (#32).
+* `pagerank()` with several domain or host filters is much faster: the check for values that redirects or canonicals moved away reads each page once (#38).
+* `pagerank()` with `indexability_df` is much faster when many canonicals or redirects point to URLs that were not crawled (#33).
 
 # pagerankr 0.1.1
 

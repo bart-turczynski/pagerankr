@@ -198,7 +198,9 @@ supersedes by building a weight column of its own.}
 
 \item{position_transform}{The reading-order decay applied to \code{position_col},
 one of \code{"zipf"} (default) or \code{"rank_linear"}, reusing \code{\link[=transform_weights]{transform_weights()}}
-within each source page's choice set. \code{"zipf"} gives
+within each source page's choice set. A page crawled under two spellings,
+such as \verb{/x} and \verb{/x?utm_source=a}, has two sets, each ranked on its own.
+\code{"zipf"} gives
 \code{weight = 1 / rank^position_alpha} (position 1 keeps weight \code{1}, later
 positions drop off as a power law); \code{"rank_linear"} gives
 \code{weight = (n - rank + 1) / n} across a source's \code{n} indexed links. Only
@@ -361,11 +363,13 @@ Regardless of policy, the count and list of out-of-scope folds (source,
 target, signal) are recorded in the \code{fold} section of the
 \code{transition_audit} object. See \link{transition_audit}.}
 
-\item{keep_domains}{Optional character vector of domains to keep. When
-provided, edges are filtered via \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} so that only
-links where both endpoints belong to one of the specified domains are
-included. Useful for restricting to internal links. Default \code{NULL} (no
-domain filtering).
+\item{keep_domains}{Optional character vector of domains to keep, such as
+\code{"example.com"}, which covers the domain and every subdomain. Only links
+with both endpoints on a kept domain or host stay. Useful for restricting
+to internal links. Default \code{NULL} (no filter). A value that cannot be used,
+such as \code{"*.example.com"} or \code{"www.example.com"}, is an error. See the
+"Domains and hosts" section of \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} for the rules
+and examples.
 
 \strong{Ordering:} filtering runs \emph{after} redirect/canonical folding, so it
 scopes the post-fold (canonical) namespace, not the crawled input. If an
@@ -374,20 +378,20 @@ different one, filtering on the crawled domain matches nothing (an empty
 graph). To scope the INPUT you crawled, run \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} on
 the edge list \emph{before} calling \code{pagerank()}.}
 
-\item{exclude_domains}{Optional character vector of domains to exclude.
-Edges where either endpoint belongs to one of these domains are removed.
-Like \code{keep_domains}, this filters the post-fold namespace (see the ordering
-note above). Default \code{NULL} (no exclusion).}
+\item{exclude_domains}{Optional character vector of domains to exclude, each
+with every subdomain. Links with either endpoint on one of them are
+removed, whatever is kept. Like \code{keep_domains}, this filters the post-fold
+namespace (see the ordering note above). Default \code{NULL} (no exclusion).}
 
-\item{keep_hosts}{Optional character vector of exact hosts to keep (e.g.
-\code{"www.example.com"}), as opposed to registrable domains. Matched on the
-exact host using the same canonicalization profile as cleaning, so IDN
-folding (\code{host_encoding} in \code{rurl_params}) applies consistently. Default
-\code{NULL}.}
+\item{keep_hosts}{Optional character vector of hosts to keep, each exactly
+one host, such as \code{"www.example.com"}. Kept hosts and kept domains add up.
+Hosts are matched under the same canonicalization profile as cleaning, so
+IDN folding (\code{host_encoding} in \code{rurl_params}) applies consistently.
+Default \code{NULL}.}
 
-\item{exclude_hosts}{Optional character vector of exact hosts to exclude.
-Edges where either endpoint matches one of these hosts are removed. Ignore
-rules override keep rules. Default \code{NULL}.}
+\item{exclude_hosts}{Optional character vector of hosts to exclude, each
+exactly one host. Links with either endpoint on one of them are removed,
+whatever is kept. Default \code{NULL}.}
 
 \item{prior_df}{Optional per-URL external-authority prior for TIPR
 (authority-weighted teleport). A data frame with one row per URL and a
@@ -625,14 +629,25 @@ page's throughput to the sink.
 
 \strong{Priority rule:} robots.txt always takes precedence over noindex. If a
 page is both robots-blocked and noindex, it is treated as robots-blocked.
+
+\strong{Which row counts:} URLs in \code{indexability_df} and \code{status_df} are cleaned
+with the same \code{clean_edge_urls} and \code{rurl_params} settings as edge URLs, so
+several rows can name one page. The page's own row decides: the one spelled
+exactly like its name in the result. Cleaning rewrites some normal
+addresses, such as \verb{/s?q=a+b}, so if no row has the exact name, a row with
+the page's normal address and all its parameters is its own. Other
+spellings, such as \verb{/x?utm_source=a}, \verb{/x#top} or \verb{https://EXAMPLE.com/x}
+for \verb{/x}, count only when the page has no row of its own. If several rows
+count, the worst one applies. An own row with a blank indexability status
+keeps its page \code{live}; a row without a status code is skipped. With
+\code{clean_edge_urls = FALSE} only the exact spelling matches.
 }
 
 \subsection{HTTP response status}{
 
-Status URLs use the same \code{clean_edge_urls} and \code{rurl_params} settings as
-edge URLs. If several rows match one vertex, any code in \code{400:599} marks
-it response-dead once. Only surviving vertices count. A redirect or
-canonical target does not inherit the source's status.
+Rows of \code{status_df} are matched to pages as described above. Only surviving
+vertices count. A redirect or canonical target does not inherit the
+source's status.
 
 When \code{status_df} is provided, pages whose HTTP status code falls in
 \code{400:599} are recognized as \strong{response-dead}: at crawl time they returned
@@ -651,8 +666,9 @@ given \verb{5xx} was a blip should re-crawl rather than have the tool assume
 recovery on its behalf.
 
 \verb{3xx} redirects are \strong{not} part of this class; they are modeled through
-\code{redirects_df}. Codes below \code{400}, and rows whose status is missing or
-cannot be parsed as an integer, are treated as live. Response-dead pages
+\code{redirects_df}. Codes below \code{400} are live. A row whose status is missing or
+cannot be parsed as an integer is skipped, and a page with no other row is
+treated as live. Response-dead pages
 that are present in the graph are counted in the returned \code{transition_audit}
 (\code{config$has_status} and \code{n_status_dead}).
 }

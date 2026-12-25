@@ -14,11 +14,13 @@
 #'   (`"content"`, `"nav"`, `"header"`, `"footer"`, `"aside"`) and semantics.
 #'   Leave them out to use a `preset`'s values. An explicit `NULL` overrides
 #'   the preset.
-#' @param link_origins Optional character vector of normalized link origins to
-#'   retain. Values must be among `"html"`, `"rendered"`, and
-#'   `"html_rendered"`. `NULL` keeps all origins present in `bundle$edges`.
-#'   Unlike placement, link origin *is* a Screaming Frog concept and stays
-#'   wrapper-owned.
+#' @param link_origins Optional character vector of the links to keep, by where
+#'   Screaming Frog saw them: `"html_only"` (in the raw HTML and not in the
+#'   rendered page), `"rendered_only"` (the other way around) or `"both"`. So
+#'   `c("html_only", "both")` keeps every link in the raw HTML and
+#'   `c("rendered_only", "both")` every link in the rendered page. `NULL` keeps
+#'   all links. The `origin_policy` of [screaming_frog_bundle()] works at
+#'   import instead, where `"html"` and `"rendered"` keep links seen in both.
 #' @param weight_col Optional existing edge weight column, forwarded to
 #'   [pagerank()]. Cannot be combined with `placement_weights`.
 #' @param apply_canonicals Logical flag (default `TRUE`). When `TRUE` the
@@ -458,9 +460,10 @@ pagerank_screaming_frog <- function(bundle,
   if (!is.character(x) || anyNA(x)) {
     stop("`link_origins` must be a character vector or NULL.", call. = FALSE)
   }
-  x <- unique(.sf_link_origin_key(x))
-  allowed <- c("html", "rendered", "html_rendered")
-  if (anyNA(x) || !all(x %in% allowed)) {
+  .sf_stop_on_old_origins(x)
+  x <- unique(.pr_ascii_lower(trimws(x)))
+  allowed <- c("html_only", "rendered_only", "both")
+  if (!all(x %in% allowed)) {
     stop(
       "`link_origins` must contain only: ",
       toString(allowed), ".",
@@ -470,13 +473,47 @@ pagerank_screaming_frog <- function(bundle,
   x
 }
 
+#' Stop on a name `link_origins` took before 0.2.0, giving the new one.
+#'
+#' It took Screaming Frog's own labels as well, so every spelling
+#' `.sf_link_origin_key()` reads in the crawl data counts as an old name.
+#' @noRd
+.sf_stop_on_old_origins <- function(x) {
+  key <- .sf_link_origin_key(x)
+  old <- !is.na(key) & !duplicated(key)
+  if (!any(old)) {
+    return(invisible(NULL))
+  }
+  meaning <- c(
+    html_only = paste(
+      ", links in the raw HTML only. For every link in the raw HTML, use",
+      "c(\"html_only\", \"both\")"
+    ),
+    rendered_only = paste(
+      ", links in the rendered page only. For every link in the rendered",
+      "page, use c(\"rendered_only\", \"both\")"
+    ),
+    both = ", links in the raw HTML and the rendered page"
+  )
+  stop(
+    "The values of `link_origins` have new names:\n",
+    paste0(
+      "* \"", x[old], "\" is now \"", key[old], "\"", meaning[key[old]], ".",
+      collapse = "\n"
+    ),
+    call. = FALSE
+  )
+}
+
+#' Where a link was seen, from the label in the crawl data.
+#' @return `"html_only"`, `"rendered_only"`, `"both"` or `NA`.
+#' @noRd
 .sf_link_origin_key <- function(x) {
   value <- .pr_ascii_lower(trimws(as.character(x)))
   out <- rep(NA_character_, length(value))
-  out[value == "html"] <- "html"
-  out[value %in% c("rendered", "rendered html")] <- "rendered"
-  out[value %in% c("html_rendered", "html & rendered html")] <-
-    "html_rendered"
+  out[value == "html"] <- "html_only"
+  out[value %in% c("rendered", "rendered html")] <- "rendered_only"
+  out[value %in% c("html_rendered", "html & rendered html")] <- "both"
   out[is.na(x) | value == ""] <- NA_character_
   out
 }

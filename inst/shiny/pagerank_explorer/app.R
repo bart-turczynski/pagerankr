@@ -92,11 +92,11 @@ ui <- fluidPage(
             ))
           ),
           div(id = "graph_container",
-            conditionalPanel(
-              condition = "typeof visNetwork !== 'undefined'",
-              uiOutput("vis_network_ui")
-            ),
-            plotOutput("static_graph", height = "500px")
+            if (requireNamespace("visNetwork", quietly = TRUE)) {
+              visNetwork::visNetworkOutput("vis_graph", height = "500px")
+            } else {
+              plotOutput("static_graph", height = "500px")
+            }
           )
         ),
 
@@ -138,12 +138,77 @@ server <- function(input, output, session) {
   edges_data <- reactiveVal(NULL)
   redirects_data <- reactiveVal(NULL)
   pr_data <- reactiveVal(NULL)
-  graph_obj <- reactiveVal(NULL)
+  # The links behind the scores on display, on the pages they were scored as.
+  # NULL when the scores come from a file, or there are none.
+  scored_links <- reactiveVal(NULL)
+
+  # The loaded links on the pages pagerank() scores: cleaned like them,
+  # redirects followed, repeats and self-loops treated alike. Always named
+  # `from` and `to`, whatever the file calls them.
+  resolve_loaded_links <- function() {
+    links <- pagerankr::resolve_links(
+      edges_data(), redirects_data(),
+      clean_urls = input$clean_urls,
+      self_loops = input$self_loops,
+      edge_from_col = input$from_col,
+      edge_to_col = input$to_col
+    )
+    stats::setNames(
+      links[c(input$from_col, input$to_col)], c("from", "to")
+    )
+  }
+
+  # The links of the graph and its downloads. Scores from a file bring none, so
+  # the loaded links are resolved under the current settings.
+  graph_links <- reactive({
+    links <- scored_links()
+    if (!is.null(links)) return(links)
+    req(edges_data())
+    tryCatch(resolve_loaded_links(), error = function(e) {
+      validate(need(FALSE, paste("Links:", conditionMessage(e))))
+    })
+  })
+
+  # The graph on display: every page of the table with its score, and any
+  # linked page that has none, with 0.
+  graph_obj <- reactive({
+    pr <- pr_data()
+    if (is.null(pr) || is.null(edges_data())) return(NULL)
+    links <- graph_links()
+    linked <- stats::na.omit(unique(unlist(links, use.names = FALSE)))
+    unscored <- setdiff(linked, pr$node_name)
+    if (length(unscored) > 0) {
+      showNotification(
+        paste(
+          "Linked pages without a score:", length(unscored),
+          "- check that the settings match those of the scores."
+        ),
+        type = "warning"
+      )
+    }
+    igraph::graph_from_data_frame(
+      links[stats::complete.cases(links), ],
+      directed = TRUE,
+      vertices = data.frame(
+        name = c(pr$node_name, unscored),
+        pagerank = c(pr$pagerank, rep(0, length(unscored)))
+      )
+    )
+  })
+
+  # Computed scores belong to the links and redirects they came from. Scores
+  # from a file stay, whichever file is loaded first.
+  drop_computed_scores <- function() {
+    if (is.null(scored_links())) return()
+    pr_data(NULL)
+    scored_links(NULL)
+  }
 
   # Load edges CSV
   observeEvent(input$edges_file, {
     df <- utils::read.csv(input$edges_file$datapath)
     edges_data(df)
+    drop_computed_scores()
   })
 
   # Load redirects CSV
@@ -152,12 +217,21 @@ server <- function(input, output, session) {
       input$redirects_file$datapath
     )
     redirects_data(df)
+    drop_computed_scores()
   })
 
   # Load pre-computed PR CSV
   observeEvent(input$pr_file, {
     df <- utils::read.csv(input$pr_file$datapath)
-    pr_data(df)
+    if (!all(c("node_name", "pagerank") %in% names(df))) {
+      showNotification(
+        "Error: the scores need the columns `node_name` and `pagerank`.",
+        type = "error"
+      )
+      return()
+    }
+    pr_data(df[!is.na(df$node_name) & !duplicated(df$node_name), ])
+    scored_links(NULL)
   })
 
   # Compute PageRank
@@ -183,34 +257,9 @@ server <- function(input, output, session) {
 
     tryCatch({
       result <- do.call(pagerankr::pagerank, pr_args)
+      links <- resolve_loaded_links()
       pr_data(result)
-
-      # Build igraph for visualization
-      resolved_edges <- edges
-      if (!is.null(redir) && nrow(redir) > 0) {
-        resolved_edges <- pagerankr::resolve_links(
-          edges, redir,
-          clean_urls = input$clean_urls,
-          edge_from_col = input$from_col,
-          edge_to_col = input$to_col
-        )
-      }
-
-      g <- igraph::graph_from_data_frame(
-        data.frame(
-          from = as.character(resolved_edges[[input$from_col]]),
-          to = as.character(resolved_edges[[input$to_col]])
-        ),
-        directed = TRUE
-      )
-
-      # Attach PR scores as vertex attributes
-      pr_map <- stats::setNames(result$pagerank, result$url)
-      vn <- igraph::V(g)$name
-      igraph::V(g)$pagerank <- unname(pr_map[vn])
-      igraph::V(g)$pagerank[is.na(igraph::V(g)$pagerank)] <- 0
-
-      graph_obj(g)
+      scored_links(links)
 
       showNotification("PageRank computed!", type = "message")
     }, error = function(e) {
@@ -226,7 +275,7 @@ server <- function(input, output, session) {
   })
 
   output$n_edges <- renderText({
-    g <- graph_obj()
+    g <- tryCatch(graph_obj(), error = function(e) NULL)
     if (is.null(g)) {
       edges <- edges_data()
       if (is.null(edges)) return("--")
@@ -248,35 +297,23 @@ server <- function(input, output, session) {
   })
 
   # --- Graph visualization ---
-  output$vis_network_ui <- renderUI({
-    if (requireNamespace("visNetwork", quietly = TRUE)) {
-      visNetwork::visNetworkOutput("vis_graph", height = "500px")
-    } else {
-      NULL
-    }
-  })
+  # Fails with a message when no page has the score asked for.
+  pages_to_show <- function(g) {
+    score <- igraph::V(g)$pagerank
+    n <- min(sum(score >= input$min_pr, na.rm = TRUE), input$max_nodes)
+    validate(need(
+      n > 0, "No page has that much PageRank. Max PR gives the highest score."
+    ))
+    shown <- order(score, decreasing = TRUE)[seq_len(n)]
+    igraph::V(g)$name[sort(shown)]
+  }
 
   output$vis_graph <- if (requireNamespace("visNetwork", quietly = TRUE)) {
     visNetwork::renderVisNetwork({
       g <- graph_obj()
-      req(g)
+      req(g, igraph::vcount(g) > 0)
 
-      pr_scores <- igraph::V(g)$pagerank
-      max_pr <- max(pr_scores, na.rm = TRUE)
-      if (max_pr == 0) max_pr <- 1
-
-      # Filter by min PR
-      keep <- pr_scores >= input$min_pr
-      if (sum(keep) == 0) keep <- rep(TRUE, length(keep))
-
-      # Limit nodes
-      if (sum(keep) > input$max_nodes) {
-        top_idx <- order(pr_scores, decreasing = TRUE)[1:input$max_nodes]
-        keep <- seq_along(pr_scores) %in% top_idx
-      }
-
-      vnames <- igraph::V(g)$name[keep]
-      sub_g <- igraph::induced_subgraph(g, vnames)
+      sub_g <- igraph::induced_subgraph(g, pages_to_show(g))
 
       sub_pr <- igraph::V(sub_g)$pagerank
       sub_max <- max(sub_pr, na.rm = TRUE)
@@ -287,7 +324,7 @@ server <- function(input, output, session) {
         label = if (input$show_labels) igraph::V(sub_g)$name else "",
         value = sub_pr / sub_max * 30 + 5,
         title = paste0(
-          "<b>", igraph::V(sub_g)$name, "</b><br>",
+          "<b>", htmltools::htmlEscape(igraph::V(sub_g)$name), "</b><br>",
           "PageRank: ", round(sub_pr, 6), "<br>",
           "Rank: ", rank(-sub_pr, ties.method = "min")
         ),
@@ -299,8 +336,8 @@ server <- function(input, output, session) {
       el <- igraph::as_edgelist(sub_g)
       edges_vis <- data.frame(
         from = el[, 1], to = el[, 2],
-        arrows = "to",
-        color = "#adb5bd"
+        arrows = rep("to", nrow(el)),
+        color = rep("#adb5bd", nrow(el))
       )
 
       visNetwork::visNetwork(nodes, edges_vis) |>
@@ -323,24 +360,10 @@ server <- function(input, output, session) {
 
   # Static fallback graph (base R plot)
   output$static_graph <- renderPlot({
-    if (requireNamespace("visNetwork", quietly = TRUE)) return(NULL)
-
     g <- graph_obj()
-    req(g)
+    req(g, igraph::vcount(g) > 0)
 
-    pr_scores <- igraph::V(g)$pagerank
-    max_pr <- max(pr_scores, na.rm = TRUE)
-    if (max_pr == 0) max_pr <- 1
-
-    keep <- pr_scores >= input$min_pr
-    if (sum(keep) == 0) keep <- rep(TRUE, length(keep))
-    if (sum(keep) > input$max_nodes) {
-      top_idx <- order(pr_scores, decreasing = TRUE)[1:input$max_nodes]
-      keep <- seq_along(pr_scores) %in% top_idx
-    }
-
-    vnames <- igraph::V(g)$name[keep]
-    sub_g <- igraph::induced_subgraph(g, vnames)
+    sub_g <- igraph::induced_subgraph(g, pages_to_show(g))
     sub_pr <- igraph::V(sub_g)$pagerank
 
     layout_fn <- switch(input$layout_algo,
@@ -423,39 +446,46 @@ server <- function(input, output, session) {
   })
 
   # --- Export downloads ---
+  # Runs a download, showing its errors in the app: a failed download shows
+  # nothing by itself.
+  download_or_notify <- function(expr) {
+    tryCatch(expr, error = function(e) {
+      if (nzchar(conditionMessage(e))) {
+        showNotification(conditionMessage(e), type = "error")
+      }
+      stop(e)
+    })
+  }
+
+  # Missing scores are reported with the graph, so not again here.
+  export_scored_graph <- function(file, format) {
+    download_or_notify({
+      req(pr_data())
+      suppressWarnings(
+        pagerankr::export_graph(pr_data(), graph_links(), file, format = format)
+      )
+    })
+  }
+
   output$dl_graphml <- downloadHandler(
     filename = function() "pagerank_graph.graphml",
-    content = function(file) {
-      pr <- pr_data()
-      edges <- edges_data()
-      req(pr, edges)
-      pagerankr::export_graph(pr, edges, file, format = "graphml",
-                              edge_from_col = input$from_col,
-                              edge_to_col = input$to_col)
-    }
+    content = function(file) export_scored_graph(file, "graphml")
   )
 
   output$dl_dot <- downloadHandler(
     filename = function() "pagerank_graph.dot",
-    content = function(file) {
-      pr <- pr_data()
-      edges <- edges_data()
-      req(pr, edges)
-      pagerankr::export_graph(pr, edges, file, format = "dot",
-                              edge_from_col = input$from_col,
-                              edge_to_col = input$to_col)
-    }
+    content = function(file) export_scored_graph(file, "dot")
   )
 
   output$dl_edgelist <- downloadHandler(
     filename = function() "pagerank_edges.csv",
+    # export_graph() writes two files for an edge list. A download is one, and
+    # the scores have a download of their own.
     content = function(file) {
-      pr <- pr_data()
-      edges <- edges_data()
-      req(pr, edges)
-      pagerankr::export_graph(pr, edges, file, format = "edgelist",
-                              edge_from_col = input$from_col,
-                              edge_to_col = input$to_col)
+      download_or_notify({
+        req(pr_data())
+        utils::write.csv(graph_links(), file, row.names = FALSE)
+      })
     }
   )
 
