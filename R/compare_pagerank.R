@@ -27,6 +27,14 @@
 #'     \item{rank_delta}{`rank_a - rank_b` (positive = improved in b)}
 #'   }
 #'
+#'   Scores the default solver cannot tell apart count as equal: neighbors in
+#'   the order of scores that are within a billionth of each other, or of the
+#'   average score of the model where they are below it. So a run of close
+#'   neighbors shares one rank, and so can very small scores that do differ,
+#'   such as those of pages far from every seed. `algo = "arpack"` with a loose
+#'   `eps` leaves larger errors, which still rank pages apart. The score columns
+#'   and `delta` keep every digit.
+#'
 #'   Rows are joined by node, never by position. A node value repeated within
 #'   either input is an error naming the first duplicate.
 #'
@@ -71,9 +79,8 @@ compare_pagerank <- function(pr_a, pr_b,
     pr_b = as.numeric(pr_b[[pr_col]])
   )
 
-  # Ordinal rank: 1 = highest PR; a NA score keeps a NA rank.
-  a$rank_a <- rank(-a$pr_a, ties.method = "min", na.last = "keep")
-  b$rank_b <- rank(-b$pr_b, ties.method = "min", na.last = "keep")
+  a$rank_a <- .score_rank(a$pr_a)
+  b$rank_b <- .score_rank(b$pr_b)
   # Presence is tracked apart from the score, so a node listed with a NA
   # score is neither gained nor lost.
   a$in_a <- rep(TRUE, nrow(a))

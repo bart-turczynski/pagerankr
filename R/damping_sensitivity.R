@@ -247,7 +247,7 @@ damping_sensitivity <- function(edge_list_df,
   }
   node_col <- names(res)[1]
   value_col <- names(res)[2]
-  ord <- order(-res[[value_col]], res[[node_col]])
+  ord <- order(-.score_level(res[[value_col]]), res[[node_col]])
   data.frame(
     url = as.character(res[[node_col]])[ord],
     damping = damping,

@@ -340,10 +340,10 @@ topic_sensitive_pagerank <- function(edge_list_df,
 
   # --- Order columns and rows for a ranking-friendly result ---
   merged <- merged[, c("node_name", topic_names, "blended"), drop = FALSE]
-  merged <- merged[order(-merged[["blended"]], merged[["node_name"]]),
-    ,
-    drop = FALSE
-  ]
+  highest_first <- order(
+    -.score_level(merged[["blended"]]), merged[["node_name"]]
+  )
+  merged <- merged[highest_first, , drop = FALSE]
   row.names(merged) <- NULL
 
   attr(merged, "topic_weights") <- w

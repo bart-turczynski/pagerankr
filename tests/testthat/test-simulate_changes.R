@@ -615,7 +615,8 @@ sim_scores <- function(pr, ids) {
 }
 
 sim_ranks <- function(pr, ids) {
-  r <- rank(-pr$pagerank, ties.method = "min")
+  # Equal scores can differ by rounding.
+  r <- rank(-signif(pr$pagerank, 9), ties.method = "min")
   unname(stats::setNames(r, pr$node_name)[ids])
 }
 

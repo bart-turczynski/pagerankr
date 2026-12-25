@@ -67,6 +67,7 @@
 * With `protocol_handling` or `www_handling = "strip"`, host and domain filters no longer drop pages when redirects and canonicals meet on the way of a fold (#43).
 * `simulate_changes()` no longer warns of a missing node for a page that is in the graph but hidden by `vids` (#43).
 * When every link is retired, `simulate_changes()` no longer stops on an added link with `position_col` in `link_weights()`, and its audit counts no link that does not exist (#64).
+* Pages with equal scores now share a rank, and topic, sweep and CLI tables sort them by name. Rounding noise made ranks and `compare_pagerank()`'s `spearman_rho` depend on the processor (#65).
 * `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).
 * `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as on some very small graphs. Scores around 1e15 came back without a word (#56).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.

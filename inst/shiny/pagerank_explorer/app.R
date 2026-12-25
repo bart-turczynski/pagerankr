@@ -307,12 +307,12 @@ server <- function(input, output, session) {
   # Fails with a message when no page has the score asked for.
   pages_to_show <- function(g) {
     score <- igraph::V(g)$pagerank
-    n <- min(sum(score >= input$min_pr, na.rm = TRUE), input$max_nodes)
+    enough <- which(score >= input$min_pr)
     validate(need(
-      n > 0, "No page has that much PageRank. Max PR gives the highest score."
+      length(enough) > 0, "No page has that much PageRank. Max PR gives the highest score."
     ))
-    shown <- order(score, decreasing = TRUE)[seq_len(n)]
-    igraph::V(g)$name[sort(shown)]
+    best_first <- enough[order(pagerankr:::.score_rank(score)[enough])]
+    igraph::V(g)$name[sort(utils::head(best_first, input$max_nodes))]
   }
 
   output$vis_graph <- if (requireNamespace("visNetwork", quietly = TRUE)) {
@@ -333,7 +333,7 @@ server <- function(input, output, session) {
         title = paste0(
           "<b>", htmltools::htmlEscape(igraph::V(sub_g)$name), "</b><br>",
           "PageRank: ", round(sub_pr, 6), "<br>",
-          "Rank: ", rank(-sub_pr, ties.method = "min")
+          "Rank: ", pagerankr:::.score_rank(sub_pr)
         ),
         color = grDevices::colorRampPalette(
           c("#4dabf7", "#1971c2", "#862e9c")
@@ -400,8 +400,8 @@ server <- function(input, output, session) {
   output$pr_table <- DT::renderDataTable({
     pr <- pr_data()
     req(pr)
+    pr$rank <- pagerankr:::.score_rank(pr$pagerank)
     pr$pagerank <- round(pr$pagerank, 8)
-    pr$rank <- rank(-pr$pagerank, ties.method = "min")
     pr <- pr[order(pr$rank), ]
     DT::datatable(
       pr,
