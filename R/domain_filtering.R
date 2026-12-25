@@ -1,9 +1,9 @@
 #' @title Filter Edge List by Domain or Host
 #' @description
 #' Filters an edge list by registrable domain and/or host rules. Rows are kept
-#' only when both endpoints satisfy the keep/ignore logic. Ignore rules always
-#' override keep rules. When keep rules are provided, `drop_third_party = TRUE`
-#' removes URLs outside the keep lists.
+#' only when both endpoints pass. Excluded values always win over kept ones.
+#' When keep rules are provided, `drop_third_party = TRUE` removes URLs outside
+#' the keep lists.
 #'
 #' This function is intended as a **pre-processing step** before calling
 #' [pagerank()]. For example, to scope a PageRank analysis to a single site
@@ -23,27 +23,27 @@
 #'   two URL columns.
 #' @param from_col Name of the source URL column. Default `"from"`.
 #' @param to_col Name of the target URL column. Default `"to"`.
-#' @param keep_domains Character vector of registrable domains to keep (e.g.,
-#'   `"example.com"`). Subdomains are included when their registrable domain
-#'   matches.
-#' @param keep_hosts Character vector of specific hosts to keep (e.g.,
-#'   `"www.example.com"`). Only exact host matches are kept.
-#' @param ignore_domains Character vector of registrable domains to drop.
-#' @param ignore_hosts Character vector of specific hosts to drop.
+#' @param keep_domains,exclude_domains Character vectors of registrable domains
+#'   to keep or drop, such as `"example.com"`. A domain covers itself and every
+#'   subdomain. `NULL` or an empty vector means no filter. See "Domains and
+#'   hosts".
+#' @param keep_hosts,exclude_hosts Character vectors of hosts to keep or drop,
+#'   such as `"www.example.com"`. A host is exactly that one host. `NULL` or an
+#'   empty vector means no filter.
 #' @param drop_third_party Logical. When keep lists are provided and this is
 #'   `TRUE` (default), URLs outside the keep lists are dropped. When `FALSE`,
-#'   only explicitly ignored URLs are dropped.
+#'   only explicitly excluded URLs are dropped.
 #' @param return_report Logical. If `TRUE`, returns a list with the filtered
 #'   data frame and a filter report. Default `FALSE`.
 #' @param psl_section Public Suffix List section used to derive registrable
 #'   domains, passed to `rurl::get_domain()` / `rurl::safe_parse_urls()`. One of
 #'   `"all"` (default, ICANN + private suffixes), `"icann"`, or `"private"`.
-#'   Affects domain-based (not host-based) keep/ignore matching; e.g. under
+#'   Affects domain-based (not host-based) matching; e.g. under
 #'   `"icann"`, `user.github.io` has registrable domain `github.io`, while under
 #'   `"all"` it is `user.github.io`.
 #' @param rurl_params A list of `rurl` canonicalization arguments overriding
 #'   pagerankr's profile per key, used when extracting hosts/domains from both
-#'   the edge URLs and the keep/ignore values. For raw inputs, pass the same
+#'   the edge URLs and the filter values. For raw inputs, pass the same
 #'   profile used to clean the graph. For already cleaned URLs, supply
 #'   selectors in their cleaned form and omit transformations that would
 #'   change the host again. For example, after stripping `www.` from
@@ -56,6 +56,27 @@
 #'   `case_handling`, and `protocol_handling`. Registrable-domain matching is
 #'   encoding-independent.
 #'   When called from [pagerank()], this is forwarded automatically.
+#'
+#' @section Domains and hosts:
+#' A domain covers the domain itself and every subdomain. A host is exactly one
+#' host. Kept values add up: a URL passes when it is on any kept domain or
+#' host. Excluded values always win.
+#'
+#' | Value | Option | Covers |
+#' |---|---|---|
+#' | `"example.com"` | domain | example.com and every subdomain |
+#' | `"example.com"` | host | example.com only |
+#' | `"blog.example.com"` | host | blog.example.com only |
+#' | `"blog.example.com"` | domain | an error: use a host option |
+#' | `"*.example.com"` | either | an error: use a domain option |
+#'
+#' A value that cannot be used is an error that lists every such value with a
+#' fix: an empty or missing value, a wildcard, and in a domain option a single
+#' host, a public suffix such as `"co.uk"`, an IP address or a name like
+#' `"localhost"`. So is a kept host that does nothing, because its domain is
+#' kept or excluded as well. A bare host or domain works under every
+#' `scheme_policy`. A full URL stands for its host, whatever its port and path.
+#' [pagerank()], [hits()] and [salsa()] follow the same rules.
 #'
 #' @return If `return_report = FALSE` (default), the filtered data frame
 #'   (preserving all columns). If `TRUE`, a list with elements
@@ -77,8 +98,16 @@
 #' # Keep only example.com edges
 #' filter_links_by_domain(links, keep_domains = "example.com")
 #'
-#' # Ignore a specific subdomain
-#' filter_links_by_domain(links, ignore_hosts = "cdn.tracker.com")
+#' # Drop one host
+#' filter_links_by_domain(links, exclude_hosts = "cdn.tracker.com")
+#'
+#' # A domain without one of its hosts, and a domain plus a host elsewhere
+#' filter_links_by_domain(links,
+#'   keep_domains = "example.com", exclude_hosts = "help.example.com"
+#' )
+#' filter_links_by_domain(links,
+#'   keep_domains = "example.com", keep_hosts = "cdn.tracker.com"
+#' )
 #'
 #' # Get a report of what was filtered
 #' result <- filter_links_by_domain(links,
@@ -91,8 +120,8 @@ filter_links_by_domain <- function(edge_list_df,
                                    to_col = "to",
                                    keep_domains = NULL,
                                    keep_hosts = NULL,
-                                   ignore_domains = NULL,
-                                   ignore_hosts = NULL,
+                                   exclude_domains = NULL,
+                                   exclude_hosts = NULL,
                                    drop_third_party = TRUE,
                                    return_report = FALSE,
                                    psl_section = c("all", "icann", "private"),
@@ -102,104 +131,48 @@ filter_links_by_domain <- function(edge_list_df,
   # host/domain extraction here matches how node URLs were (or will be) cleaned.
   rurl_profile <- .resolve_rurl_params(rurl_params)
   attr(rurl_profile, "filter_inputs") <- attr(rurl_params, "filter_inputs")
-  # --- Validation ---
-  .validate_filter_inputs(
-    edge_list_df, from_col, to_col,
-    keep_domains, keep_hosts, ignore_domains, ignore_hosts
-  )
-
-  # --- Early return if empty ---
-  if (nrow(edge_list_df) == 0) {
-    return(.empty_filter_result(edge_list_df, return_report, 0L))
-  }
-
-  # --- Build filter lists ---
-  fl <- .resolve_filter_lists(
-    keep_domains, keep_hosts, ignore_domains, ignore_hosts,
+  .validate_filter_edges(edge_list_df, from_col, to_col)
+  filters <- .resolve_url_filters(
+    keep_domains, exclude_domains, keep_hosts, exclude_hosts,
     psl_section, rurl_profile
   )
 
-  # No filters active -- return as-is
-  if (!fl$has_keep_list && !fl$has_ignore_list) {
-    return(.empty_filter_result(
-      edge_list_df, return_report, nrow(edge_list_df)
-    ))
+  if (nrow(edge_list_df) == 0 || !.has_url_filters(filters)) {
+    return(.unfiltered_result(edge_list_df, return_report))
   }
 
-  .apply_domain_filter(
-    edge_list_df, from_col, to_col, fl,
-    psl_section, rurl_profile, drop_third_party, return_report
+  filtered_df <- .apply_url_filters(
+    edge_list_df, from_col, to_col, filters,
+    .build_url_maps(
+      c(as.character(edge_list_df[[from_col]]),
+        as.character(edge_list_df[[to_col]])),
+      psl_section, rurl_profile
+    ),
+    drop_third_party
   )
-}
-
-
-#' Resolve keep/ignore domain + host lists and the has-list flags
-#'
-#' @keywords internal
-#' @noRd
-.resolve_filter_lists <- function(keep_domains, keep_hosts,
-                                  ignore_domains, ignore_hosts,
-                                  psl_section, rurl_profile) {
-  keep_domains_resolved <- .resolve_domains(
-    keep_domains, psl_section, rurl_profile
-  )
-  keep_hosts_resolved <- .resolve_hosts(keep_hosts, rurl_profile)
-  ignore_domains_resolved <- .resolve_domains(
-    ignore_domains, psl_section, rurl_profile
-  )
-  ignore_hosts_resolved <- .resolve_hosts(ignore_hosts, rurl_profile)
-
-  list(
-    keep_domains = keep_domains_resolved,
-    keep_hosts = keep_hosts_resolved,
-    ignore_domains = ignore_domains_resolved,
-    ignore_hosts = ignore_hosts_resolved,
-    has_keep_list = length(keep_domains_resolved) > 0 ||
-      length(keep_hosts_resolved) > 0,
-    has_ignore_list = length(ignore_domains_resolved) > 0 ||
-      length(ignore_hosts_resolved) > 0
-  )
-}
-
-
-#' Extract, classify, and filter both endpoints, returning df or report
-#'
-#' @keywords internal
-#' @noRd
-.apply_domain_filter <- function(edge_list_df, from_col, to_col, fl,
-                                 psl_section, rurl_profile, drop_third_party,
-                                 return_report) {
-  # --- Extract host/domain for all unique URLs ---
-  from_urls <- as.character(edge_list_df[[from_col]])
-  to_urls <- as.character(edge_list_df[[to_col]])
-  url_maps <- .build_url_maps(c(from_urls, to_urls), psl_section, rurl_profile)
-
-  # --- Classify each endpoint ---
-  keep_from <- .classify_url_vector(
-    from_urls, url_maps,
-    fl$keep_domains, fl$keep_hosts,
-    fl$ignore_domains, fl$ignore_hosts,
-    fl$has_keep_list, drop_third_party
-  )
-  keep_to <- .classify_url_vector(
-    to_urls, url_maps,
-    fl$keep_domains, fl$keep_hosts,
-    fl$ignore_domains, fl$ignore_hosts,
-    fl$has_keep_list, drop_third_party
-  )
-
-  # Both endpoints must pass
-  keep_mask <- keep_from & keep_to
-  filtered_df <- edge_list_df[keep_mask, , drop = FALSE]
-  row.names(filtered_df) <- NULL
-
   if (return_report) {
-    return(.build_filter_report(
-      edge_list_df, filtered_df,
-      fl$keep_domains, fl$keep_hosts,
-      fl$ignore_domains, fl$ignore_hosts
-    ))
+    return(.build_filter_report(edge_list_df, filtered_df, filters))
   }
+  filtered_df
+}
+
+
+#' Drop the rows with an endpoint that the filters reject
+#'
+#' @param filters From `.resolve_url_filters()`.
+#' @param url_maps From `.build_url_maps()`, covering both URL columns.
+#' @keywords internal
+#' @noRd
+.apply_url_filters <- function(edge_list_df, from_col, to_col, filters,
+                               url_maps, drop_third_party = TRUE) {
+  passes <- function(col) {
+    .classify_url_vector(
+      as.character(edge_list_df[[col]]), url_maps, filters, drop_third_party
+    )
+  }
+  # Both endpoints must pass
+  filtered_df <- edge_list_df[passes(from_col) & passes(to_col), , drop = FALSE]
+  row.names(filtered_df) <- NULL
   filtered_df
 }
 
@@ -218,13 +191,9 @@ filter_links_by_domain <- function(edge_list_df,
   invisible()
 }
 
-#' Validate the inputs to [filter_links_by_domain()]
-#'
-#' Preserves the original validation order and error-message text verbatim.
+#' Validate the edge list given to [filter_links_by_domain()]
 #' @noRd
-.validate_filter_inputs <- function(edge_list_df, from_col, to_col,
-                                    keep_domains, keep_hosts,
-                                    ignore_domains, ignore_hosts) {
+.validate_filter_edges <- function(edge_list_df, from_col, to_col) {
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
@@ -235,10 +204,6 @@ filter_links_by_domain <- function(edge_list_df,
       call. = FALSE
     )
   }
-  .check_char_or_null(keep_domains, "keep_domains")
-  .check_char_or_null(keep_hosts, "keep_hosts")
-  .check_char_or_null(ignore_domains, "ignore_domains")
-  .check_char_or_null(ignore_hosts, "ignore_hosts")
   invisible()
 }
 
@@ -247,8 +212,9 @@ filter_links_by_domain <- function(edge_list_df,
 #' Returns `edge_list_df` unchanged, or (when `return_report`) a list carrying
 #' the unfiltered frame plus a minimal row-count report.
 #' @noRd
-.empty_filter_result <- function(edge_list_df, return_report, n) {
+.unfiltered_result <- function(edge_list_df, return_report) {
   if (return_report) {
+    n <- nrow(edge_list_df)
     return(list(
       filtered_df = edge_list_df,
       report = list(rows_before = n, rows_after = n, rows_dropped = 0L)
@@ -259,19 +225,18 @@ filter_links_by_domain <- function(edge_list_df,
 
 #' Assemble the full filter report list
 #' @noRd
-.build_filter_report <- function(edge_list_df, filtered_df,
-                                 keep_domains, keep_hosts,
-                                 ignore_domains, ignore_hosts) {
+.build_filter_report <- function(edge_list_df, filtered_df, filters) {
   list(
     filtered_df = filtered_df,
-    report = list(
-      rows_before = nrow(edge_list_df),
-      rows_after = nrow(filtered_df),
-      rows_dropped = nrow(edge_list_df) - nrow(filtered_df),
-      keep_domains = keep_domains,
-      keep_hosts = keep_hosts,
-      ignore_domains = ignore_domains,
-      ignore_hosts = ignore_hosts
+    report = c(
+      list(
+        rows_before = nrow(edge_list_df),
+        rows_after = nrow(filtered_df),
+        rows_dropped = nrow(edge_list_df) - nrow(filtered_df)
+      ),
+      filters[c(
+        "keep_domains", "keep_hosts", "exclude_domains", "exclude_hosts"
+      )]
     )
   )
 }
@@ -282,10 +247,6 @@ filter_links_by_domain <- function(edge_list_df,
 # canonicalization profile (`rurl_profile`), the SAME knobs that clean the node
 # URLs, so filter keys and node keys are derived identically. `tld_source`
 # (= `psl_section`) selects the PSL section for the registrable domain.
-
-.has_url_filters <- function(...) {
-  !all(vapply(list(...), is.null, logical(1)))
-}
 
 # Keep original authorities for edges and reachable fold targets only.
 # An unrelated redirect can otherwise turn an opaque token into a host
@@ -381,52 +342,6 @@ filter_links_by_domain <- function(edge_list_df,
   parsed
 }
 
-#' Resolve domain strings (extract registrable domain)
-#'
-#' The registrable domain is an identity, not a rendering, so its comparison key
-#' must be encoding-independent (see `pagerank()`'s "Registrable-domain matching
-#' is encoding-independent" note). We read `rurl`'s `domain_ascii` column (the
-#' registrable domain in canonical Punycode form regardless of the profile's
-#' `host_encoding`, `rurl` >= 2.1.0), so the Unicode (`münchen.de`) and Punycode
-#' (`xn--mnchen-3ya.de`) spellings of one domain fold to a single key. This
-#' needs no separate IDNA-forced parse -- the base profile's parse already
-#' carries both spellings.
-#' @noRd
-.resolve_domains <- function(domains, psl_section, rurl_profile) {
-  if (is.null(domains) || length(domains) == 0) {
-    return(character(0))
-  }
-  domains <- trimws(as.character(domains))
-  domains <- domains[!is.na(domains) & nzchar(domains)]
-  if (length(domains) == 0) {
-    return(character(0))
-  }
-  parsed <- .parse_for_filter(domains, psl_section, rurl_profile)
-  extracted <- parsed$domain_ascii
-  extracted <- extracted[!is.na(extracted) & nzchar(extracted)]
-  sort(unique(extracted))
-}
-
-#' Resolve host strings (extract host)
-#'
-#' Reads the `host` column so the profile's host knobs (`host_encoding`,
-#' `www_handling`, subdomain levels, case) govern the comparison form the same
-#' way they do for the node URLs.
-#' @noRd
-.resolve_hosts <- function(hosts, rurl_profile) {
-  if (is.null(hosts) || length(hosts) == 0) {
-    return(character(0))
-  }
-  hosts <- trimws(as.character(hosts))
-  hosts <- hosts[!is.na(hosts) & nzchar(hosts)]
-  if (length(hosts) == 0) {
-    return(character(0))
-  }
-  extracted <- .parse_for_filter(hosts, "all", rurl_profile)$host
-  extracted <- extracted[!is.na(extracted) & nzchar(extracted)]
-  sort(unique(extracted))
-}
-
 #' Build named host/domain lookup maps for a vector of URLs
 #'
 #' Parses unique URLs via `rurl::safe_parse_urls()` and reads the
@@ -461,24 +376,21 @@ filter_links_by_domain <- function(edge_list_df,
 
 #' Classify a vector of URLs as keep (TRUE) or drop (FALSE)
 #' @noRd
-.classify_url_vector <- function(urls, url_maps,
-                                 keep_domains, keep_hosts,
-                                 ignore_domains, ignore_hosts,
-                                 has_keep_list, drop_third_party) {
+.classify_url_vector <- function(urls, url_maps, filters, drop_third_party) {
   host <- url_maps$host_map[urls]
   domain <- url_maps$domain_map[urls]
 
-  is_ignored <- (!is.na(host) & host %in% ignore_hosts) |
-    (!is.na(domain) & domain %in% ignore_domains)
+  is_excluded <- (!is.na(host) & host %in% filters$exclude_hosts) |
+    (!is.na(domain) & domain %in% filters$exclude_domains)
 
-  if (!has_keep_list) {
-    # No keep list: keep everything except ignored
-    return(!is_ignored)
+  if (!filters$has_keep_list) {
+    # No keep list: keep everything except excluded
+    return(!is_excluded)
   }
 
-  is_kept <- (!is.na(host) & host %in% keep_hosts) |
-    (!is.na(domain) & domain %in% keep_domains)
+  is_kept <- (!is.na(host) & host %in% filters$keep_hosts) |
+    (!is.na(domain) & domain %in% filters$keep_domains)
 
-  # Ignore always overrides keep
-  !is_ignored & (is_kept | !drop_third_party)
+  # Excluded always wins over kept
+  !is_excluded & (is_kept | !drop_third_party)
 }

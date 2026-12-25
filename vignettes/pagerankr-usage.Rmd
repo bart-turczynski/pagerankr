@@ -371,6 +371,10 @@ internal <- filter_links_by_domain(edges, keep_domains = "example.com")
 print(internal)
 ```
 
+A domain covers itself and every subdomain. For one host, use `keep_hosts`.
+`exclude_domains` and `exclude_hosts` drop links, and always win over what you
+keep. `pagerank()`, `hits()` and `salsa()` take the same four arguments.
+
 ## HITS hub and authority
 
 `hits()` computes Kleinberg's HITS hub and authority scores over the *same*

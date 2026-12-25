@@ -123,9 +123,10 @@
     clean_redirect_urls = clean_redirect_urls,
     clean_canonical_urls = clean_canonical_urls,
     rurl_params = rurl_params,
-    filter_active = .has_url_filters(
-      keep_domains, exclude_domains, keep_hosts, exclude_hosts
-    )
+    keep_domains = keep_domains,
+    exclude_domains = exclude_domains,
+    keep_hosts = keep_hosts,
+    exclude_hosts = exclude_hosts
   )
   current_edge_list <- .prep$edge_list_df
 
@@ -219,10 +220,7 @@
   .scoped <- .pagerank_scope_and_prior(
     edge_list_df = .fold$edge_list_df,
     sf_prefold_nodes = .prep$sf_prefold_nodes,
-    keep_domains = keep_domains,
-    exclude_domains = exclude_domains,
-    keep_hosts = keep_hosts,
-    exclude_hosts = exclude_hosts,
+    filters = .prep$filters,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col,
     reverse = reverse,

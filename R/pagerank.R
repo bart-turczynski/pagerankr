@@ -266,11 +266,13 @@
 #'   Regardless of policy, the count and list of out-of-scope folds (source,
 #'   target, signal) are recorded in the `fold` section of the
 #'   `transition_audit` object. See [transition_audit].
-#' @param keep_domains Optional character vector of domains to keep. When
-#'   provided, edges are filtered via [filter_links_by_domain()] so that only
-#'   links where both endpoints belong to one of the specified domains are
-#'   included. Useful for restricting to internal links. Default `NULL` (no
-#'   domain filtering).
+#' @param keep_domains Optional character vector of domains to keep, such as
+#'   `"example.com"`, which covers the domain and every subdomain. Only links
+#'   with both endpoints on a kept domain or host stay. Useful for restricting
+#'   to internal links. Default `NULL` (no filter). A value that cannot be used,
+#'   such as `"*.example.com"` or `"www.example.com"`, is an error. See the
+#'   "Domains and hosts" section of [filter_links_by_domain()] for the rules
+#'   and examples.
 #'
 #'   **Ordering:** filtering runs *after* redirect/canonical folding, so it
 #'   scopes the post-fold (canonical) namespace, not the crawled input. If an
@@ -278,18 +280,18 @@
 #'   different one, filtering on the crawled domain matches nothing (an empty
 #'   graph). To scope the INPUT you crawled, run [filter_links_by_domain()] on
 #'   the edge list *before* calling `pagerank()`.
-#' @param exclude_domains Optional character vector of domains to exclude.
-#'   Edges where either endpoint belongs to one of these domains are removed.
-#'   Like `keep_domains`, this filters the post-fold namespace (see the ordering
-#'   note above). Default `NULL` (no exclusion).
-#' @param keep_hosts Optional character vector of exact hosts to keep (e.g.
-#'   `"www.example.com"`), as opposed to registrable domains. Matched on the
-#'   exact host using the same canonicalization profile as cleaning, so IDN
-#'   folding (`host_encoding` in `rurl_params`) applies consistently. Default
-#'   `NULL`.
-#' @param exclude_hosts Optional character vector of exact hosts to exclude.
-#'   Edges where either endpoint matches one of these hosts are removed. Ignore
-#'   rules override keep rules. Default `NULL`.
+#' @param exclude_domains Optional character vector of domains to exclude, each
+#'   with every subdomain. Links with either endpoint on one of them are
+#'   removed, whatever is kept. Like `keep_domains`, this filters the post-fold
+#'   namespace (see the ordering note above). Default `NULL` (no exclusion).
+#' @param keep_hosts Optional character vector of hosts to keep, each exactly
+#'   one host, such as `"www.example.com"`. Kept hosts and kept domains add up.
+#'   Hosts are matched under the same canonicalization profile as cleaning, so
+#'   IDN folding (`host_encoding` in `rurl_params`) applies consistently.
+#'   Default `NULL`.
+#' @param exclude_hosts Optional character vector of hosts to exclude, each
+#'   exactly one host. Links with either endpoint on one of them are removed,
+#'   whatever is kept. Default `NULL`.
 #' @param prior_df Optional per-URL external-authority prior for TIPR
 #'   (authority-weighted teleport). A data frame with one row per URL and a
 #'   numeric weight. The prior URLs are canonicalized with the same
@@ -932,10 +934,17 @@ pagerank <- function(
   clean_redirect_urls,
   clean_canonical_urls,
   rurl_params,
-  filter_active = FALSE
+  keep_domains,
+  exclude_domains,
+  keep_hosts,
+  exclude_hosts
 ) {
   n_input_rows <- nrow(edge_list_df)
   effective_rurl_params <- .resolve_rurl_params(rurl_params)
+  filters <- .resolve_url_filters(
+    keep_domains, exclude_domains, keep_hosts, exclude_hosts,
+    "all", effective_rurl_params
+  )
   cleaned <- .clean_pipeline_urls(
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
@@ -950,7 +959,7 @@ pagerank <- function(
     clean_redirect_urls = clean_redirect_urls,
     clean_canonical_urls = clean_canonical_urls,
     effective_rurl_params = effective_rurl_params,
-    filter_active = filter_active
+    filter_active = .has_url_filters(filters)
   )
   edge_list_df <- cleaned$edge_list_df
   sf_prefold_nodes <- unique(stats::na.omit(c(
@@ -962,6 +971,7 @@ pagerank <- function(
     redirects_df = cleaned$redirects_df,
     canonicals_df = cleaned$canonicals_df,
     effective_rurl_params = cleaned$effective_rurl_params,
+    filters = filters,
     sf_prefold_nodes = sf_prefold_nodes,
     n_input_rows = n_input_rows
   )
@@ -980,10 +990,7 @@ pagerank <- function(
 .pagerank_scope_and_prior <- function(
   edge_list_df,
   sf_prefold_nodes,
-  keep_domains,
-  exclude_domains,
-  keep_hosts,
-  exclude_hosts,
+  filters,
   edge_from_col,
   edge_to_col,
   reverse,
@@ -1000,10 +1007,7 @@ pagerank <- function(
   edge_list_df <- .apply_domain_host_filter(
     edge_list_df = edge_list_df,
     prefold_nodes = sf_prefold_nodes,
-    keep_domains = keep_domains,
-    exclude_domains = exclude_domains,
-    keep_hosts = keep_hosts,
-    exclude_hosts = exclude_hosts,
+    filters = filters,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col,
     effective_rurl_params = effective_rurl_params
@@ -2703,29 +2707,22 @@ pagerank <- function(
 #' No-op when no keep/exclude domain or host values are supplied. Otherwise
 #' warns when an out-of-scope canonical/redirect fold rewrote a crawled filter
 #' value onto a different domain/host (so filtering on the crawled value now
-#' matches zero post-fold nodes), then delegates to [filter_links_by_domain()]
-#' using the same resolved rurl profile as cleaning.
+#' matches zero post-fold nodes), then filters with the same resolved rurl
+#' profile as cleaning.
 #'
+#' @param filters From `.resolve_url_filters()`.
 #' @return The (possibly filtered) edge list data frame.
 #' @keywords internal
 #' @noRd
 .apply_domain_host_filter <- function(
   edge_list_df,
   prefold_nodes,
-  keep_domains,
-  exclude_domains,
-  keep_hosts,
-  exclude_hosts,
+  filters,
   edge_from_col,
   edge_to_col,
   effective_rurl_params
 ) {
-  if (
-    is.null(keep_domains) &&
-      is.null(exclude_domains) &&
-      is.null(keep_hosts) &&
-      is.null(exclude_hosts)
-  ) {
+  if (!.has_url_filters(filters)) {
     return(edge_list_df)
   }
 
@@ -2741,8 +2738,8 @@ pagerank <- function(
   folded_away <- .sf_folded_away_filter_values(
     prefold_nodes = prefold_nodes,
     postfold_nodes = postfold_nodes,
-    domain_values = c(keep_domains, exclude_domains),
-    host_values = c(keep_hosts, exclude_hosts),
+    domain_values = filters$values$value[filters$values$kind == "domain"],
+    host_values = filters$values$value[filters$values$kind == "host"],
     rurl_params = effective_rurl_params
   )
   if (length(folded_away) > 0) {
@@ -2760,15 +2757,9 @@ pagerank <- function(
     )
   }
 
-  filter_links_by_domain(
-    edge_list_df = edge_list_df,
-    from_col = edge_from_col,
-    to_col = edge_to_col,
-    keep_domains = keep_domains,
-    ignore_domains = exclude_domains,
-    keep_hosts = keep_hosts,
-    ignore_hosts = exclude_hosts,
-    rurl_params = effective_rurl_params
+  .apply_url_filters(
+    edge_list_df, edge_from_col, edge_to_col, filters,
+    .build_url_maps(postfold_nodes, "all", effective_rurl_params)
   )
 }
 

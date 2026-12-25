@@ -240,7 +240,7 @@ describe("folded-away domain filter warning (PAGE-owdnylqo)", {
       pagerank(
         edges,
         canonicals_df = can,
-        keep_domains = crawled,
+        keep_hosts = crawled,
         drop_isolates_flag = FALSE
       ),
       regexp = crawled
@@ -250,7 +250,7 @@ describe("folded-away domain filter warning (PAGE-owdnylqo)", {
       pagerank(
         edges,
         canonicals_df = can,
-        keep_domains = crawled,
+        keep_hosts = crawled,
         drop_isolates_flag = FALSE
       ),
       regexp = "fold"
@@ -258,7 +258,7 @@ describe("folded-away domain filter warning (PAGE-owdnylqo)", {
   })
 
   it("does not warn for a normal same-domain crawl (post-fold match)", {
-    # Canonicals fold within the crawled domain, so keep_domains still matches.
+    # Canonicals fold within the crawled domain, so the filter still matches.
     can_in <- data.frame(
       from = "https://reviews-microsite.example.net/a",
       to = "https://reviews-microsite.example.net/"
@@ -267,7 +267,7 @@ describe("folded-away domain filter warning (PAGE-owdnylqo)", {
       pagerank(
         edges,
         canonicals_df = can_in,
-        keep_domains = crawled,
+        keep_hosts = crawled,
         drop_isolates_flag = FALSE
       )
     )

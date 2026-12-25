@@ -128,11 +128,13 @@ flagged), \code{"error"} (error on genuine disagreement), or \code{"canonical_wi
 (the declared canonical wins for that source, still flagged). See
 \code{\link[=build_fold_map]{build_fold_map()}}.}
 
-\item{keep_domains}{Optional character vector of domains to keep. When
-provided, edges are filtered via \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} so that only
-links where both endpoints belong to one of the specified domains are
-included. Useful for restricting to internal links. Default \code{NULL} (no
-domain filtering).
+\item{keep_domains}{Optional character vector of domains to keep, such as
+\code{"example.com"}, which covers the domain and every subdomain. Only links
+with both endpoints on a kept domain or host stay. Useful for restricting
+to internal links. Default \code{NULL} (no filter). A value that cannot be used,
+such as \code{"*.example.com"} or \code{"www.example.com"}, is an error. See the
+"Domains and hosts" section of \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} for the rules
+and examples.
 
 \strong{Ordering:} filtering runs \emph{after} redirect/canonical folding, so it
 scopes the post-fold (canonical) namespace, not the crawled input. If an
@@ -141,20 +143,20 @@ different one, filtering on the crawled domain matches nothing (an empty
 graph). To scope the INPUT you crawled, run \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} on
 the edge list \emph{before} calling \code{pagerank()}.}
 
-\item{exclude_domains}{Optional character vector of domains to exclude.
-Edges where either endpoint belongs to one of these domains are removed.
-Like \code{keep_domains}, this filters the post-fold namespace (see the ordering
-note above). Default \code{NULL} (no exclusion).}
+\item{exclude_domains}{Optional character vector of domains to exclude, each
+with every subdomain. Links with either endpoint on one of them are
+removed, whatever is kept. Like \code{keep_domains}, this filters the post-fold
+namespace (see the ordering note above). Default \code{NULL} (no exclusion).}
 
-\item{keep_hosts}{Optional character vector of exact hosts to keep (e.g.
-\code{"www.example.com"}), as opposed to registrable domains. Matched on the
-exact host using the same canonicalization profile as cleaning, so IDN
-folding (\code{host_encoding} in \code{rurl_params}) applies consistently. Default
-\code{NULL}.}
+\item{keep_hosts}{Optional character vector of hosts to keep, each exactly
+one host, such as \code{"www.example.com"}. Kept hosts and kept domains add up.
+Hosts are matched under the same canonicalization profile as cleaning, so
+IDN folding (\code{host_encoding} in \code{rurl_params}) applies consistently.
+Default \code{NULL}.}
 
-\item{exclude_hosts}{Optional character vector of exact hosts to exclude.
-Edges where either endpoint matches one of these hosts are removed. Ignore
-rules override keep rules. Default \code{NULL}.}
+\item{exclude_hosts}{Optional character vector of hosts to exclude, each
+exactly one host. Links with either endpoint on one of them are removed,
+whatever is kept. Default \code{NULL}.}
 
 \item{scale}{Logical, passed to \code{igraph::hits_scores()} via \code{\link[=compute_hits]{compute_hits()}}.
 \code{TRUE} (default) scales each score so its maximum is \code{1}; \code{FALSE} returns

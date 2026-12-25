@@ -63,6 +63,10 @@
 
   # --- 1. URL cleaning (shared resolved rurl profile) ---
   effective_rurl_params <- .resolve_rurl_params(rurl_params)
+  filters <- .resolve_url_filters(
+    keep_domains, exclude_domains, keep_hosts, exclude_hosts,
+    "all", effective_rurl_params
+  )
   cleaned <- .clean_pipeline_urls(
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
@@ -78,9 +82,7 @@
     clean_canonical_urls = clean_canonical_urls,
     effective_rurl_params = effective_rurl_params,
     warn_uncleaned_edges = FALSE,
-    filter_active = .has_url_filters(
-      keep_domains, exclude_domains, keep_hosts, exclude_hosts
-    )
+    filter_active = .has_url_filters(filters)
   )
 
   # --- 2. Redirect + canonical resolution (one composed fold map) ---
@@ -106,10 +108,7 @@
     edge_list_df = folded$edges,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col,
-    keep_domains = keep_domains,
-    exclude_domains = exclude_domains,
-    keep_hosts = keep_hosts,
-    exclude_hosts = exclude_hosts,
+    filters = filters,
     effective_rurl_params = .filter_url_inputs(
       cleaned$effective_rurl_params, folded$map, folded$signal,
       duplicate_from_policy, canonical_duplicate_from_policy
@@ -226,24 +225,18 @@
 .filter_graph_domains <- function(edge_list_df,
                                   edge_from_col,
                                   edge_to_col,
-                                  keep_domains,
-                                  exclude_domains,
-                                  keep_hosts,
-                                  exclude_hosts,
+                                  filters,
                                   effective_rurl_params) {
-  if (is.null(keep_domains) && is.null(exclude_domains) &&
-        is.null(keep_hosts) && is.null(exclude_hosts)) {
+  if (!.has_url_filters(filters)) {
     return(edge_list_df)
   }
-  filter_links_by_domain(
-    edge_list_df = edge_list_df,
-    from_col = edge_from_col,
-    to_col = edge_to_col,
-    keep_domains = keep_domains,
-    ignore_domains = exclude_domains,
-    keep_hosts = keep_hosts,
-    ignore_hosts = exclude_hosts,
-    rurl_params = effective_rurl_params
+  urls <- c(
+    as.character(edge_list_df[[edge_from_col]]),
+    as.character(edge_list_df[[edge_to_col]])
+  )
+  .apply_url_filters(
+    edge_list_df, edge_from_col, edge_to_col, filters,
+    .build_url_maps(urls, "all", effective_rurl_params)
   )
 }
 

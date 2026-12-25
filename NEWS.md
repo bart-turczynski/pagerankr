@@ -5,6 +5,10 @@
 * pagerankr now requires R >= 4.1.0 (was R >= 4.0.0), as `pslr`, which it needs through `rurl`, does (`SEOR-wurguiqa`).
 * `duplicate_edge_policy = "aggregate"` now stops with an error in `pagerank()`, `hits()` and `salsa()`. Use `"count_instances"` with weights and `"collapse"` without (#50).
 * An argument that no function takes, such as `dampng`, now stops the call and suggests the closest name. It used to give an empty table or a missing grid model (#51).
+* Domain and host filters now stop on a value they can't use, such as `"*.example.com"` or `"co.uk"`, and suggest a fix. The value was dropped, sometimes with the whole filter (#40).
+* `keep_domains` and `exclude_domains` now refuse a single host such as `"blog.example.com"`, which used to cover its whole domain. Use `keep_hosts` or `exclude_hosts` for one host (#40).
+* A kept host now stops with an error when its domain is kept or excluded too, because the host then does nothing (#40).
+* `filter_links_by_domain()` renames `ignore_domains` and `ignore_hosts` to `exclude_domains` and `exclude_hosts`, in its report as well. The old names no longer work (#40).
 
 ## New features
 
