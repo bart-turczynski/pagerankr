@@ -123,28 +123,18 @@ resolve_links <- function(edge_list_df,
                                       edge_from_col, edge_to_col,
                                       redirect_from_col, redirect_to_col,
                                       rurl_params) {
-  current_edges <- edge_list_df
-  current_redirects <- redirects_df
-
   if (clean_urls) {
-    edge_url_cols <- c(edge_from_col, edge_to_col)
-    current_edges <- do.call(
-      clean_url_columns,
-      c(list(data_frame = current_edges, columns = edge_url_cols), rurl_params)
-    )
-    if (!is.null(current_redirects) && nrow(current_redirects) > 0) {
-      redirect_url_cols <- c(redirect_from_col, redirect_to_col)
-      current_redirects <- do.call(
-        clean_url_columns,
-        c(
-          list(data_frame = current_redirects, columns = redirect_url_cols),
-          rurl_params
-        )
-      )
+    naming <- .page_naming(TRUE, as.list(rurl_params))
+    edge_list_df <- .name_table(
+      edge_list_df, naming, c(edge_from_col, edge_to_col)
+    )$table
+    if (.df_has_rows(redirects_df)) {
+      redirects_df <- .name_table(
+        redirects_df, naming, c(redirect_from_col, redirect_to_col)
+      )$table
     }
   }
-
-  list(edges = current_edges, redirects = current_redirects)
+  list(edges = edge_list_df, redirects = redirects_df)
 }
 
 #' Validate inputs for resolve_links

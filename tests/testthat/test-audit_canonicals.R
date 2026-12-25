@@ -104,17 +104,4 @@ describe("audit_fold combined cross-signal view", {
     expect_s3_class(af$redirects, "redirect_audit")
     expect_null(af$canonicals)
   })
-
-  it("prints zero ignored canonicals when fold composition fails", {
-    # A duplicate redirect source under the default "strict" policy makes
-    # `.build_terminal_map()` error inside `.compose_fold_map()`; audit_fold()
-    # catches this and leaves `conflicts`/`ignored_canonicals` at their
-    # initial NULL values instead of aborting.
-    dup_redirects <- data.frame(from = c("A", "A"), to = c("B", "C"))
-    af <- audit_fold(redirects_df = dup_redirects)
-    expect_null(af$ignored_canonicals)
-    expect_output(print(af), "Ignored canonicals (source also redirects): 0",
-      fixed = TRUE
-    )
-  })
 })

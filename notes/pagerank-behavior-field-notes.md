@@ -35,7 +35,7 @@ from the shipped fixture at build time.
 
 **What happened.** `pagerankr` models both 3xx redirects and `rel=canonical`
 through the *same* fold-map engine (`.compose_fold_map` →
-`.apply_map_to_edge_list`): a canonical is a URL rewrite applied to *both*
+`.apply_map_to_edges`): a canonical is a URL rewrite applied to *both*
 endpoints of every edge. The 67 canonicals formed a clean 1:1
 `example.net → example.com` bijection with matching paths, so folding was a graph
 **isomorphism**: PageRank was computed on the `example.net` topology and every

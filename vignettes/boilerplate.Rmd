@@ -197,7 +197,8 @@ intended. Instead the **strongest applicable discount wins**:
 | unique in-content | neither | 1.00 |
 
 Three tiers, and chrome does not get pushed into a fourth just because two
-detectors agree about it. Supply both `placement_col` and `container_col` and
+detectors agree about it. A region weight above 1 holds for links the template
+part leaves alone; a template link in such a region gets `0.50`. Supply both `placement_col` and `container_col` and
 you get exactly this table:
 
 ```{r}

@@ -599,11 +599,12 @@ pagerank <- function(
 
 #' Clean pagerank() inputs and snapshot the pre-fold namespace.
 #'
-#' Resolves the canonicalization profile once (via .resolve_rurl_params, user
-#' `rurl_params` overriding per key) and cleans the edge / redirect / canonical
-#' URL columns through it -- one resolved profile that also drives fold
-#' collision
-#' detection, domain filtering, and prior prep so node identities never drift.
+#' Settles once how URLs become page names (`naming`, see `.page_naming()`) and
+#' names the pages of the edge / redirect / canonical tables. Fold collision
+#' detection, page states, domain filtering and prior prep get the same
+#' `naming`, so node identities never drift. `urls` holds every URL of the three
+#' tables as given, beside its page.
+#'
 #' Also captures the raw input-row count and the crawled node snapshot taken
 #' BEFORE any fold (cleaned edge endpoints only; indexability URLs are not part
 #' of scope) that the domain filter uses to detect folded-away filter values.
@@ -621,18 +622,16 @@ pagerank <- function(
   exclude_hosts
 ) {
   n_input_rows <- nrow(edge_list_df)
-  effective_rurl_params <- .resolve_rurl_params(rurl_params)
+  naming <- .page_naming(clean_urls, rurl_params)
   filters <- .resolve_url_filters(
     keep_domains, exclude_domains, keep_hosts, exclude_hosts,
-    "all", effective_rurl_params
+    "all", naming$profile
   )
   cleaned <- .clean_pipeline_urls(
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
     canonicals_df = canonicals_df,
-    clean_urls = clean_urls,
-    effective_rurl_params = effective_rurl_params,
-    filter_active = .has_url_filters(filters)
+    naming = naming
   )
   edge_list_df <- cleaned$edge_list_df
   sf_prefold_nodes <- unique(stats::na.omit(c(
@@ -643,7 +642,8 @@ pagerank <- function(
     edge_list_df = edge_list_df,
     redirects_df = cleaned$redirects_df,
     canonicals_df = cleaned$canonicals_df,
-    effective_rurl_params = cleaned$effective_rurl_params,
+    urls = cleaned$urls,
+    naming = naming,
     filters = filters,
     sf_prefold_nodes = sf_prefold_nodes,
     n_input_rows = n_input_rows
@@ -664,21 +664,22 @@ pagerank <- function(
   edge_list_df,
   sf_prefold_nodes,
   filters,
+  readable_urls,
   reverse,
-  effective_rurl_params,
+  naming,
   used_leak_sink,
   leak_sources,
   leak_sink_name,
   prior_df,
   prior_weight_col,
-  clean_urls,
   fold_map
 ) {
   edge_list_df <- .apply_domain_host_filter(
     edge_list_df = edge_list_df,
     prefold_nodes = sf_prefold_nodes,
     filters = filters,
-    effective_rurl_params = effective_rurl_params
+    profile = naming$profile,
+    readable_urls = readable_urls
   )
   all_vertex_universe <- unique(stats::na.omit(c(
     as.character(edge_list_df[["from"]]),
@@ -697,8 +698,7 @@ pagerank <- function(
   folded_prior_df <- .prepare_prior(
     prior_df = prior_df,
     prior_weight_col = prior_weight_col,
-    clean_urls = clean_urls,
-    effective_rurl_params = effective_rurl_params,
+    naming = naming,
     fold_map = fold_map,
     used_leak_sink = used_leak_sink,
     leak_sources = leak_sources,
@@ -729,8 +729,7 @@ pagerank <- function(
   self_loops,
   weight_col,
   indexability_df,
-  clean_urls,
-  effective_rurl_params,
+  naming,
   status_dead_urls,
   nofollow_col,
   all_vertex_universe,
@@ -752,8 +751,7 @@ pagerank <- function(
   # Classify indexability directives (detection only; flow handled below).
   idx <- .classify_indexability(
     indexability_df = indexability_df,
-    clean_urls = clean_urls,
-    effective_rurl_params = effective_rurl_params
+    naming = naming
   )
 
   # Real rel=nofollow edges evaporate to (or drop before reaching) the shared
@@ -1186,8 +1184,7 @@ pagerank <- function(
 .classify_status_dead <- function(
   status_df,
   vertex_universe,
-  clean_urls,
-  effective_rurl_params
+  naming
 ) {
   if (is.null(status_df) || nrow(status_df) == 0) {
     return(character(0))
@@ -1198,8 +1195,7 @@ pagerank <- function(
   dead <- .worst_row_per_page(
     urls = status_df[["url"]][known],
     severity = as.integer(codes >= 400L & codes <= 599L)[known],
-    clean = clean_urls,
-    rurl_params = effective_rurl_params
+    naming = naming
   )
   intersect(dead$page, vertex_universe)
 }
@@ -1215,11 +1211,12 @@ pagerank <- function(
 #'
 #' @param urls URLs as given in the table.
 #' @param severity Integer per row, `0` for a page in good order.
+#' @param naming From `.page_naming()`.
 #' @return A list with the `page` names above severity 0, in the order the
 #'   table first mentions them, and the `severity` of each.
 #' @keywords internal
 #' @noRd
-.worst_row_per_page <- function(urls, severity, clean, rurl_params) {
+.worst_row_per_page <- function(urls, severity, naming) {
   urls <- as.character(urls)
   # R stops when text marked as bytes is compared with a page name.
   marked <- Encoding(urls) == "bytes"
@@ -1228,17 +1225,17 @@ pagerank <- function(
   # Only a flagged page needs its other rows, and its exact row settles it, so
   # most of a large table is not cleaned as long as that row is there. Without
   # it any row may turn out to be the page's own, so all are cleaned.
-  flagged_pages <- unique(.simulate_key(urls[flagged], clean, rurl_params))
+  flagged_pages <- unique(.name_pages(urls[flagged], naming)$page)
   rows <- which(flagged | urls %in% flagged_pages)
-  page <- .simulate_key(urls[rows], clean, rurl_params)
+  page <- .name_pages(urls[rows], naming)$page
   if (!all(flagged_pages %in% c(NA, page[which(page == urls[rows])]))) {
-    page <- .simulate_key(urls, clean, rurl_params)
+    page <- .name_pages(urls, naming)$page
     rows <- which(page %in% flagged_pages)
     page <- page[rows]
   }
   urls <- urls[rows]
   severity <- severity[rows]
-  own <- .is_own_row(urls, page, rurl_params)
+  own <- .is_own_row(urls, page, naming)
   counts <- own | !(page %in% page[own])
   worst <- integer(length(flagged_pages))
   for (level in sort(unique(severity[counts]))) {
@@ -1261,18 +1258,18 @@ pagerank <- function(
 #' whole. Every other option acts on both keys alike, whatever it rewrites.
 #' @param urls URLs as crawled.
 #' @param page The page each one names.
-#' @param rurl_params The profile that cleaned them.
+#' @param naming From `.page_naming()`, as it named them.
 #' @keywords internal
 #' @noRd
-.is_own_row <- function(urls, page, rurl_params) {
+.is_own_row <- function(urls, page, naming) {
   own <- !is.na(urls) & urls == page
   rest <- which(!is.na(page) & !(page %in% page[own]))
   if (length(rest) == 0L) {
     return(own)
   }
-  rurl_params$query_handling <- "keep"
-  rurl_params$empty_param_handling <- "keep"
-  own[rest] <- .simulate_key(urls[rest], TRUE, rurl_params) == page[rest] &
+  naming$profile$query_handling <- "keep"
+  naming$profile$empty_param_handling <- "keep"
+  own[rest] <- .name_pages(urls[rest], naming)$page == page[rest] &
     .is_usual_spelling(urls[rest], page[rest])
   own
 }
@@ -1296,7 +1293,7 @@ pagerank <- function(
   plain <- sub("^//", "", plain)
   bare <- !grepl("^[A-Za-z][A-Za-z0-9+.-]*:/", plain)
   plain[bare] <- paste0("http://", plain[bare], recycle0 = TRUE)
-  !stray & .simulate_key(plain, TRUE, list()) == plain &
+  !stray & .name_pages(plain, .page_naming(TRUE))$page == plain &
     .count_idle_escapes(urls) <= .count_idle_escapes(page)
 }
 
@@ -1408,8 +1405,7 @@ pagerank <- function(
   edge_list_df,
   prefold_nodes,
   indexability_df,
-  clean_urls,
-  effective_rurl_params
+  naming
 ) {
   have_crawl_urls <- !is.null(indexability_df) && nrow(indexability_df) > 0
   if (!have_crawl_urls) {
@@ -1417,12 +1413,8 @@ pagerank <- function(
   }
 
   # Known crawled URLs, canonicalized into the SAME namespace as the edges /
-  # fold targets (see .detect_crawl_urls).
-  crawl_urls <- .detect_crawl_urls(
-    indexability_df = indexability_df,
-    clean_urls = clean_urls,
-    effective_rurl_params = effective_rurl_params
-  )
+  # fold targets.
+  crawl_urls <- unique(.name_pages(indexability_df[["url"]], naming)$page)
 
   prefold_from <- as.character(edge_list_df[["from"]])
   prefold_to <- as.character(edge_list_df[["to"]])
@@ -1454,29 +1446,6 @@ pagerank <- function(
     n_independent_refs = coll$nrefs,
     source = coll$sources
   )
-}
-
-#' Canonicalize known crawled URLs into the edge namespace.
-#'
-#' Cleans them through the same resolved rurl profile when edge cleaning is on,
-#' then drops NA and duplicates.
-#' @keywords internal
-#' @noRd
-.detect_crawl_urls <- function(
-  indexability_df,
-  clean_urls,
-  effective_rurl_params
-) {
-  crawl_urls <- as.character(indexability_df[["url"]])
-  if (clean_urls) {
-    idx_tmp <- data.frame(u = crawl_urls)
-    idx_tmp <- do.call(
-      clean_url_columns,
-      c(list(data_frame = idx_tmp, columns = "u"), effective_rurl_params)
-    )
-    crawl_urls <- as.character(idx_tmp$u)
-  }
-  unique(stats::na.omit(crawl_urls))
 }
 
 #' Scan fold targets for silent inbound-equity merges.
@@ -1545,8 +1514,7 @@ pagerank <- function(
 #' @noRd
 .classify_indexability <- function(
   indexability_df,
-  clean_urls,
-  effective_rurl_params
+  naming
 ) {
   if (is.null(indexability_df) || nrow(indexability_df) == 0) {
     return(list(
@@ -1563,8 +1531,7 @@ pagerank <- function(
   state <- .worst_row_per_page(
     urls = indexability_df[["url"]],
     severity = severity,
-    clean = clean_urls,
-    rurl_params = effective_rurl_params
+    naming = naming
   )
   list(
     noindex_urls = state$page[state$severity == 1L],
@@ -1728,94 +1695,45 @@ pagerank <- function(
   list(edge_list_df = edge_list_df, used_waste_sink = used_waste_sink)
 }
 
-#' Clean the edge / redirect / canonical URL columns through one rurl profile.
+#' Name the pages in the edge / redirect / canonical tables.
 #'
-#' `rurl::get_clean_url` memoizes parses internally and the cache is shared
-#' across calls, so URLs common to the edge and redirect/canonical lists are
-#' canonicalized once per unique string without any local memoizer. Canonicals
-#' are cleaned through the SAME resolved profile so the composed fold map
-#' operates in one node namespace. When edge cleaning is disabled and edge URLs
-#' still contain query parameters, emits the same advisory warning as before --
-#' but only when `warn_uncleaned_edges` is `TRUE` (pagerank()); hits()/salsa()
-#' share this spine and suppress the advisory to preserve their behavior.
+#' All three get their names the same way, so the composed fold map operates in
+#' one node namespace. When edge cleaning is disabled and edge URLs still
+#' contain query parameters, emits an advisory warning, but only when
+#' `warn_uncleaned_edges` is `TRUE` (pagerank()); hits()/salsa() share this
+#' spine and have never emitted it.
 #'
-#' @return A list with the (possibly cleaned) `edge_list_df`, `redirects_df`,
-#'   and `canonicals_df`.
+#' @param naming From `.page_naming()`.
+#' @return A list with `edge_list_df`, `redirects_df` and `canonicals_df`, their
+#'   URLs replaced by page names, and `urls`: for the three tables, as `links`,
+#'   `redirects` and `canonicals`, what `.name_pages()` gave for `from` and
+#'   `to`.
 #' @keywords internal
 #' @noRd
 .clean_pipeline_urls <- function(
   edge_list_df,
   redirects_df,
   canonicals_df,
-  clean_urls,
-  effective_rurl_params,
-  warn_uncleaned_edges = TRUE,
-  filter_active = FALSE
+  naming,
+  warn_uncleaned_edges = TRUE
 ) {
-  edge_url_cols <- .url_cols_of(edge_list_df)
+  links <- .name_table(edge_list_df, naming)
+  redirects <- .name_table(redirects_df, naming)
+  canonicals <- .name_table(canonicals_df, naming)
 
-  # Filters need the original authority when cleaning drops the scheme
-  # or could strip another www label on a second pass.
-  track_inputs <- filter_active && (
-    .drops_scheme(effective_rurl_params) ||
-      !identical(effective_rurl_params$www_handling, "none")
-  )
-  if (track_inputs) {
-    edge_urls <- function() {
-      unlist(lapply(edge_url_cols, function(col) {
-        as.character(edge_list_df[[col]])
-      }), use.names = FALSE)
-    }
-    originals <- edge_urls()
-    targets <- c(as.character(redirects_df[["to"]]),
-                 as.character(canonicals_df[["to"]]))
-  }
-
-  # Edge cleaning has no data-frame emptiness guard (edge_list_df is always a
-  # data frame); redirect/canonical cleaning additionally require a non-empty
-  # frame, matching the original inline conditions.
-  edge_list_df <- .clean_cols_if(
-    edge_list_df,
-    edge_url_cols,
-    clean_urls,
-    effective_rurl_params
-  )
-  redirects_df <- .clean_cols_if(
-    redirects_df,
-    .url_cols_of(redirects_df),
-    clean_urls && .df_has_rows(redirects_df),
-    effective_rurl_params
-  )
-  canonicals_df <- .clean_cols_if(
-    canonicals_df,
-    .url_cols_of(canonicals_df),
-    clean_urls && .df_has_rows(canonicals_df),
-    effective_rurl_params
-  )
-
-  # The uncleaned-edge advisory is a pagerank() diagnostic; hits()/salsa() share
-  # the cleaning spine but have never emitted it, so they pass FALSE to preserve
-  # their behavior.
   if (warn_uncleaned_edges) {
-    .warn_uncleaned_query_params(edge_list_df, edge_url_cols, clean_urls)
-  }
-
-  if (track_inputs) {
-    attr(effective_rurl_params, "filter_candidates") <- list(
-      keys = edge_urls(), originals = originals, targets = targets,
-      from = c(as.character(redirects_df[["from"]]),
-               as.character(canonicals_df[["from"]])),
-      to = c(as.character(redirects_df[["to"]]),
-             as.character(canonicals_df[["to"]])),
-      signal = c(rep("redirect", length(redirects_df[["to"]])),
-                 rep("canonical", length(canonicals_df[["to"]])))
+    .warn_uncleaned_query_params(
+      links$table, names(links$urls), naming$clean
     )
   }
   list(
-    effective_rurl_params = effective_rurl_params,
-    edge_list_df = edge_list_df,
-    redirects_df = redirects_df,
-    canonicals_df = canonicals_df
+    edge_list_df = links$table,
+    redirects_df = redirects$table,
+    canonicals_df = canonicals$table,
+    urls = list(
+      links = links$urls, redirects = redirects$urls,
+      canonicals = canonicals$urls
+    )
   )
 }
 
@@ -1831,20 +1749,6 @@ pagerank <- function(
 #' @noRd
 .df_has_rows <- function(df) {
   !is.null(df) && nrow(df) > 0
-}
-
-#' Clean `cols` of `df` through the resolved rurl profile when `should` and the
-#' columns are present. Returns `df` unchanged otherwise.
-#' @keywords internal
-#' @noRd
-.clean_cols_if <- function(df, cols, should, effective_rurl_params) {
-  if (should && length(cols) > 0) {
-    df <- do.call(
-      clean_url_columns,
-      c(list(data_frame = df, columns = cols), effective_rurl_params)
-    )
-  }
-  df
 }
 
 #' Warn when edge cleaning is disabled but edge URLs still carry query params.
@@ -1884,9 +1788,10 @@ pagerank <- function(
 #' truth for TIPR prior folding.
 #'
 #' @return A list with the folded `edge_list_df`, the applied `fold_map`, the
-#'   `audit_has_redirects` / `audit_has_canonicals` flags, the out-of-scope
-#'   `audit_oos_sources` / `_targets` / `_signals`, `audit_collisions_df`, and
-#'   `leak_sources` / `used_leak_sink`.
+#'   `fold` it comes from (see `.compose_fold_map()`; its `signal` has only the
+#'   applied folds), the `audit_has_redirects` / `audit_has_canonicals` flags,
+#'   the out-of-scope `audit_oos_sources` / `_targets` / `_signals`,
+#'   `audit_collisions_df`, and `leak_sources` / `used_leak_sink`.
 #' @keywords internal
 #' @noRd
 .resolve_fold_and_apply <- function(
@@ -1895,8 +1800,7 @@ pagerank <- function(
   canonicals_df,
   fold_rules,
   indexability_df,
-  clean_urls,
-  effective_rurl_params
+  naming
 ) {
   has_redirects <- .df_has_rows(redirects_df)
   has_canonicals <- .df_has_rows(canonicals_df)
@@ -1913,7 +1817,7 @@ pagerank <- function(
   )
   fold_map <- fold$map
   out$fold_map <- fold_map
-  out$fold_signal <- fold$signal
+  out$fold <- fold
 
   if (length(fold$signal) > 0) {
     out$audit_has_redirects <- any(fold$signal == "redirect")
@@ -1930,9 +1834,10 @@ pagerank <- function(
       edge_list_df = edge_list_df,
       out_of_scope = fold_rules$out_of_scope,
       indexability_df = indexability_df,
-      clean_urls = clean_urls,
-      effective_rurl_params = effective_rurl_params
+      naming = naming
     )
+    # Folds that `out_of_scope` left undone lead nowhere.
+    out$fold$signal <- fold$signal[names(fold_map) %in% names(out$fold_map)]
   }
   out
 }
@@ -1948,6 +1853,7 @@ pagerank <- function(
   list(
     edge_list_df = edge_list_df,
     fold_map = character(0),
+    fold = NULL,
     audit_has_redirects = FALSE,
     audit_has_canonicals = FALSE,
     audit_oos_sources = character(0),
@@ -1974,8 +1880,7 @@ pagerank <- function(
   edge_list_df,
   out_of_scope,
   indexability_df,
-  clean_urls,
-  effective_rurl_params
+  naming
 ) {
   # Pre-fold crawled node set: unique, non-NA edge endpoints captured
   # IMMEDIATELY BEFORE the fold is applied. Indexability URLs are NOT part of
@@ -2009,18 +1914,10 @@ pagerank <- function(
       edge_list_df = edge_list_df,
       prefold_nodes = prefold_nodes,
       indexability_df = indexability_df,
-      clean_urls = clean_urls,
-      effective_rurl_params = effective_rurl_params
+      naming = naming
     )
 
-    for (col_name in c("from", "to")) {
-      if (col_name %in% names(edge_list_df)) {
-        edge_list_df[[col_name]] <- .apply_fold_map(
-          edge_list_df[[col_name]],
-          fold_map
-        )
-      }
-    }
+    edge_list_df <- .apply_map_to_edges(edge_list_df, fold_map)
   }
 
   out$edge_list_df <- edge_list_df
@@ -2061,7 +1958,7 @@ pagerank <- function(
   }
   out$oos_sources <- names(fold_map)[oos_mask]
   out$oos_targets <- unname(fold_map)[oos_mask]
-  out$oos_signals <- unname(fold_signal[out$oos_sources])
+  out$oos_signals <- unname(fold_signal)[oos_mask]
 
   if (identical(out_of_scope, "keep")) {
     out$fold_map <- fold_map[!oos_mask]
@@ -2082,6 +1979,8 @@ pagerank <- function(
 #' profile as cleaning.
 #'
 #' @param filters From `.resolve_url_filters()`.
+#' @param profile The `profile` of `.page_naming()`.
+#' @param readable_urls From `.readable_urls()`.
 #' @return The (possibly filtered) edge list data frame.
 #' @keywords internal
 #' @noRd
@@ -2089,7 +1988,8 @@ pagerank <- function(
   edge_list_df,
   prefold_nodes,
   filters,
-  effective_rurl_params
+  profile,
+  readable_urls
 ) {
   if (!.has_url_filters(filters)) {
     return(edge_list_df)
@@ -2109,7 +2009,7 @@ pagerank <- function(
   is_folded <- !setequal(prefold_nodes, postfold_nodes)
   url_maps <- .build_url_maps(
     if (is_folded) c(postfold_nodes, prefold_nodes) else postfold_nodes,
-    "all", effective_rurl_params
+    "all", profile, readable_urls
   )
   folded_away <- if (is_folded) {
     .sf_folded_away_filter_values(
@@ -2192,8 +2092,7 @@ pagerank <- function(
 .prepare_prior <- function(
   prior_df,
   prior_weight_col,
-  clean_urls,
-  effective_rurl_params,
+  naming,
   fold_map,
   used_leak_sink,
   leak_sources,
@@ -2208,24 +2107,7 @@ pagerank <- function(
     drop = FALSE
   ]
   folded_prior_df[["url"]] <-
-    as.character(folded_prior_df[["url"]])
-
-  if (clean_urls) {
-    folded_prior_df <- do.call(
-      clean_url_columns,
-      c(
-        list(data_frame = folded_prior_df, columns = "url"),
-        effective_rurl_params
-      )
-    )
-  }
-
-  if (length(fold_map) > 0) {
-    folded_prior_df[["url"]] <- .apply_fold_map(
-      folded_prior_df[["url"]],
-      fold_map
-    )
-  }
+    .name_pages(folded_prior_df[["url"]], naming, fold_map)$page
 
   if (used_leak_sink && length(leak_sources) > 0) {
     prior_leak_mask <- folded_prior_df[["url"]] %in% leak_sources

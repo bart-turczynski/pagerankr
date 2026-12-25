@@ -491,6 +491,50 @@ describe("simulate_changes remove_urls (404 / evaporate)", {
     expect_equal(audit$dropped$n_status_dead, 1L)
   })
 
+  it("counts only real links when the change retires every one (#64)", {
+    for (add in list(NULL, data.frame(from = "b", to = "c"))) {
+      result <- simulate_changes(
+        data.frame(from = "a", to = c("b", "c")),
+        redirect_urls_df = data.frame(from = "a", to = "b"),
+        add_links_df = add,
+        remove_links_df = data.frame(from = "a", to = "b"),
+        clean_urls = FALSE
+      )
+      audit <- attr(attr(result, "proposed"), "transition_audit")
+      n <- if (is.null(add)) 0L else 1L
+      expect_equal(audit$counts$n_input_rows, n)
+      expect_equal(audit$dropped$n_rows_na, 0L)
+      expect_equal(audit$dropped$n_rows_collapsed, 0L)
+    }
+  })
+
+  it("keeps the type of a column when no crawled link is left (#64)", {
+    for (retired in list(NULL, data.frame(from = "a", to = "b"))) {
+      result <- simulate_changes(
+        data.frame(from = "a", to = c("b", "c"), pos = 1:2),
+        redirect_urls_df = data.frame(from = "a", to = "b"),
+        add_links_df = data.frame(from = "b", to = "c"),
+        remove_links_df = retired,
+        clean_urls = FALSE, link_weights = link_weights(position_col = "pos")
+      )
+      proposed <- attr(result, "proposed")
+      expect_equal(
+        proposed$pagerank, pagerank(
+          data.frame(from = "b", to = "c"), clean_urls = FALSE
+        )$pagerank
+      )
+    }
+  })
+
+  it("adds a link to a table with a list column", {
+    links <- data.frame(from = c("p", "q"), to = c("q", "x"))
+    added <- data.frame(from = "x", to = "p")
+    plain <- simulate_changes(links, add_links_df = added, clean_urls = FALSE)
+    links$notes <- list("one", 2:3)
+    result <- simulate_changes(links, add_links_df = added, clean_urls = FALSE)
+    expect_equal(result$pagerank_proposed, plain$pagerank_proposed)
+  })
+
   it("binds an abbreviated status argument for removals", {
     status <- data.frame(url = c("B", "C"), status_code = c(200L, 503L))
     exact <- simulate_changes(

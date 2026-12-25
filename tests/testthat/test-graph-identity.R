@@ -230,7 +230,7 @@ test_that("a computed www policy is shared by cleaning and filtering", {
 
 test_that("unfiltered scoring skips the original URL lookup", {
   local_mocked_bindings(
-    .filter_url_inputs = function(...) stop("unexpected filter lookup")
+    .readable_urls = function(...) stop("unexpected filter lookup")
   )
   links <- data.frame(
     from = "https://example.com/a", to = "https://example.com/b"

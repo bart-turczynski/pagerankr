@@ -713,20 +713,13 @@ describe("loops = 'break_arrow'", {
 })
 
 
-describe(".build_canonical_map cycle guard", {
-  it("terminates on a residual cycle instead of hanging", {
-    # Defensive guard: a cyclic graph should never reach .build_canonical_map
-    # (loops breaks cycles upstream), but if one ever did, the traversal
-    # must break rather than spin forever. Feed it an unbroken 2-cycle directly.
-    g <- igraph::graph_from_data_frame(
-      data.frame(from = c("A", "B"), to = c("B", "A")),
-      directed = TRUE
-    )
-    m <- .build_canonical_map(g)
-    expect_length(m, 2)
-    # No hang, no NA; both nodes resolve to a single terminal within the cycle.
-    expect_false(anyNA(m))
-    expect_true(all(m %in% c("A", "B")))
+describe(".follow_hops cycle guard", {
+  it("ends on a loop that nobody cut instead of hanging", {
+    # The rule for loops cuts every loop first, so this should never happen.
+    hops <- data.frame(from = c("A", "B"), to = c("B", "A"), kept = TRUE)
+    end <- .follow_hops(hops)
+    expect_named(end$page, c("A", "B"))
+    expect_true(all(end$page %in% c("A", "B")))
   })
 })
 

@@ -131,7 +131,6 @@ filter_links_by_domain <- function(edge_list_df,
   # Resolve the canonicalization profile (user rurl_params override per key) so
   # host/domain extraction here matches how node URLs were (or will be) cleaned.
   rurl_profile <- .resolve_rurl_params(rurl_params)
-  attr(rurl_profile, "filter_inputs") <- attr(rurl_params, "filter_inputs")
   .validate_filter_edges(edge_list_df, from_col, to_col)
   filters <- .resolve_url_filters(
     keep_domains, exclude_domains, keep_hosts, exclude_hosts,
@@ -249,64 +248,6 @@ filter_links_by_domain <- function(edge_list_df,
 # URLs, so filter keys and node keys are derived identically. `tld_source`
 # (= `psl_section`) selects the PSL section for the registrable domain.
 
-# Keep original authorities for edges and reachable fold targets only.
-# An unrelated redirect can otherwise turn an opaque token into a host
-# just because its target has the same spelling after scheme removal.
-.filter_url_inputs <- function(params, map, signal, fold_rules) {
-  candidates <- attr(params, "filter_candidates")
-  if (is.null(candidates)) return(params)
-  attr(params, "filter_candidates") <- NULL
-  keys <- candidates$keys
-  originals <- candidates$originals
-  from <- candidates$from
-  to <- candidates$to
-  # Only follow the chosen signal to the terminal actually used by the
-  # scorers. Discarded duplicates and conflicts cannot admit an endpoint.
-  valid <- which(
-    from != to & signal[from] == candidates$signal &
-      map[from] == .apply_fold_map(to, map)
-  )
-  # Distinct first hops can converge on the same terminal. Use the same
-  # duplicate policy as the fold builder before following such a chain.
-  if (anyDuplicated(from[valid])) {
-    selected <- function(kind, policy) {
-      rows <- which(candidates$signal == kind & from != to)
-      if (!length(rows)) return(integer())
-      hops <- data.frame(from = from[rows], to = to[rows])
-      chosen <- .preprocess_redirects(hops, "from", "to", policy)
-      destination <- chosen$to[match(hops$from, chosen$from)]
-      rows[which(hops$to == destination)]
-    }
-    valid <- intersect(valid, c(
-      selected("redirect", fold_rules$duplicates),
-      selected("canonical", fold_rules$canonical_duplicates)
-    ))
-  }
-  if (length(valid)) {
-    # Follow chains without rescanning the crawl or revisiting loops.
-    sources <- unique(from[valid])
-    by_source <- split(valid, match(from[valid], sources))
-    next_source <- match(to, sources)
-    seen <- sources %in% keys
-    frontier <- which(seen)
-    while (length(frontier)) {
-      rows <- unlist(by_source[frontier], use.names = FALSE)
-      next_ids <- unique(next_source[rows])
-      frontier <- next_ids[which(!seen[next_ids])]
-      seen[frontier] <- TRUE
-    }
-    rows <- unlist(by_source[seen], use.names = FALSE)
-    keys <- c(keys, to[rows])
-    originals <- c(originals, candidates$targets[rows])
-  }
-  changed <- which(keys != originals)
-  changed <- changed[!duplicated(keys[changed])]
-  attr(params, "filter_inputs") <- stats::setNames(
-    originals[changed], keys[changed]
-  )
-  params
-}
-
 #' Parse a vector of strings for filtering under the canonicalization profile
 #' @noRd
 .parse_for_filter <- function(urls, psl_section, rurl_profile) {
@@ -395,23 +336,19 @@ filter_links_by_domain <- function(edge_list_df,
 #' `domain_ascii` (canonical Punycode, independent of the profile's
 #' `host_encoding`, `rurl` >= 2.1.0) so its comparison key is
 #' encoding-independent -- no second IDNA-forced parse needed.
+#' @param readable_urls From `.readable_urls()`: a page listed there is read
+#'   from its `url`.
 #' @noRd
-.build_url_maps <- function(urls, psl_section, rurl_profile) {
+.build_url_maps <- function(urls, psl_section, rurl_profile,
+                            readable_urls = NULL) {
   urls <- as.character(urls)
   urls <- urls[!is.na(urls) & nzchar(urls)]
   unique_urls <- unique(urls)
   if (length(unique_urls) == 0) {
     return(list(host_map = character(0), domain_map = character(0)))
   }
-  # A stripped graph key may no longer be admissible on its own. Use
-  # the input that produced the key, including for post-fold targets.
-  inputs <- unique_urls
-  originals <- attr(rurl_profile, "filter_inputs")
-  if (length(originals)) {
-    at <- match(unique_urls, names(originals))
-    found <- !is.na(at)
-    inputs[found] <- originals[at[found]]
-  }
+  at <- match(unique_urls, readable_urls$page)
+  inputs <- ifelse(is.na(at), unique_urls, readable_urls$url[at])
   parsed <- .parse_for_filter(inputs, psl_section, rurl_profile)
   list(
     host_map = stats::setNames(parsed$host, unique_urls),

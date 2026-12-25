@@ -82,18 +82,14 @@ resolve_redirect_urls <- function(
     ))
   }
 
-  # --- Build canonical map via the neutral signal-agnostic builder ---
-  # (NA stripping, self-ref removal, and conflict preprocessing all live there,
-  # shared with resolve_redirects() and canonical folding.)
-  canonical_map <- .build_terminal_map(
+  fold <- .fold_signal(
     redirects_df[[redirect_from_col]],
     redirects_df[[redirect_to_col]],
     duplicates = fold_rules$duplicates,
     loops = fold_rules$loops
   )
 
-  # --- Apply map ---
-  resolved <- .apply_fold_map(urls, canonical_map)
+  resolved <- .apply_fold_map(urls, fold$map)
 
   data.frame(
     original = original,

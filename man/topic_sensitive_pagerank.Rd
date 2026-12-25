@@ -51,10 +51,7 @@ given as plain character vectors.}
 \code{igraph::page_rank} (e.g. \code{redirects_df}, \code{canonicals_df}, \code{rurl_params},
 \code{weight_col}, \code{prior_rules}, \code{damping}). Because this function owns the
 teleport prior, passing \code{prior_df} here is an error — supply \code{topics}
-instead. Messages about each topic's prior are off by default; turn them
-on with \code{verbose = TRUE} in \code{\link[=prior_rules]{prior_rules()}}. Whatever the rules say, a
-topic whose seeds match no graph vertex warns, naming the topic: its column
-then falls back to uniform teleport, that is plain PageRank.}
+instead.}
 }
 \value{
 A data frame with one row per node, sorted by \code{blended} descending:
@@ -88,6 +85,26 @@ personalization path: each topic becomes a \code{prior_df} handed to
 no topic inference — the caller supplies the seed sets.
 }
 \details{
+\subsection{Seeds that are not in the graph}{
+
+A topic of which no seed counts gives a warning with its name, and its column
+is plain PageRank. A seed counts when its page is in the link graph, has a
+weight above 0 and can be a start: by default \code{exclude_waste} in
+\code{\link[=prior_rules]{prior_rules()}} rules out noindex, blocked and dead pages.
+
+When only some seeds of a topic are in the graph, one message for the whole
+call says how many are not, such as "Seeds not found: shoes 2 of 3, boots 1
+of 8." What \code{verbose} in \code{\link[=prior_rules]{prior_rules()}} adds or takes away here:
+\itemize{
+\item left out, this message and no other about the seeds;
+\item \code{FALSE}, not even this one;
+\item \code{TRUE}, also how many pages of each topic found their weight, and one note
+on the pages without a start.
+}
+}
+
+\subsection{One graph for all topics}{
+
 All topics are scored on the \strong{same} prepared graph: graph construction
 (URL cleaning, redirect/canonical folding, domain/host filtering, duplicate
 and isolate handling) depends only on \code{edge_list_df} and the forwarded
@@ -104,6 +121,7 @@ semantics as a single \code{\link[=pagerank]{pagerank()}} run (it can sum to les
 nofollow evaporation or \code{robots_blocked_action = "vanish"}), and the blend
 inherits that — it is a weighted average of the per-topic distributions, not
 renormalized.
+}
 }
 \examples{
 edges <- data.frame(

@@ -126,6 +126,9 @@ fold_rules <- function(
 # An empty redirect or canonical table.
 .no_folds <- data.frame(from = character(0), to = character(0))
 
+# The choices for `duplicates` that stop on a page with several targets.
+.strict_duplicates <- c("strict", "resolve_if_consistent")
+
 # The rules only a function that reads canonicals can use.
 .canonical_fold_rules <- c(
   "canonical_duplicates", "canonical_loops", "conflicts", "out_of_scope"

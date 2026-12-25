@@ -92,14 +92,7 @@ build_fold_map <- function(redirects_df = NULL,
     rules = fold_rules
   )
 
-  out <- data.frame(
-    from = names(fold$map),
-    to = unname(fold$map),
-    signal = unname(fold$signal[names(fold$map)])
-  )
-  attr(out, "conflicts") <- fold$conflicts
-  attr(out, "ignored_canonicals") <- fold$ignored_canonicals
-  out
+  .fold_map_data_frame(fold)
 }
 
 
@@ -108,25 +101,30 @@ build_fold_map <- function(redirects_df = NULL,
 #' Compose redirect and canonical signals into a single terminal fold map
 #'
 #' The shared engine behind [build_fold_map()], [pagerank()] (edge + TIPR prior
-#' folding), and `audit_fold()`. Keeps the redirect and canonical terminal maps
-#' separate (for auditability), applies the conflict policy on shared sources,
-#' then resolves the combined graph to idempotent terminal representatives.
+#' folding), and [audit_fold()]. Folds redirects and canonicals on their own,
+#' lets the rule for `conflicts` pick the signal of a page that has both, and
+#' follows the result to idempotent terminal representatives.
 #'
 #' @inheritParams build_fold_map
 #' @param rules Every rule, from `.resolve_fold_rules()`.
+#' @param report Whether to go on where a rule would stop, for [audit_fold()].
+#'   A page whose end depends on that rule then has `NA` as its final page.
 #' @return A list with components:
 #'   \describe{
 #'     \item{map}{Named character vector (source -> representative) covering
 #'       only sources whose URL actually changes. Idempotent: applying it to its
 #'       own values is a no-op. Use `.apply_fold_map()` to fold URLs with it.}
 #'     \item{signal}{Named character vector (source -> "redirect"|"canonical")
-#'       over the same keys as `map`.}
-#'     \item{redirect_terminal}{The standalone redirect terminal map.}
-#'     \item{canonical_terminal}{The standalone canonical terminal map.}
+#'       over the same keys as `map`, in the same order.}
 #'     \item{conflicts}{Data frame of same-source redirect-vs-canonical cases:
 #'       source, redirect_to, canonical_to, disagrees, resolution.}
 #'     \item{ignored_canonicals}{Data frame of canonicals dropped because their
 #'       source also redirects (only populated under `"redirect_wins"`).}
+#'     \item{redirects, canonicals}{What `.fold_signal()` made of each. Together
+#'       with `signal` they hold the way of every page, see `.hops_taken()`.}
+#'     \item{joint}{The last pass, as `hops` in `.fold_signal()`: a hop from
+#'       every folded page to its end within one signal. Its loops are those
+#'       that take both redirects and canonicals.}
 #'   }
 #' @noRd
 .compose_fold_map <- function(redirects_df = NULL,
@@ -135,233 +133,130 @@ build_fold_map <- function(redirects_df = NULL,
                               redirect_to_col = "to",
                               canonical_from_col = "from",
                               canonical_to_col = "to",
-                              rules = .fill_fold_rules()) {
-  templates <- .fold_empty_templates()
-  empty_map <- templates$map
-  empty_conflicts <- templates$conflicts
-  empty_ignored <- templates$ignored
-
-  # --- Build each signal's standalone terminal map (separate, auditable) ---
-  terminals <- .build_signal_terminals(
-    redirects_df, canonicals_df,
-    redirect_from_col, redirect_to_col,
-    canonical_from_col, canonical_to_col,
-    rules, empty_map
+                              rules = .fill_fold_rules(),
+                              report = FALSE) {
+  redirects <- .fold_signal(
+    redirects_df[[redirect_from_col]], redirects_df[[redirect_to_col]],
+    rules$duplicates, rules$loops, report
   )
-  r_term <- terminals$r_term
-  c_term <- terminals$c_term
-
-  # Effective sources: those whose URL actually changes under each signal.
-  redirect_sources <- names(r_term)[r_term != names(r_term)]
-  canonical_sources <- names(c_term)[c_term != names(c_term)]
-  conflict_sources <- intersect(redirect_sources, canonical_sources)
-
-  # --- Cross-signal conflict audit (same-source disagreements) ---
-  audit <- .audit_cross_signal_conflicts(
-    conflict_sources, r_term, c_term, rules$conflicts,
-    empty_conflicts, empty_ignored
+  canonicals <- .fold_signal(
+    canonicals_df[[canonical_from_col]], canonicals_df[[canonical_to_col]],
+    rules$canonical_duplicates, rules$canonical_loops, report
   )
-  conflicts <- audit$conflicts
-  ignored_canonicals <- audit$ignored_canonicals
-
-  # --- Build the combined one-hop graph with per-source precedence ---
-  edges <- .select_combined_edges(
-    redirect_sources, canonical_sources, conflict_sources,
-    r_term, c_term, rules$conflicts
+  cases <- .conflicting_folds(redirects, canonicals, rules$conflicts, report)
+  start <- .choose_signals(
+    redirects, canonicals, cases$conflicts$source, rules$conflicts
   )
 
-  .finalize_fold_map(
-    edges$combined_from, edges$combined_to, edges$signal_by_source,
-    rules$loops, r_term, c_term, conflicts, ignored_canonicals, empty_map
-  )
-}
-
-
-#' Zero-row templates for the fold map, conflict, and ignored-canonical tables
-#'
-#' @keywords internal
-#' @noRd
-.fold_empty_templates <- function() {
+  # Loops within a signal are gone by now. What is left are loops that take
+  # both signals, and the rule for `loops` settles those too.
+  open <- unique(c(redirects$open, canonicals$open, cases$open))
+  joint <- start[!start$from %in% open, , drop = FALSE]
+  joint <- .settle_loops(joint$from, joint$to, rules$loops, report)
+  if (report && rules$loops == "error") {
+    open <- c(open, joint$from[!is.na(joint$loop)])
+  }
+  end <- .leave_open(.follow_hops(joint)$page, open)
+  end <- end[is.na(end) | end != names(end)]
+  changed <- names(end)
+  signal <- start$signal[match(changed, start$from)]
+  signal[changed %in% cases$open] <- NA_character_
   list(
-    map = stats::setNames(character(0), character(0)),
-    conflicts = data.frame(
-      source = character(0), redirect_to = character(0),
-      canonical_to = character(0), disagrees = logical(0),
-      resolution = character(0)
-    ),
-    ignored = data.frame(
-      source = character(0), canonical_to = character(0),
-      redirect_to = character(0)
-    )
+    map = end,
+    signal = stats::setNames(signal, changed),
+    conflicts = cases$conflicts,
+    ignored_canonicals = cases$ignored,
+    redirects = redirects,
+    canonicals = canonicals,
+    joint = joint
   )
 }
 
 
-#' Build each signal's standalone terminal map (redirect + canonical)
-#'
-#' Resolves the redirect and canonical rules independently under their own
-#' duplicate/loop policies, returning empty maps for absent inputs.
-#'
-#' @keywords internal
+#' The pages a signal folds, those without a settled target included
+#' @param fold From `.fold_signal()`.
 #' @noRd
-.build_signal_terminals <- function(redirects_df, canonicals_df,
-                                     redirect_from_col, redirect_to_col,
-                                     canonical_from_col, canonical_to_col,
-                                     rules, empty_map) {
-  r_term <- if (!is.null(redirects_df) && nrow(redirects_df) > 0) {
-    .build_terminal_map(
-      redirects_df[[redirect_from_col]], redirects_df[[redirect_to_col]],
-      duplicates = rules$duplicates,
-      loops = rules$loops
-    )
+.folding_pages <- function(fold) {
+  union(names(fold$map)[fold$map != names(fold$map)], fold$open)
+}
+
+
+#' Give no final page to open pages and to those that end at one
+#' @param end Final pages, named by page.
+#' @param open Pages without a settled target.
+#' @noRd
+.leave_open <- function(end, open) {
+  if (length(open) == 0L) {
+    return(end)
+  }
+  new <- setdiff(open, names(end))
+  end <- c(end, stats::setNames(new, new))
+  end[end %in% open | names(end) %in% open] <- NA_character_
+  end
+}
+
+
+#' The first step of every folded page: its signal, and its end within that
+#'
+#' A page with both signals starts with the one that the rule for `conflicts`
+#' picks. When the two agree under `"error"`, that is the redirect.
+#' @param conflicts The pages with both.
+#' @return A data frame with `from`, `to` and `signal`, redirects first.
+#' @noRd
+.choose_signals <- function(redirects, canonicals, conflicts, rule) {
+  by_redirect <- .folding_pages(redirects)
+  by_canonical <- .folding_pages(canonicals)
+  if (rule == "canonical_wins") {
+    by_redirect <- setdiff(by_redirect, conflicts)
   } else {
-    empty_map
+    by_canonical <- setdiff(by_canonical, conflicts)
   }
-
-  c_term <- if (!is.null(canonicals_df) && nrow(canonicals_df) > 0) {
-    .build_terminal_map(
-      canonicals_df[[canonical_from_col]], canonicals_df[[canonical_to_col]],
-      duplicates = rules$canonical_duplicates,
-      loops = rules$canonical_loops
-    )
-  } else {
-    empty_map
-  }
-
-  list(r_term = r_term, c_term = c_term)
-}
-
-
-#' Select the combined one-hop edges with per-source precedence
-#'
-#' redirect edges: every effective redirect source, unless canonical_wins hands
-#' a conflicting source to the canonical signal. canonical edges: every
-#' effective canonical source, unless redirect_wins (default) drops the
-#' canonical on a conflicting (redirecting) source. Returns the combined
-#' from/to vectors and the per-source signal labels.
-#'
-#' @keywords internal
-#' @noRd
-.select_combined_edges <- function(redirect_sources, canonical_sources,
-                                    conflict_sources, r_term, c_term,
-                                    conflict_rule) {
-  redirect_use <- redirect_sources
-  canonical_use <- canonical_sources
-  if (length(conflict_sources) > 0) {
-    if (conflict_rule == "canonical_wins") {
-      redirect_use <- setdiff(redirect_sources, conflict_sources)
-    } else {
-      # redirect_wins, and the no-disagreement branch of "error"
-      canonical_use <- setdiff(canonical_sources, conflict_sources)
-    }
-  }
-
-  combined_from <- c(redirect_use, canonical_use)
-  combined_to <- c(
-    unname(r_term[redirect_use]),
-    unname(c_term[canonical_use])
-  )
-  signal_by_source <- stats::setNames(
-    c(
-      rep("redirect", length(redirect_use)),
-      rep("canonical", length(canonical_use))
+  data.frame(
+    from = c(by_redirect, by_canonical),
+    to = c(
+      .apply_fold_map(by_redirect, redirects$map),
+      .apply_fold_map(by_canonical, canonicals$map)
     ),
-    combined_from
-  )
-
-  list(
-    combined_from = combined_from,
-    combined_to = combined_to,
-    signal_by_source = signal_by_source
+    signal = rep(
+      c("redirect", "canonical"), c(length(by_redirect), length(by_canonical))
+    )
   )
 }
 
 
-#' Resolve the combined graph to idempotent terminals and assemble the result
+#' List the pages that both redirect and declare a canonical
 #'
-#' Handles the empty-graph early return, resolves cross-signal chains under
-#' the rule for `loops`, keeps only sources that actually change, and returns
-#' the `.compose_fold_map()` result list.
+#' The two disagree when they end at different pages, once redirects have been
+#' followed from where the canonical leads.
 #'
-#' @keywords internal
+#' @param redirects,canonicals From `.fold_signal()`.
+#' @param rule The rule for `conflicts`. See [fold_rules()]. `"error"` stops
+#'   when any page disagrees.
+#' @param report Whether to go on instead. A page whose redirect or canonical is
+#'   open has no known end there, so whether the two agree is `NA`.
+#' @return A list with the data frames `conflicts` and `ignored`, and `open`,
+#'   the pages `"error"` would have stopped at.
 #' @noRd
-.finalize_fold_map <- function(combined_from, combined_to, signal_by_source,
-                               loops, r_term, c_term,
-                               conflicts, ignored_canonicals, empty_map) {
-  if (length(combined_from) == 0) {
-    return(list(
-      map = empty_map, signal = stats::setNames(character(0), character(0)),
-      redirect_terminal = r_term, canonical_terminal = c_term,
-      conflicts = conflicts, ignored_canonicals = ignored_canonicals
-    ))
-  }
-
-  # Resolve the combined graph to idempotent terminals. Within-signal loops were
-  # already handled by each signal's own policy; this pass resolves cross-signal
-  # chains (and any residual cross-signal cycle) under the rule for `loops`.
-  composed <- .resolve_via_graph(combined_from, combined_to, loops = loops)
-
-  # Keep only sources that actually change; attach the per-source signal.
-  changed <- names(composed)[composed != names(composed)]
-  map <- composed[changed]
-  signal <- signal_by_source[changed]
-
-  list(
-    map = map,
-    signal = signal,
-    redirect_terminal = r_term,
-    canonical_terminal = c_term,
-    conflicts = conflicts,
-    ignored_canonicals = ignored_canonicals
+.conflicting_folds <- function(redirects, canonicals, rule, report) {
+  source <- intersect(.folding_pages(redirects), .folding_pages(canonicals))
+  redirect_map <- .leave_open(redirects$map, redirects$open)
+  redirect_to <- .apply_fold_map(source, redirect_map)
+  canonical_to <- .apply_fold_map(
+    source, .leave_open(canonicals$map, canonicals$open)
   )
-}
-
-
-#' Audit same-source redirect-vs-canonical disagreements
-#'
-#' Computes the cross-signal conflict table (and, under `"redirect_wins"`, the
-#' ignored-canonicals table) for sources that fold under both signals. Judges
-#' disagreement on final destinations by redirect-resolving the canonical
-#' terminal first. Errors under `"error"` when any conflict truly disagrees.
-#'
-#' @param conflict_sources Character vector of sources folded by both signals.
-#' @param r_term,c_term The standalone redirect / canonical terminal maps.
-#' @param conflict_rule The rule for `conflicts`. See [fold_rules()].
-#' @param empty_conflicts,empty_ignored Zero-row template data frames returned
-#'   when there are no conflict sources.
-#' @return A list with `conflicts` and `ignored_canonicals` data frames.
-#' @noRd
-.audit_cross_signal_conflicts <- function(conflict_sources, r_term, c_term,
-                                          conflict_rule,
-                                          empty_conflicts, empty_ignored) {
-  if (length(conflict_sources) == 0) {
-    return(list(
-      conflicts = empty_conflicts, ignored_canonicals = empty_ignored
-    ))
-  }
-
-  r_to <- unname(r_term[conflict_sources])
-  c_to <- unname(c_term[conflict_sources])
-  # Redirect-resolve the canonical terminal so disagreement is judged on the
-  # final destinations, not the raw canonical hop.
-  c_resolved <- .apply_fold_map(c_to, r_term)
-  disagrees <- c_resolved != r_to
-
-  resolution <- switch(conflict_rule,
-    redirect_wins = "redirect",
-    canonical_wins = "canonical",
-    error = ifelse(disagrees, "error", "redirect")
+  disagrees <- .apply_fold_map(canonical_to, redirect_map) != redirect_to
+  resolution <- switch(rule,
+    redirect_wins = rep("redirect", length(source)),
+    canonical_wins = rep("canonical", length(source)),
+    error = as.character(ifelse(disagrees, "error", "redirect"))
   )
   conflicts <- data.frame(
-    source = conflict_sources,
-    redirect_to = r_to,
-    canonical_to = c_to,
-    disagrees = disagrees,
-    resolution = resolution
+    source, redirect_to, canonical_to, disagrees, resolution
   )
 
-  if (conflict_rule == "error" && any(disagrees)) {
-    bad <- conflicts[conflicts$disagrees, , drop = FALSE]
+  stops <- rule == "error" & (is.na(disagrees) | disagrees)
+  if (any(stops) && !report) {
+    bad <- conflicts[stops, , drop = FALSE]
     stop(
       "Redirect/canonical conflict on ", nrow(bad),
       " source(s) under `conflicts = \"error\"` in `fold_rules`. First: '",
@@ -370,18 +265,52 @@ build_fold_map <- function(redirects_df = NULL,
       call. = FALSE
     )
   }
+  ignored <- conflicts[
+    rep(rule == "redirect_wins", length(source)),
+    c("source", "canonical_to", "redirect_to")
+  ]
+  list(conflicts = conflicts, ignored = ignored, open = source[stops])
+}
 
-  # Under redirect_wins, the canonical on a redirecting source is ignored.
-  ignored_canonicals <- empty_ignored
-  if (conflict_rule == "redirect_wins") {
-    ignored_canonicals <- data.frame(
-      source = conflict_sources,
-      canonical_to = c_to,
-      redirect_to = r_to
-    )
+
+#' The hops that pages take on the way to their final page
+#'
+#' A page starts with the signal that `signal` gives it and follows that one to
+#' its end. Only there does the next page's own signal count: with
+#' `"canonical_wins"`, a redirect that leads through a page with a canonical
+#' still goes on along the redirects.
+#'
+#' @param fold From `.compose_fold_map()`.
+#' @param pages The pages that set out.
+#' @return A data frame with `from`, `to` and `signal`, a row for every hop that
+#'   any of them takes.
+#' @noRd
+.hops_taken <- function(fold, pages) {
+  kept <- lapply(fold[c("redirects", "canonicals")], function(signal) {
+    signal$hops[signal$hops$kept, c("from", "to")]
+  })
+  size <- vapply(kept, nrow, 0L)
+  hops <- rbind(kept$redirects, kept$canonicals)
+  hops$signal <- rep(c("redirect", "canonical"), size)
+
+  own <- which(hops$signal == fold$signal[match(hops$from, names(fold$signal))])
+  first <- function(pages) own[match(pages, hops$from[own])]
+  after <- c(
+    match(kept$redirects$to, kept$redirects$from),
+    match(kept$canonicals$to, kept$canonicals$from) + size[["redirects"]]
+  )
+  ends <- is.na(after)
+  after[ends] <- first(hops$to[ends])
+
+  taken <- logical(nrow(hops))
+  front <- first(pages)
+  while (length(front) > 0L) {
+    front <- unique(front[!is.na(front)])
+    front <- front[!taken[front]]
+    taken[front] <- TRUE
+    front <- after[front]
   }
-
-  list(conflicts = conflicts, ignored_canonicals = ignored_canonicals)
+  hops[taken, , drop = FALSE]
 }
 
 #' Error unless a non-empty fold table has the two columns the caller named.

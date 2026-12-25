@@ -51,19 +51,17 @@
   node_col <- "node_name"
 
   # --- 1. URL cleaning (shared resolved rurl profile) ---
-  effective_rurl_params <- .resolve_rurl_params(rurl_params)
+  naming <- .page_naming(clean_urls, rurl_params)
   filters <- .resolve_url_filters(
     keep_domains, exclude_domains, keep_hosts, exclude_hosts,
-    "all", effective_rurl_params
+    "all", naming$profile
   )
   cleaned <- .clean_pipeline_urls(
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
     canonicals_df = canonicals_df,
-    clean_urls = clean_urls,
-    effective_rurl_params = effective_rurl_params,
-    warn_uncleaned_edges = FALSE,
-    filter_active = .has_url_filters(filters)
+    naming = naming,
+    warn_uncleaned_edges = FALSE
   )
 
   # --- 2. Redirect + canonical resolution (one composed fold map) ---
@@ -78,10 +76,9 @@
   current_edge_list <- .filter_graph_domains(
     edge_list_df = folded$edges,
     filters = filters,
-    effective_rurl_params = .filter_url_inputs(
-      cleaned$effective_rurl_params, folded$map, folded$signal,
-      fold_rules
-    )
+    urls = cleaned$urls,
+    fold = folded$fold,
+    profile = naming$profile
   )
 
   # --- 2.5. Full vertex universe (before NA rows are stripped by dedup) ---
@@ -125,7 +122,7 @@
 #' empty. This is the plain fold applier; [pagerank()] uses its own richer
 #' `.resolve_fold_and_apply()` that additionally classifies out-of-scope folds,
 #' routes leak sources, and detects fold-target collisions.
-#' @return The relabeled edges and the fold decisions for host filtering.
+#' @return The relabeled `edges`, and the `fold` for host filtering.
 #' @keywords internal
 #' @noRd
 .compose_and_apply_fold_map <- function(edge_list_df,
@@ -144,20 +141,7 @@
     canonicals_df = if (has_canonicals) canonicals_df else NULL,
     rules = fold_rules
   )
-  fold_map <- fold$map
-
-  if (length(fold_map) == 0) {
-    return(list(edges = edge_list_df))
-  }
-
-  for (col_name in c("from", "to")) {
-    if (col_name %in% names(edge_list_df)) {
-      edge_list_df[[col_name]] <- .apply_fold_map(
-        edge_list_df[[col_name]], fold_map
-      )
-    }
-  }
-  list(edges = edge_list_df, map = fold_map, signal = fold$signal)
+  list(edges = .apply_map_to_edges(edge_list_df, fold$map), fold = fold)
 }
 
 #' Apply optional domain / host filtering to the shared edge list.
@@ -166,22 +150,22 @@
 #' Shared by [hits()] and [salsa()]; [pagerank()] uses its own
 #' `.apply_domain_host_filter()`, which additionally warns when an out-of-scope
 #' fold rewrote a crawled filter value away.
+#' @param urls,fold,profile See `.readable_urls()`.
 #' @return The (possibly filtered) edge list.
 #' @keywords internal
 #' @noRd
 .filter_graph_domains <- function(edge_list_df,
-                                  filters,
-                                  effective_rurl_params) {
+                                  filters, urls, fold, profile) {
   if (!.has_url_filters(filters)) {
     return(edge_list_df)
   }
-  urls <- c(
+  pages <- c(
     as.character(edge_list_df[["from"]]),
     as.character(edge_list_df[["to"]])
   )
   .apply_url_filters(
     edge_list_df, "from", "to", filters,
-    .build_url_maps(urls, "all", effective_rurl_params)
+    .build_url_maps(pages, "all", profile, .readable_urls(urls, fold, profile))
   )
 }
 

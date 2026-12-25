@@ -42,6 +42,7 @@
 * New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
 * A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `fold_rules(out_of_scope = "keep")` keeps the crawled URLs (#53).
 * With `prior_df` and no `uniform_share` in `prior_rules()`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
+* `topic_sensitive_pagerank()` counts the seeds of each topic that are not in the link graph, in one message. `prior_rules(verbose = FALSE)` turns it off (#42).
 
 ## Bug fixes
 
@@ -53,6 +54,7 @@
 * With `duplicate_edge_policy = "count_instances"`, a nofollow link no longer costs the followed links between the same two pages their share (#50).
 * `pagerank()` and the Screaming Frog functions now match noindex and robots.txt rows spelled differently from their page, such as `/x#top`. A page's own row outranks other spellings (#36).
 * With `position_col` in `link_weights()`, `pagerank()` now ranks the links of `/x` and `/x?utm_source=a` separately, as crawled. It pooled them into one list, which gave wrong weights (#41).
+* Region weights above 1 in `link_weights()` now also count with `container_col`, which cut them down to 1. Only template links get the smaller of the two weights (#62).
 * `simulate_changes()` and `pagerank_grid()` now use the `redirects_df` of a `preset` in every model. The baseline and the grid ignored it, so an empty change could show differences (#54).
 * `NULL` in a model of `pagerank_grid()` now turns off what a `preset` sets, such as its `prior_df`. The model was scored with it (#54).
 * `auto_grid()` and `pagerank_grid()` stop on an argument given twice, and a grid model on a value without a name. They were ignored without a word (#54).
@@ -60,6 +62,11 @@
 * `export_graph()` now warns when linked URLs have no score instead of writing 0 without a word. Pass the links through `resolve_links()` first, as its help shows (#37).
 * The Redirect Audit tab of the PageRank Explorer now works when the link columns have other names than `from` and `to` (#59).
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` stop when `edge_list_df` lacks its two link columns. They listed redirects as orphaned that links did use (#59).
+* `audit_redirects()`, `audit_canonicals()` and `audit_fold()` no longer report one orphaned rule, a row of `NA`, when links use every rule (#61).
+* `audit_fold()` follows the `fold_rules` it is given and names every problem that would stop scoring. It showed the first target of a page and no disagreements then (#43).
+* With `protocol_handling` or `www_handling = "strip"`, host and domain filters no longer drop pages when redirects and canonicals meet on the way of a fold (#43).
+* `simulate_changes()` no longer warns of a missing node for a page that is in the graph but hidden by `vids` (#43).
+* When every link is retired, `simulate_changes()` no longer stops on an added link with `position_col` in `link_weights()`, and its audit counts no link that does not exist (#64).
 * `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).
 * `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as on some very small graphs. Scores around 1e15 came back without a word (#56).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.
@@ -80,6 +87,7 @@
 * `compare_pagerank()` errors on a duplicate node instead of multiplying rows, and gives a `NA` score a `NA` rank without counting its node as gained or lost (`PAGE-dzqelsjv`).
 * `topic_sensitive_pagerank()` warns, naming the topic, when a topic's seeds match no vertex; such a topic scored as uniform PageRank without notice (`PAGE-sxggigma`).
 * `topic_sensitive_pagerank()` now rejects negative seed weights and names the affected topic (#20).
+* `topic_sensitive_pagerank()` scores each topic once. With a `uniform_share`, it scored a topic without usable seeds twice to find out (#42).
 * Scoring with a `weight_col` is much faster on graphs with many pages. `validate_edge_weights()`, which took most of the time, returns the same report (#32).
 * `pagerank()` with several domain or host filters is much faster: the check for values that redirects or canonicals moved away reads each page once (#38).
 * `pagerank()` with `indexability_df` is much faster when many canonicals or redirects point to URLs that were not crawled (#33).

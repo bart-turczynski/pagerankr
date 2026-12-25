@@ -174,31 +174,7 @@ describe("compute_pagerank internal defensive helpers", {
 # resolve_redirects.R
 # ---------------------------------------------------------------------------
 
-describe("resolve_redirects internal graph helpers", {
-  it(".resolve_via_graph errors on a bare self-loop when erroring", {
-    expect_error(
-      .resolve_via_graph("A", "A", loops = "error"),
-      "Redirect cycle detected",
-      fixed = TRUE
-    )
-  })
-
-  it(".resolve_via_graph strips a self-loop under prune_loop", {
-    m <- .resolve_via_graph("A", "A", loops = "prune_loop")
-    expect_length(m, 1)
-  })
-
-  it(".format_cycle_path stops when a node has no in-cycle successor", {
-    g <- igraph::graph_from_data_frame(
-      data.frame(from = "A", to = "B"), directed = TRUE
-    )
-    expect_equal(.format_cycle_path(g, c("A", "B")), "A -> B")
-  })
-
-  it(".build_canonical_map returns an empty map for an empty graph", {
-    expect_length(.build_canonical_map(igraph::make_empty_graph(0)), 0)
-  })
-
+describe("resolve_redirects ties", {
   it("most_frequent tie-break keeps the earliest-occurring target", {
     edges <- data.frame(from = "B", to = "C")
     reds <- data.frame(from = c("B", "B"), to = c("Z", "A"))
@@ -253,12 +229,9 @@ describe("HITS validation and defensive branches", {
     expect_true(all(c("A", "B") %in% res$node_name))
   })
 
-  it(".clean_cols_if is a no-op when no from/to columns are present", {
+  it(".name_table leaves a table without from/to columns alone", {
     df <- data.frame(a = 1, b = 2)
-    expect_identical(
-      .clean_cols_if(df, intersect(c("from", "to"), names(df)), TRUE, list()),
-      df
-    )
+    expect_identical(.name_table(df, .page_naming(TRUE))$table, df)
   })
 })
 
@@ -377,8 +350,7 @@ describe("pagerank internal defensive helpers", {
           "noindex", "Blocked by robots.txt", "Blocked by robots.txt,noindex"
         )
       ),
-      clean_urls = FALSE,
-      effective_rurl_params = list()
+      naming = .page_naming(FALSE)
     )
     expect_equal(res$noindex_urls, "A")
     # C is both, but robots.txt takes priority, so it is never noindex.
@@ -391,8 +363,7 @@ describe("pagerank internal defensive helpers", {
       edge_list_df = data.frame(from = "P", to = "Q"),
       prefold_nodes = c("P", "Q"),
       indexability_df = data.frame(url = "Z"),
-      clean_urls = FALSE,
-      effective_rurl_params = list()
+      naming = .page_naming(FALSE)
     )
     expect_null(res)
   })
@@ -401,8 +372,7 @@ describe("pagerank internal defensive helpers", {
     out <- .prepare_prior(
       prior_df = data.frame(url = "A", weight = 1),
       prior_weight_col = "weight",
-      clean_urls = FALSE,
-      effective_rurl_params = list(),
+      naming = .page_naming(FALSE),
       fold_map = character(0),
       used_leak_sink = TRUE,
       leak_sources = "A",
@@ -429,18 +399,6 @@ describe("aggregate_edges input validation", {
 })
 
 describe("audit_redirects defensive branches", {
-  it(".audit_chain_lengths terminates on a residual cycle", {
-    # Defensive guard: the public path prunes loops before chain analysis, so
-    # a cycle should never reach .audit_chain_lengths. Feed an unbroken 2-cycle
-    # directly to confirm the traversal breaks instead of spinning forever.
-    g <- igraph::graph_from_data_frame(
-      data.frame(from = c("A", "B"), to = c("B", "A")), directed = TRUE
-    )
-    lengths <- .audit_chain_lengths(g)
-    expect_length(lengths, 2)
-    expect_true(all(is.finite(lengths)))
-  })
-
   it(".audit_orphans returns NULL for an empty edge list", {
     audit <- audit_redirects(
       data.frame(from = "A", to = "B"),
