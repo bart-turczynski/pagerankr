@@ -239,13 +239,14 @@
 #'   **target** (the representative a source folds onto) is not itself a crawled
 #'   node. The crawled node set is the unique, non-`NA` edge endpoints captured
 #'   immediately before folding (indexability URLs are not part of scope). Such
-#'   an out-of-scope fold silently relabels a crawled page onto an uncrawled
+#'   an out-of-scope fold relabels a crawled page onto an uncrawled
 #'   URL, inventing a phantom vertex (e.g. a staging crawl whose canonicals all
 #'   point at the uncrawled production domain). One of:
 #'   \describe{
 #'     \item{`"relabel"`}{(Default) Apply the full fold map unchanged,
 #'       relabeling crawled sources onto their out-of-scope targets. Preserves
-#'       historical behavior.}
+#'       historical behavior. A message counts the pages that a canonical
+#'       renames this way.}
 #'     \item{`"keep"`}{Drop the out-of-scope entries from the fold map before
 #'       applying it, so crawled source nodes retain their as-crawled identity.
 #'       The same filtered map is applied to the TIPR prior fold, keeping edges
@@ -318,8 +319,14 @@
 #'   transform.
 #' @param prior_alpha Mixture weight in `[0, 1]` between uniform and
 #'   authority-weighted teleport (`p = alpha * uniform + (1 - alpha) *
-#'   authority_share`). `0` (default) is pure authority teleport; `1` reproduces
-#'   uniform PageRank. See [align_prior_to_vertices()].
+#'   authority_share`). `0` (default) is pure authority teleport: a page
+#'   without weight in `prior_df`, such as one without backlinks, gets no
+#'   starting share. It scores only what other pages pass to it: `0` when no
+#'   path of links leads to it from a page with weight. Any value above `0`
+#'   gives every page a share, except those `prior_exclude_waste` leaves out;
+#'   `1` reproduces uniform PageRank. When no page has weight, all get the same
+#'   share. A message counts the pages without a share. See
+#'   [align_prior_to_vertices()].
 #' @param prior_inject_unmatched Logical. If `TRUE`, authoritative prior URLs
 #'   that do not fold onto any existing vertex are added as edge-less isolate
 #'   vertices so they appear in results carrying their teleport prior. Default
@@ -336,7 +343,8 @@
 #'   unless `indexability_df` or `status_df` supplies the class; the synthetic
 #'   evaporation and leak sinks are excluded from teleport regardless.
 #' @param prior_verbose Logical, whether to emit prior-alignment coverage
-#'   diagnostics. Default `TRUE`. Only relevant when `prior_df` is supplied.
+#'   diagnostics and the count of pages without a starting share. Default
+#'   `TRUE`. Only relevant when `prior_df` is supplied.
 #' @param ... Additional arguments passed to [compute_pagerank()] and
 #'   subsequently to `igraph::page_rank()`. Besides `damping`, the recognized
 #'   convergence controls `algo` (`"prpack"` / `"arpack"`), `eps`, and `niter`
@@ -2484,6 +2492,9 @@ pagerank <- function(
   out$audit_oos_signals <- .oos$oos_signals
   out$leak_sources <- .oos$leak_sources
   out$used_leak_sink <- .oos$used_leak_sink
+  if (identical(out_of_scope_fold, "relabel")) {
+    .note_uncrawled_canonicals(.oos, prefold_nodes)
+  }
 
   if (length(fold_map) > 0) {
     out$audit_collisions_df <- .detect_fold_collisions(

@@ -302,7 +302,8 @@ simulate_changes <- function(edge_list_df,
   # removed URLs to 404 so pagerank()'s waste-sink mechanism strips their
   # outedges and evaporates their inbound authority (the first consumer of the
   # PAGE-qzskzcfd dead-class mechanism). Removal affects the proposed model.
-  pr_baseline <- do.call(pagerank, baseline_args)
+  once <- .show_notes_once()
+  pr_baseline <- once(do.call(pagerank, baseline_args))
   if (length(removal$removed) && length(remove_keys)) {
     .check_redirect_removal_404(removal$removed, remove_keys, keys)
   }
@@ -312,7 +313,7 @@ simulate_changes <- function(edge_list_df,
   proposed_args <- .apply_removed_status(
     proposed_args, remove_urls, remove_keys, keys$edge
   )
-  pr_proposed <- do.call(pagerank, proposed_args)
+  pr_proposed <- once(do.call(pagerank, proposed_args))
 
   # --- Assemble output ---
   result <- compare_pagerank(

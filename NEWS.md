@@ -15,6 +15,8 @@
 * `compute_browserank()` estimates the share of browsing time on each page from weighted transitions, exit probabilities and mean time per visit (#14).
 * `choice_sets()` keeps all displayed links, checks their count per impression and marks the selected link or exit, including impressions without clicks (#5).
 * New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
+* A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `out_of_scope_fold = "keep"` keeps the crawled URLs (#53).
+* With a prior and `prior_alpha = 0`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
 
 ## Bug fixes
 

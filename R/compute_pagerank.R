@@ -899,7 +899,8 @@ compute_pagerank <- function(edge_list_df,
 #' Build the TIPR personalization vector aligned to the graph's vertex set.
 #'
 #' Returns `NULL` (uniform teleport) when no `prior_df` is supplied; otherwise
-#' delegates to [align_prior_to_vertices()].
+#' delegates to [align_prior_to_vertices()], and says how many vertices the
+#' prior leaves without a share.
 #' @keywords internal
 #' @noRd
 .compute_personalization <- function(graph,
@@ -920,8 +921,9 @@ compute_pagerank <- function(edge_list_df,
       igraph::V(graph)$name, prior_exclude_nodes
     ))
   }
-  align_prior_to_vertices(
-    vertex_names = igraph::V(graph)$name,
+  vertex_names <- igraph::V(graph)$name
+  teleport <- align_prior_to_vertices(
+    vertex_names = vertex_names,
     prior_df = prior_df,
     prior_url_col = prior_url_col,
     prior_weight_col = prior_weight_col,
@@ -930,6 +932,10 @@ compute_pagerank <- function(edge_list_df,
     exclude_nodes = prior_exclude_nodes,
     verbose = prior_verbose
   )
+  if (prior_verbose) {
+    .note_prior_share(teleport, !(vertex_names %in% prior_exclude_nodes))
+  }
+  teleport
 }
 
 #' Uniform teleport that skips excluded nodes.

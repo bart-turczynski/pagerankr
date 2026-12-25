@@ -53,14 +53,15 @@ pagerank_grid <- function(edge_list_df,
   .check_grid_args(params_grid, ...names(), ...length())
   common_args <- list(...)
 
-  results_list <- .run_pagerank_grid(
+  once <- .show_notes_once()
+  results_list <- once(.run_pagerank_grid(
     edge_list_df = edge_list_df,
     params_grid = params_grid,
     redirects_df = redirects_df,
     common_args = common_args,
     edge_from_col = edge_from_col,
     edge_to_col = edge_to_col
-  )
+  ))
 
   .combine_pagerank_grid(results_list)
 }

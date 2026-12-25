@@ -230,12 +230,13 @@ topic_sensitive_pagerank <- function(edge_list_df,
                                  topic_url_col, topic_weight_col, dots) {
   score_dfs <- vector("list", length(topics))
   audits <- vector("list", length(topics))
+  once <- .show_notes_once()
   for (i in seq_along(topics)) {
     nm <- topic_names[[i]]
     prior <- .normalize_topic_prior(
       topics[[i]], nm, topic_url_col, topic_weight_col
     )
-    res <- .run_one_topic(edge_list_df, prior, nm, dots)
+    res <- once(.run_one_topic(edge_list_df, prior, nm, dots))
     if (!all(c("node_name", "pagerank") %in% names(res))) {
       stop("Internal: pagerank() did not return expected columns for topic '",
         nm, "'.",
@@ -287,8 +288,9 @@ topic_sensitive_pagerank <- function(edge_list_df,
 #' One verbose pagerank() run for a topic; report whether the prior fell back.
 #'
 #' Catches the core's uniform-fallback warning. Outside a probe, it drops the
-#' coverage message unless the caller set `prior_verbose = TRUE`; a probe
-#' repeats a run already made, so it drops every warning and message.
+#' coverage message and the note on starting shares unless the caller set
+#' `prior_verbose = TRUE`; a probe repeats a run already made, so it drops
+#' every warning and message.
 #' @return A list: `result` (the pagerank() data frame) and `fell_back`.
 #' @keywords internal
 #' @noRd
@@ -308,8 +310,9 @@ topic_sensitive_pagerank <- function(edge_list_df,
       if (fell_back || probe) invokeRestart("muffleWarning")
     },
     message = function(m) {
-      if (probe || (!show_messages &&
-        startsWith(conditionMessage(m), "TIPR prior aligned"))) {
+      about_prior <- inherits(m, "pagerankr_note_prior_share") ||
+        startsWith(conditionMessage(m), "TIPR prior aligned")
+      if (probe || (!show_messages && about_prior)) {
         invokeRestart("muffleMessage")
       }
     }

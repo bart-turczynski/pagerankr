@@ -335,13 +335,14 @@ flagged), \code{"error"} (error on genuine disagreement), or \code{"canonical_wi
 \strong{target} (the representative a source folds onto) is not itself a crawled
 node. The crawled node set is the unique, non-\code{NA} edge endpoints captured
 immediately before folding (indexability URLs are not part of scope). Such
-an out-of-scope fold silently relabels a crawled page onto an uncrawled
+an out-of-scope fold relabels a crawled page onto an uncrawled
 URL, inventing a phantom vertex (e.g. a staging crawl whose canonicals all
 point at the uncrawled production domain). One of:
 \describe{
 \item{\code{"relabel"}}{(Default) Apply the full fold map unchanged,
 relabeling crawled sources onto their out-of-scope targets. Preserves
-historical behavior.}
+historical behavior. A message counts the pages that a canonical
+renames this way.}
 \item{\code{"keep"}}{Drop the out-of-scope entries from the fold map before
 applying it, so crawled source nodes retain their as-crawled identity.
 The same filtered map is applied to the TIPR prior fold, keeping edges
@@ -421,8 +422,14 @@ mass. One of \code{"none"} (default, faithful linear share), \code{"log"},
 transform.}
 
 \item{prior_alpha}{Mixture weight in \verb{[0, 1]} between uniform and
-authority-weighted teleport (\code{p = alpha * uniform + (1 - alpha) * authority_share}). \code{0} (default) is pure authority teleport; \code{1} reproduces
-uniform PageRank. See \code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}}.}
+authority-weighted teleport (\code{p = alpha * uniform + (1 - alpha) * authority_share}). \code{0} (default) is pure authority teleport: a page
+without weight in \code{prior_df}, such as one without backlinks, gets no
+starting share. It scores only what other pages pass to it: \code{0} when no
+path of links leads to it from a page with weight. Any value above \code{0}
+gives every page a share, except those \code{prior_exclude_waste} leaves out;
+\code{1} reproduces uniform PageRank. When no page has weight, all get the same
+share. A message counts the pages without a share. See
+\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}}.}
 
 \item{prior_inject_unmatched}{Logical. If \code{TRUE}, authoritative prior URLs
 that do not fold onto any existing vertex are added as edge-less isolate
@@ -442,7 +449,8 @@ unless \code{indexability_df} or \code{status_df} supplies the class; the synthe
 evaporation and leak sinks are excluded from teleport regardless.}
 
 \item{prior_verbose}{Logical, whether to emit prior-alignment coverage
-diagnostics. Default \code{TRUE}. Only relevant when \code{prior_df} is supplied.}
+diagnostics and the count of pages without a starting share. Default
+\code{TRUE}. Only relevant when \code{prior_df} is supplied.}
 
 \item{damping}{The PageRank damping factor \eqn{\alpha} (the random surfer's
 continue probability; the teleport probability is \eqn{1 - \alpha}). A

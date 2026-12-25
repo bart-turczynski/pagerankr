@@ -92,15 +92,18 @@ damping_sensitivity <- function(edge_list_df,
 
   per_alpha <- vector("list", length(alphas))
   summary_rows <- vector("list", length(alphas))
-  sweep <- .ds_prepare_sweep(edge_list_df, alphas, dots)
+  once <- .show_notes_once()
+  sweep <- once(.ds_prepare_sweep(edge_list_df, alphas, dots))
 
   for (i in seq_along(alphas)) {
     alpha <- alphas[i]
     if (is.null(sweep)) {
-      res <- do.call(pagerank, c(list(edge_list_df, damping = alpha), dots))
+      res <- once(
+        do.call(pagerank, c(list(edge_list_df, damping = alpha), dots))
+      )
     } else {
       sweep$prepared$damping <- alpha
-      res <- do.call(.pagerank_score(sweep$prepared), sweep$solver)
+      res <- once(do.call(.pagerank_score(sweep$prepared), sweep$solver))
       if (!sweep$reuse) sweep <- NULL
     }
     meta <- .ds_conv_meta(attr(res, "convergence"), alpha)

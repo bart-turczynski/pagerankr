@@ -558,8 +558,10 @@ describe("topic_sensitive_pagerank against explicit walks", {
     selected <- c("/a", "/d")
     got <- conditions_of(run_ts(prior_verb = TRUE, vids = selected))
     expect_identical(got$warnings, character(0))
-    expect_length(got$messages, length(topics))
-    expect_true(all(startsWith(got$messages, "TIPR prior aligned")))
+    # One line per topic, and one note on starting shares for the whole call.
+    coverage <- startsWith(got$messages, "TIPR prior aligned")
+    expect_identical(sum(coverage), length(topics))
+    expect_match(got$messages[!coverage], "get no starting share")
     expect_walk(got$value, "graded", want_graded[selected])
     expect_walk(got$value, "plain", want_plain[selected])
 
