@@ -486,6 +486,19 @@ describe("topic_sensitive_pagerank against explicit walks", {
       got$value, "none",
       walk_scores(nodes, edges$from, edges$to, uniform, edges$w)
     )
+    # The floor may come from a preset, and so may the messages.
+    floor <- function(...) {
+      list(prior_rules = prior_rules(uniform_share = 0.1, ...))
+    }
+    preset <- warnings_of(
+      run_ts(tp = list(ok = "/a", none = "/zzz"), preset = floor())
+    )
+    expect_identical(preset$warnings, got$warnings)
+    expect_identical(preset$value$none, got$value$none)
+    expect_message(
+      run_ts(tp = list(ok = "/a"), preset = floor(verbose = TRUE)),
+      "TIPR prior aligned"
+    )
     # A seed that matches with weight 0 adds no authority either.
     zero <- data.frame(url = "/a", weight = 0)
     got <- warnings_of(run_ts(

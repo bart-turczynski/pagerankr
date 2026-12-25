@@ -177,8 +177,8 @@ topic_sensitive_pagerank <- function(edge_list_df,
   )
 }
 
-#' Bind the caller's args as pagerank() binds them, and default `verbose` in
-#' `prior_rules` to FALSE.
+#' Bind the caller's args as pagerank() binds them, join `prior_rules` with
+#' the preset's, and default its `verbose` to FALSE.
 #'
 #' Binding gives an abbreviated or positional argument its full pagerank()
 #' name (`prior_r` becomes `prior_rules`), so the wrapper reads and
@@ -191,12 +191,10 @@ topic_sensitive_pagerank <- function(edge_list_df,
     c(list(edge_list_df = edge_list_df, prior_df = NULL), dots)
   )
   dots <- bound[!(names(bound) %in% c("edge_list_df", "prior_df"))]
-  .check_seed_rules(
-    dots$prior_rules, "topic_sensitive_pagerank", "topic_weight_col"
-  )
+  rules <- .seed_rules(dots, "topic_sensitive_pagerank", "topic_weight_col")
   # Silence per-topic TIPR alignment messages unless the caller opts in.
   dots$prior_rules <- .merge_settings(
-    .as_prior_rules(dots$prior_rules), prior_rules(verbose = FALSE)
+    .as_prior_rules(rules), prior_rules(verbose = FALSE)
   )
   dots
 }

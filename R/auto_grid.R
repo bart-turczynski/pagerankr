@@ -94,11 +94,9 @@ auto_grid <- function(...) {
       return(paste0(parameter, "=", given[i]))
     }
     if (inherits(value, "pagerank_settings")) {
-      code <- gsub(" = ", "=", format(value), fixed = TRUE)
-      return(gsub("\"", "", code, fixed = TRUE))
+      return(.auto_grid_text(value))
     }
-    text <- attr(value, "pr_preset_name")
-    paste0(parameter, "=", if (is.null(text)) .auto_grid_text(value) else text)
+    paste0(parameter, "=", .auto_grid_text(value))
   }, "")
   twice <- labels[duplicated(labels)]
   if (length(twice) > 0L) {
@@ -111,13 +109,24 @@ auto_grid <- function(...) {
   labels
 }
 
-#' One value as text, such as `content=1+nav=0.1`.
+#' One value as text, such as `content=1+nav=0.1`. A settings object shows its
+#' call, and a preset goes by its name as long as nobody edited it.
 #' @noRd
 .auto_grid_text <- function(value) {
   if (is.null(value)) {
     return("NULL")
   }
-  text <- vapply(value, paste, "", collapse = ",")
+  if (inherits(value, "pagerank_settings")) {
+    code <- gsub(" = ", "=", format(value), fixed = TRUE)
+    return(gsub("\"", "", code, fixed = TRUE))
+  }
+  preset <- attr(value, "pr_preset_name")
+  if (!is.null(preset) && identical(value, pr_preset(preset))) {
+    return(preset)
+  }
+  text <- vapply(value, function(part) {
+    if (is.list(part)) .auto_grid_text(part) else paste(part, collapse = ",")
+  }, "")
   named <- nzchar(names(text)) & !is.na(names(text))
   if (!is.null(names(value))) {
     text[named] <- paste0(names(text)[named], "=", text[named])

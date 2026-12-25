@@ -166,11 +166,13 @@
 #'   part of the starts to spread evenly, which column holds the weights, and
 #'   whether noindex, blocked and dead pages can be a start. The result of
 #'   [prior_rules()], such as `prior_rules(transform = "log")`. `NULL` (default)
-#'   takes the weights as they are.
+#'   names no rule, so the weights count as they are unless `preset` says
+#'   otherwise.
 #' @param algo The solver: `"prpack"` (default) is exact and fast, `"arpack"`
 #'   iterates. See the "Convergence controls" section below.
 #' @param eps,niter Tolerance and largest number of iterations of the ARPACK
-#'   solver. Naming either one switches `algo` to `"arpack"`. Default `NULL`.
+#'   solver. Naming either one, here or in a preset, switches to that solver
+#'   whatever `algo` says. Default `NULL`.
 #' @param ... Further arguments of [compute_pagerank()], such as
 #'   `weight_validation`, and of `igraph::page_rank()`, such as `vids`. A name
 #'   none of these functions takes is an error.

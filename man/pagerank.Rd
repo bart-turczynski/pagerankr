@@ -205,7 +205,8 @@ to the sink).}
 part of the starts to spread evenly, which column holds the weights, and
 whether noindex, blocked and dead pages can be a start. The result of
 \code{\link[=prior_rules]{prior_rules()}}, such as \code{prior_rules(transform = "log")}. \code{NULL} (default)
-takes the weights as they are.}
+names no rule, so the weights count as they are unless \code{preset} says
+otherwise.}
 
 \item{damping}{The PageRank damping factor \eqn{\alpha} (the random surfer's
 continue probability; the teleport probability is \eqn{1 - \alpha}). A
@@ -223,7 +224,8 @@ count (raise \code{niter} accordingly when using the ARPACK solver). See the
 iterates. See the "Convergence controls" section below.}
 
 \item{eps, niter}{Tolerance and largest number of iterations of the ARPACK
-solver. Naming either one switches \code{algo} to \code{"arpack"}. Default \code{NULL}.}
+solver. Naming either one, here or in a preset, switches to that solver
+whatever \code{algo} says. Default \code{NULL}.}
 
 \item{...}{Further arguments of \code{\link[=compute_pagerank]{compute_pagerank()}}, such as
 \code{weight_validation}, and of \code{igraph::page_rank()}, such as \code{vids}. A name

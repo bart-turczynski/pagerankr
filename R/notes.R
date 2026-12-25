@@ -81,7 +81,8 @@
     "prior_share",
     n, " of ", sum(eligible), " pages get no starting share: the prior has no ",
     "weight for them and the uniform share is 0. They score only what other ",
-    "pages pass to them, which can be 0. Set `uniform_share` in ",
-    "`prior_rules()` above 0 to give these pages a share."
+    "pages pass to them, which can be 0. To give these pages a share, set it ",
+    "above 0: `uniform_share` in `prior_rules()`, or `prior_uniform_share` in ",
+    "`compute_pagerank()`."
   )
 }

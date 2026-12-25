@@ -10,8 +10,8 @@
 #'   \describe{
 #'     \item{`"none"`}{(default) As they are: ten times the links, ten times the
 #'       share.}
-#'     \item{`"log"`}{Their logarithm, so a few very strong pages don't take
-#'       almost everything.}
+#'     \item{`"log"`}{The logarithm of the number plus 1, so a few very strong
+#'       pages don't take almost everything.}
 #'     \item{`"percentile"`, `"minmax"`, `"zipf"`, `"rank_linear"`}{See
 #'       [transform_weights()].}
 #'   }
@@ -26,7 +26,8 @@
 #' @param inject_unmatched Whether to add pages that are in `prior_df` but not
 #'   in the link graph, as pages without links. `FALSE` (default) leaves them
 #'   out and says how many there are. `TRUE` shows them in the result, with the
-#'   share they take.
+#'   share they take, also when they are on a host that a filter such as
+#'   `keep_hosts` leaves out.
 #' @param exclude_waste Whether pages that can't pass their score on are never a
 #'   start: noindex and robots.txt-blocked pages from `indexability_df`, and
 #'   4xx and 5xx pages from `status_df`. `TRUE` (default) means they score only
@@ -150,18 +151,28 @@ prior_rules <- function(
   .fill_settings("prior_rules", .check_prior_rules(unclass(given)))
 }
 
-#' Stop when the caller names the weights of a prior the function builds.
-#' @param value The `prior_rules` argument, `NULL` when not given.
+#' The prior rules of a function that builds the prior itself.
+#'
+#' Stops when they name the column of weights, which is not the caller's there.
+#' @param args The arguments for `pagerank()` in `...`.
 #' @param fun,column The function, and its argument for the column of weights.
+#' @return The rules the caller named, joined with the preset's, or `NULL`.
 #' @keywords internal
 #' @noRd
-.check_seed_rules <- function(value, fun, column) {
-  if ("weight_col" %in% names(value)) {
+.seed_rules <- function(args, fun, column) {
+  bound <- .simulate_bind_pagerank_args(
+    c(list(edge_list_df = NULL, prior_df = NULL), args)
+  )
+  rules <- .settings_with_preset(
+    "prior_rules", bound$prior_rules,
+    .pr_resolve_preset(bound$preset)$prior_rules
+  )
+  if ("weight_col" %in% names(rules)) {
     stop(
       "Leave `weight_col` out of `prior_rules`: `", fun, "()` builds the ",
       "weights itself. Name your column in `", column, "`.",
       call. = FALSE
     )
   }
-  invisible(NULL)
+  rules
 }

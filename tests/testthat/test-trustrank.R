@@ -136,6 +136,26 @@ test_that("trustrank() rejects caller-supplied prior args", {
     trustrank(edges, "/", prior_rules = prior_rules(weight_col = "w")),
     "Name your column in `seed_weight_col`."
   )
+  # Also under a short name, and from a preset.
+  expect_error(
+    trustrank(edges, "/", prior_r = prior_rules(weight_col = "w")),
+    "Name your column in `seed_weight_col`."
+  )
+  expect_error(
+    trustrank(
+      edges, "/", preset = list(prior_rules = prior_rules(weight_col = "w"))
+    ),
+    "Name your column in `seed_weight_col`."
+  )
+  # The refused argument keeps its own advice beside an old name.
+  expect_error(
+    trustrank(edges, "/", prior_weight_col = "w", prior_alpha = 0.1),
+    paste0(
+      "^`prior_alpha` is now `prior_rules = prior_rules\\(uniform_share = \\)`",
+      ".\nUnknown argument `prior_weight_col`. ",
+      "Did you mean `seed_weight_col`\\?$"
+    )
+  )
 })
 
 test_that("uniform_share gives untrusted pages a teleport floor", {

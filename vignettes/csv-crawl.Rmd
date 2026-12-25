@@ -96,15 +96,17 @@ One table can serve as `indexability_df` and `status_df`, as `pages` does below.
 ## Translate the regions and nofollow
 
 Regions have five names: `content`, `nav`, `header`, `footer` and `aside`. Your
-crawler may call them something else, so translate them. A label that is not
-one of the five gives a warning and keeps its full weight.
+crawler may call them something else, so translate them. Leave a label you
+don't know as it is: `pagerank()` then warns about it, and its links keep their
+full weight.
 
 ```{r}
 regions <- c(
   Main = "content", Navigation = "nav", Header = "header",
   Footer = "footer", Aside = "aside"
 )
-links$region <- unname(regions[links$region])
+known <- links$region %in% names(regions)
+links$region[known] <- regions[links$region[known]]
 
 links$nofollow <- grepl("nofollow", links$rel, fixed = TRUE)
 ```
@@ -152,7 +154,7 @@ ready, and then you name only the column. See `?link_weights` and
 
 **`transform = "log"`.** The homepage has 35 times as many referring domains as
 the boot page. As they are, it would take nearly every start. The logarithm
-brings that down to about two and a half times. Use counts such as referring
+brings that down to a little over two times. Use counts such as referring
 domains, never a rating from 0 to 100.
 
 **`uniform_share = 0.15`.** With backlinks, a visitor starts only on pages that

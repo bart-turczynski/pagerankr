@@ -141,9 +141,7 @@ topic_feeder_pagerank <- function(edge_list_df,
     topic_feeder_pagerank, c(.seed_args, reverse = NA),
     taken = "personalized"
   )
-  .check_seed_rules(
-    list(...)$prior_rules, "topic_feeder_pagerank", "seed_weight_col"
-  )
+  .seed_rules(list(...), "topic_feeder_pagerank", "seed_weight_col")
 
   prior <- seed_prior(
     seeds,

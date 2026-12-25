@@ -47,10 +47,12 @@
     return(invisible(NULL))
   }
   candidates <- setdiff(unique(c(suggest, known, exact, names(instead))), "...")
-  renamed <- .old_arg_messages(
-    unknown, setdiff(candidates, names(instead)), where
+  # A refused name has its own advice below, so it takes no part in this one.
+  open <- !unknown %in% names(instead)
+  renamed <- rep(NA_character_, length(unknown))
+  renamed[open] <- .old_arg_messages(
+    unknown[open], setdiff(candidates, names(instead)), where
   )
-  renamed[unknown %in% names(instead)] <- NA
   unknown <- unknown[is.na(renamed)]
   hints <- vapply(unknown, .closest_arg, "", candidates, instead)
   stop(

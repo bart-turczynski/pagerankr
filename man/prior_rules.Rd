@@ -20,8 +20,8 @@ One of
 \describe{
 \item{\code{"none"}}{(default) As they are: ten times the links, ten times the
 share.}
-\item{\code{"log"}}{Their logarithm, so a few very strong pages don't take
-almost everything.}
+\item{\code{"log"}}{The logarithm of the number plus 1, so a few very strong
+pages don't take almost everything.}
 \item{\code{"percentile"}, \code{"minmax"}, \code{"zipf"}, \code{"rank_linear"}}{See
 \code{\link[=transform_weights]{transform_weights()}}.}
 }}
@@ -38,7 +38,8 @@ weight, all get the same share.}
 \item{inject_unmatched}{Whether to add pages that are in \code{prior_df} but not
 in the link graph, as pages without links. \code{FALSE} (default) leaves them
 out and says how many there are. \code{TRUE} shows them in the result, with the
-share they take.}
+share they take, also when they are on a host that a filter such as
+\code{keep_hosts} leaves out.}
 
 \item{exclude_waste}{Whether pages that can't pass their score on are never a
 start: noindex and robots.txt-blocked pages from \code{indexability_df}, and

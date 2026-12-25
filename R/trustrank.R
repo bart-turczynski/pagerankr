@@ -88,7 +88,7 @@ trustrank <- function(edge_list_df,
     c("edge_list_df", "prior_df", ...names()), trustrank, .seed_args,
     taken = "personalized"
   )
-  .check_seed_rules(list(...)$prior_rules, "trustrank", "seed_weight_col")
+  .seed_rules(list(...), "trustrank", "seed_weight_col")
 
   prior <- seed_prior(
     seeds,

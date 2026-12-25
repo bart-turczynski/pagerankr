@@ -82,6 +82,15 @@ describe("auto_grid", {
     ids <- c("preset=raw", "preset=content")
     expect_named(auto_grid(preset = c("raw", "content")), ids)
     expect_named(auto_grid(preset = list(raw, pr_preset("content"))), ids)
+    # An edited bundle is no longer the preset, and shows what it holds.
+    raw$drop_isolates_flag <- TRUE
+    expect_named(auto_grid(preset = list(raw, pr_preset("raw"))), c(
+      paste0(
+        "preset=self_loops=keep+drop_isolates_flag=TRUE+nofollow_action=keep+",
+        "fold_rules=fold_rules(out_of_scope=keep)"
+      ),
+      "preset=raw"
+    ))
   })
 
   it("never gives two models one ID", {

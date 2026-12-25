@@ -115,8 +115,9 @@ describe("the note on pages without a starting share", {
     expect_identical(text, paste0(
       "3 of 4 pages get no starting share: the prior has no weight for them ",
       "and the uniform share is 0. They score only what other pages pass to ",
-      "them, which can be 0. Set `uniform_share` in `prior_rules()` above 0 ",
-      "to give these pages a share.\n"
+      "them, which can be 0. To give these pages a share, set it above 0: ",
+      "`uniform_share` in `prior_rules()`, or `prior_uniform_share` in ",
+      "`compute_pagerank()`.\n"
     ))
     # What it says: nothing links to d, so it scores 0.
     expect_identical(res$pagerank[res$node_name == nt_url("d")], 0)
