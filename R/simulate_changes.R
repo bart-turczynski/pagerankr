@@ -652,17 +652,11 @@ simulate_changes <- function(edge_list_df,
   }
 
   if (!is.null(remove_links_df) && nrow(remove_links_df) > 0) {
-    remove_key <- paste0(
-      page_key(remove_links_df[["from"]]), "\t",
-      page_key(remove_links_df[["to"]])
-    )
-    current_key <- paste0(
-      page_key(proposed_edges[["from"]]), "\t",
-      page_key(proposed_edges[["to"]])
-    )
-    proposed_edges <- proposed_edges[!(current_key %in% remove_key), ,
-      drop = FALSE
-    ]
+    pair_key <- function(df) {
+      paste(page_key(df[["from"]]), page_key(df[["to"]]), sep = "\t")
+    }
+    retired <- pair_key(proposed_edges) %in% pair_key(remove_links_df)
+    proposed_edges <- proposed_edges[!retired, , drop = FALSE]
   }
 
   if (!is.null(add_links_df) && nrow(add_links_df) > 0) {
