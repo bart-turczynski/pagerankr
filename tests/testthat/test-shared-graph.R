@@ -206,19 +206,29 @@ describe("a graph shared by several runs", {
     expect_length(seen$graphs, 2L)
   })
 
-  it("is compared with a copy of a table that can change in place", {
-    # data.table is no dependency, so its class stands for it here.
-    table <- structure(
-      sg_args()$edge_list_df, class = c("data.table", "data.frame")
-    )
-    seen <- sg_probe()
-    shared <- .new_shared_graph()
-    args <- list(table, clean_urls = FALSE)
-    .run_pagerank(do.call(.bind_pagerank, args), shared)
-    .run_pagerank(do.call(.bind_pagerank, args), shared)
-    expect_length(seen$graphs, 1L)
-    expect_identical(shared$args$edge_list_df, table)
-    expect_identical(.own_copy(table), table)
+  it("is compared with a copy that shares no memory with the arguments", {
+    # data.table changes tables in place, and a caller can do that between runs.
+    vectors <- function(x) {
+      if (is.null(x) || !(is.atomic(x) || is.list(x))) return(NULL)
+      parts <- if (is.list(x)) lapply(seq_along(x), function(i) .subset2(x, i))
+      c(list(x), unlist(lapply(parts, vectors), FALSE), list(names(x)))
+    }
+    addresses <- function(x) {
+      on.exit(lapply(all, untracemem))
+      all <- Filter(length, vectors(x))
+      vapply(all, tracemem, "")
+    }
+    args <- sg_args()
+    args$edge_list_df$placement <- factor(args$edge_list_df$placement)
+    attr(args$edge_list_df$w, "label") <- "weight"
+    args$rurl_params <- list(www_handling = "strip")
+    args$inject_urls <- sg_url(c("a", "new"))
+    copy <- .own_copy(args)
+    expect_identical(copy, args)
+    if (capabilities("profmem")) {
+      expect_gt(length(addresses(args)), 20L)
+      expect_length(intersect(addresses(copy), addresses(args)), 0L)
+    }
   })
 
   it("names the pages of a prior once", {

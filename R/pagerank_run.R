@@ -142,8 +142,9 @@ formals(.bind_pagerank) <- formals(pagerank)
   }
   shared$args <- shared$graph <- NULL
   shared$conditions <- list()
-  # Copied first, as a table can change while the graph is made and scored.
-  made_from <- lapply(args, .own_copy)
+  # Copied first, as a table can change while the graph is made and scored:
+  # see .own_copy().
+  made_from <- .own_copy(args)
   remember <- function(cnd) {
     shared$conditions <- c(shared$conditions, list(cnd))
   }
@@ -155,17 +156,19 @@ formals(.bind_pagerank) <- formals(pagerank)
   graph
 }
 
-#' Copy a table that code elsewhere could change in place.
+#' Copy a value with everything in it: columns, names, other attributes.
 #'
-#' data.table does that, from a quoted argument or a condition handler of the
-#' caller. R copies any other value before it changes it.
+#' R copies a value before it changes it, so this is not needed in R code. But
+#' data.table changes tables in place, plain data frames as well, and a caller
+#' can do that between two runs: in a quoted argument or a condition handler.
+#' Functions and environments stay as they are.
 #' @keywords internal
 #' @noRd
 .own_copy <- function(x) {
-  if (!inherits(x, "data.table")) {
+  if (is.null(x) || !(is.atomic(x) || is.list(x))) {
     return(x)
   }
-  copy <- lapply(unclass(x), function(column) column[TRUE])
-  attributes(copy) <- attributes(x)
+  copy <- if (is.list(x)) lapply(unclass(x), .own_copy) else unclass(x)[TRUE]
+  attributes(copy) <- lapply(attributes(x), .own_copy)
   copy
 }
