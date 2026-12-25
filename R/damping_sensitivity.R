@@ -172,9 +172,9 @@ damping_sensitivity <- function(edge_list_df,
     args[[key]] <- match.arg(args[[key]], defaults[[key]])
   }
   args$fold_rules <- .resolve_fold_rules(args$fold_rules)
+  args$link_weights <- .resolve_link_weights(args$link_weights)
   args$edge_list_df <- edges
   args$damping <- alpha
-  args["placement_preset_source"] <- list(NULL)
   checks <- names(formals(.validate_pagerank_args))
   do.call(.validate_pagerank_args, args[checks])
   do.call(.pagerank_prepare, args)

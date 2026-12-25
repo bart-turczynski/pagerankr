@@ -95,7 +95,8 @@ describe("a redirect table without the named columns", {
 describe("region labels outside the vocabulary", {
   edges <- cbind(ui_edges, region = c("Main", "Navigation", "NAV ", "Main"))
   score <- function(edges, ...) {
-    pagerank(edges, placement_col = "region", clean_urls = FALSE, ...)
+    weights <- link_weights(placement_col = "region", ...)
+    pagerank(edges, link_weights = weights, clean_urls = FALSE)
   }
 
   it("give a warning with the labels and their row counts", {

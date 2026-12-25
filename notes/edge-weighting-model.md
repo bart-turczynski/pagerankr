@@ -771,7 +771,7 @@ that were themselves crawled.
 2. **It is a general property of weighted PageRank**, not of placement specifically. Any
    row-normalized edge weight — boilerplate (§5), position (§6 constant 6), anything fitted —
    inherits the same asymmetry. It therefore bears on the whole two-axis model, not one preset.
-3. **The reversed view is a shipped feature** (`preset = "reversed"`, `topic_feeder_pagerank()`)
+3. **The reversed view is a shipped feature** (`cheirank()`, `topic_feeder_pagerank()`)
    and composes with `content` today. The composition is *usable* — operator A is coherent — but
    it has a site-dependent blind spot the package does not currently surface.
 4. **The asymmetry is measurable and varies by site**, so it is an empirical claim with a number

@@ -57,7 +57,8 @@
 #'     the name of the [pr_preset()] bundle the caller asked for (e.g.
 #'     `"raw"`), `"custom"` for a hand-rolled bundle, or `NULL` when no
 #'     preset was used — so a run made as a named view stays distinguishable
-#'     from the same arguments typed out by hand. `placement` records
+#'     from the same arguments typed out by hand. The next three record the
+#'     parts of [link_weights()]. `placement` records
 #'     placement-aware weighting when it was used (`placement_col`,
 #'     `accepted_placements`, `placement_weights`, and `n_rows_dropped`, the
 #'     number of edge rows the placement filter removed), or `NULL` when it was

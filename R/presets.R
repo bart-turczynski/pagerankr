@@ -29,13 +29,14 @@
 #'     and dangling pages. All five placement terms are named explicitly, so
 #'     this is a complete recipe rather than a partial adjustment.
 #'
-#'   This preset sets policy; the *data* is `placement_col`, which the caller
-#'   must supply (it errors otherwise). [pagerank_screaming_frog()] supplies
-#'   it from the bundle, so `preset = "content"` works there directly.}
+#'   This preset sets policy. The *data* is the column with the regions, which
+#'   you name: `link_weights = link_weights(placement_col = "region")`. Without
+#'   it the call stops. [pagerank_screaming_frog()] names the bundle's own
+#'   column, so `preset = "content"` works there directly.}
 #' }
 #'
-#' `preset` takes a single bundle. `"content"` sets only placement weights and
-#' leaves everything else at its default.
+#' `preset` takes a single bundle. `"content"` sets only `placement_weights` in
+#' [link_weights()] and leaves everything else at its default.
 #'
 #' @section Provenance:
 #'
@@ -57,8 +58,9 @@
 #' pagerank(edges, preset = "raw", nofollow_action = "drop")  # "drop" wins
 #' ```
 #'
-#' In a settings object such as [fold_rules()] the rule holds setting by
-#' setting: the ones you name win, and the preset fills the others.
+#' In a settings object such as [fold_rules()] or [link_weights()] the rule
+#' holds setting by setting: the ones you name win, and the preset fills the
+#' others.
 #'
 #' This holds through the wrappers that forward `...` to [pagerank()]
 #' ([cheirank()], [trustrank()], [topic_sensitive_pagerank()],
@@ -92,7 +94,11 @@
 #'   to = c("B", "C", "A", "A"),
 #'   region = c("content", "footer", "content", "content")
 #' )
-#' pagerank(placed, preset = "content", placement_col = "region")
+#' pagerank(
+#'   placed,
+#'   preset = "content",
+#'   link_weights = link_weights(placement_col = "region")
+#' )
 pr_preset <- function(name) {
   registry <- .pr_preset_registry()
   if (!is.character(name) || length(name) != 1L || is.na(name)) {
@@ -143,13 +149,15 @@ pr_preset <- function(name) {
     # `c(nav = 0.1)` would leave footer and aside outweighing nav tenfold. A
     # preset is a *complete* recipe, so it names every term.
     content = list(
-      placement_weights = c(
-        content = 1,
-        nav = 0.1,
-        header = 0.1,
-        footer = 0.1,
-        aside = 0.1
-      )
+      link_weights = .as_general(link_weights(
+        placement_weights = c(
+          content = 1,
+          nav = 0.1,
+          header = 0.1,
+          footer = 0.1,
+          aside = 0.1
+        )
+      ))
     )
   )
 }
@@ -204,7 +212,8 @@ pr_preset <- function(name) {
       unknown, names(formals(pagerank)), " in `preset`"
     )
     if (!all(is.na(renamed))) {
-      stop(paste(stats::na.omit(renamed), collapse = "\n"), call. = FALSE)
+      renamed <- renamed[!is.na(renamed) & nzchar(renamed)]
+      stop(paste(renamed, collapse = "\n"), call. = FALSE)
     }
     stop(
       "`preset` contains argument(s) `pagerank()` does not have: ",

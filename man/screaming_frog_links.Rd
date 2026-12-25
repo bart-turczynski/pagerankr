@@ -35,8 +35,8 @@ An object of class \code{screaming_frog_links} with components:
 nofollow, placement, origin, and link provenance. \code{position_index}
 carries each link's reading-order rank among its source page's
 content links (\code{1} = first), materialized from document order for
-\code{all_outlinks} and \code{NA} otherwise; it feeds \code{\link[=pagerank]{pagerank()}}'s
-\code{position_col}.}
+\code{all_outlinks} and \code{NA} otherwise; it feeds \code{position_col} in
+\code{\link[=link_weights]{link_weights()}}.}
 \item{diagnostics}{Input, eligibility, endpoint, type, origin,
 Follow/Rel, and schema counts plus row-level issues.}
 \item{provenance}{Export kind, source, policy, retained input-row IDs,

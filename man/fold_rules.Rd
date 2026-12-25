@@ -87,7 +87,8 @@ a canonical disagree. The rules say what happens then. Pass them to
 targets and on a loop.
 \item \code{fold_rules = "lenient"} takes the first target of such a page and leaves
 the pages of a loop as they are, for redirects and canonicals. It is
-short for \code{fold_rules(duplicates = "first_wins", loops = "prune_loop")}.
+short for \code{"first_wins"} in both \code{duplicates} rules below and
+\code{"prune_loop"} in both \code{loops} rules.
 \item \code{fold_rules = fold_rules(...)} sets the rules one by one.
 }
 }
@@ -95,12 +96,12 @@ short for \code{fold_rules(duplicates = "first_wins", loops = "prune_loop")}.
 \subsection{What each function reads}{
 
 \code{duplicates} and \code{loops} work in every function that takes \code{fold_rules}. The
-canonical rules and \code{conflicts} need a function that reads canonicals, and
-\code{out_of_scope} works only in \code{\link[=pagerank]{pagerank()}} and the functions that pass their
-arguments on to it. A rule that a function can't use is an error, and so is
-a rule whose table is missing, such as \code{canonical_loops} without
-\code{canonicals_df}. The words \code{"strict"} and \code{"lenient"} fit every function,
-with or without tables.
+two canonical rules need a function that reads canonicals, \code{conflicts} one
+that reads redirects as well, and \code{out_of_scope} works only in \code{\link[=pagerank]{pagerank()}}
+and the functions that pass their arguments on to it. A rule that a function
+can't use is an error, and so is a rule whose table is missing, such as
+\code{canonical_loops} without \code{canonicals_df}. The words \code{"strict"} and
+\code{"lenient"} fit every function, with or without tables.
 }
 
 \subsection{With a preset}{

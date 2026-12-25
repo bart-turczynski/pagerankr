@@ -26,8 +26,9 @@ in the columns \code{from} and \code{to}.}
 \code{from} and \code{to}. Columns present in
 \code{edge_list_df} but absent here are padded with \code{NA} on the added
 rows, so weighted / annotated edge lists keep their schema.
-With \code{position_col}, an added link is ranked among the links its
-page has in the crawl, even when the page is spelled differently there.
+With \code{position_col} in \code{\link{link_weights}()}, an added link is
+ranked among the links its page has in the crawl, even when the page is
+spelled differently there.
 Of several crawled spellings it joins the page name itself, or else the
 one with the most links.
 Default \code{NULL}.}

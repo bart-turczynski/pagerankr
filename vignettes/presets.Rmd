@@ -55,7 +55,7 @@ it does. Nothing is hidden: the table below is the whole registry.
 | Preset | Expands to | The view |
 |---|---|---|
 | `"raw"` | `self_loops = "keep"`, `drop_isolates_flag = FALSE`, `nofollow_action = "keep"`, `fold_rules = fold_rules(out_of_scope = "keep")` | The graph exactly as crawled. Nothing is applied; `rel=nofollow` votes like any other link. The faithful baseline. |
-| `"content"` | `placement_weights = c(content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1)` | Links in the main content keep their full vote; links in site chrome are discounted to a tenth. |
+| `"content"` | `link_weights = link_weights(placement_weights = c(content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1))` | Links in the main content keep their full vote; links in site chrome are discounted to a tenth. |
 
 ### `"raw"` — the faithful baseline
 
@@ -75,9 +75,9 @@ ranking, it *manufactures* it: every page links to the same handful of chrome
 targets, so those targets win by sheer repetition regardless of editorial
 intent.
 
-`"content"` discounts them. It needs one thing from you: `placement_col`, the
-name of a column saying which page region each link was found in. That is data,
-so the preset cannot supply it.
+`"content"` discounts them. It needs one thing from you: `placement_col` in
+`link_weights()`, the name of a column saying which page region each link was
+found in. That is data, so the preset cannot supply it.
 
 ```{r}
 placed <- data.frame(
@@ -86,7 +86,11 @@ placed <- data.frame(
   region = c("content", "footer", "content", "content")
 )
 
-pagerank(placed, preset = "content", placement_col = "region")
+pagerank(
+  placed,
+  preset = "content",
+  link_weights = link_weights(placement_col = "region")
+)
 ```
 
 `B` and `C` are each linked once from `A`. Unweighted they tie; weighted, the
@@ -218,8 +222,8 @@ attr(pagerank(edges, preset = "raw"), "transition_audit")$config$preset
 
 It records the preset name for a registered preset (whether passed by name or
 as a `pr_preset()` result), `"custom"` for a hand-rolled bundle, and `NULL`
-when no preset was used. The rest of the configuration is recorded either way,
-so a run without a preset states its defaults too.
+when no preset was used. The audit records what `"raw"` and `"content"` set
+either way, so a run without a preset states its defaults too.
 
 ## See also
 

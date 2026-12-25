@@ -9,11 +9,9 @@
 #' @noRd
 .pr_validate_position_args <- function(position_col,
                                        position_transform,
-                                       position_alpha,
+                                       position_exponent,
                                        position_floor,
-                                       weight_col,
                                        edge_list_df) {
-  .pr_check_position_weight_exclusivity(weight_col, position_col)
   if (is.null(position_col)) {
     return(invisible(NULL))
   }
@@ -25,11 +23,14 @@
       call. = FALSE
     )
   }
-  if (!is.numeric(position_alpha) ||
-        length(position_alpha) != 1L ||
-        !is.finite(position_alpha) ||
-        position_alpha <= 0) {
-    stop("`position_alpha` must be a single positive number.", call. = FALSE)
+  if (!is.numeric(position_exponent) ||
+        length(position_exponent) != 1L ||
+        !is.finite(position_exponent) ||
+        position_exponent <= 0) {
+    stop(
+      "`position_exponent` must be a single positive number.",
+      call. = FALSE
+    )
   }
   # The floor keeps the compounded edge weight strictly above zero, so an
   # "effectively dropped" edge can never sneak back in through decay (see
@@ -55,30 +56,6 @@
 #' @noRd
 .pr_position_transforms <- function() {
   c("zipf", "rank_linear")
-}
-
-#' The position axis builds a weight column, so it is exclusive with a caller's
-#' `weight_col`
-#'
-#' Split out for the same reason as the placement and boilerplate checks:
-#' callers that validate their own `weight_col` first can report the clearer
-#' error. The synthetic column placement/boilerplate build is ours, not the
-#' caller's, so composing on top of it is allowed -- that composition (region
-#' and recurrence via `pmin`, then position via `*`) *is* the two-axis model.
-#'
-#' @keywords internal
-#' @noRd
-.pr_check_position_weight_exclusivity <- function(weight_col, position_col) {
-  if (identical(weight_col, .pr_edge_weight_col())) {
-    return(invisible(NULL))
-  }
-  if (!is.null(weight_col) && !is.null(position_col)) {
-    stop(
-      "`weight_col` cannot be combined with `position_col`.",
-      call. = FALSE
-    )
-  }
-  invisible(NULL)
 }
 
 #' Decay edge weights by reading order within the source page
@@ -113,15 +90,14 @@
                                position_col,
                                source_page,
                                position_transform,
-                               position_alpha,
+                               position_exponent,
                                position_floor,
                                weight_col) {
   .pr_validate_position_args(
     position_col = position_col,
     position_transform = position_transform,
-    position_alpha = position_alpha,
+    position_exponent = position_exponent,
     position_floor = position_floor,
-    weight_col = weight_col,
     edge_list_df = edge_list_df
   )
   if (is.null(position_col)) {
@@ -142,7 +118,7 @@
   if (any(scorable)) {
     decayed <- .pr_position_decay(
       index[scorable], source_page[scorable],
-      position_transform, position_alpha
+      position_transform, position_exponent
     )
     position_weight[scorable] <- pmax(position_floor, decayed)
   }
@@ -163,7 +139,7 @@
     provenance = list(
       position_col = position_col,
       position_transform = position_transform,
-      position_alpha = position_alpha,
+      position_alpha = position_exponent,
       position_floor = position_floor,
       n_edges_scored = sum(scorable),
       n_sources_scored = length(unique(source_page[scorable])),
@@ -188,14 +164,14 @@
 #' @return A numeric vector aligned to `index`, the decay factor per edge.
 #' @keywords internal
 #' @noRd
-.pr_position_decay <- function(index, source_page, transform, alpha) {
+.pr_position_decay <- function(index, source_page, transform, exponent) {
   out <- rep(NA_real_, length(index))
   row_idx <- split(seq_along(index), source_page)
   for (rows in row_idx) {
     out[rows] <- transform_weights(
       index[rows],
       method = transform,
-      alpha = alpha,
+      alpha = exponent,
       descending = FALSE
     )
   }

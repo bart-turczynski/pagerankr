@@ -318,6 +318,10 @@ compute_hits <- function(edge_list_df,
 #' @name hits
 #'
 #' @inheritParams pagerank
+#' @param fold_rules What to do when redirects or canonicals are not clear, such
+#'   as a page with two targets or a loop. `"strict"` (default) stops with an
+#'   error. `"lenient"` takes the first target and skips loops. For single
+#'   rules use [fold_rules()].
 #' @param duplicate_edge_policy How repeated `from -> to` rows are represented
 #'   after URL cleaning, folding and domain filtering. `"collapse"` (default)
 #'   keeps one edge per pair: with `weight_col`, the link with the highest

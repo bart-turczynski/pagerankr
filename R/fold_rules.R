@@ -9,7 +9,8 @@
 #'     targets and on a loop.
 #'   * `fold_rules = "lenient"` takes the first target of such a page and leaves
 #'     the pages of a loop as they are, for redirects and canonicals. It is
-#'     short for `fold_rules(duplicates = "first_wins", loops = "prune_loop")`.
+#'     short for `"first_wins"` in both `duplicates` rules below and
+#'     `"prune_loop"` in both `loops` rules.
 #'   * `fold_rules = fold_rules(...)` sets the rules one by one.
 #'
 #' @param duplicates What to do when a page redirects to several targets:
@@ -67,12 +68,12 @@
 #' ## What each function reads
 #'
 #' `duplicates` and `loops` work in every function that takes `fold_rules`. The
-#' canonical rules and `conflicts` need a function that reads canonicals, and
-#' `out_of_scope` works only in [pagerank()] and the functions that pass their
-#' arguments on to it. A rule that a function can't use is an error, and so is
-#' a rule whose table is missing, such as `canonical_loops` without
-#' `canonicals_df`. The words `"strict"` and `"lenient"` fit every function,
-#' with or without tables.
+#' two canonical rules need a function that reads canonicals, `conflicts` one
+#' that reads redirects as well, and `out_of_scope` works only in [pagerank()]
+#' and the functions that pass their arguments on to it. A rule that a function
+#' can't use is an error, and so is a rule whose table is missing, such as
+#' `canonical_loops` without `canonicals_df`. The words `"strict"` and
+#' `"lenient"` fit every function, with or without tables.
 #'
 #' ## With a preset
 #'
@@ -184,12 +185,14 @@ fold_rules <- function(
 #' @param fun That function.
 #' @param unused Rules it cannot use.
 #' @param redirects_df,canonicals_df Its tables, `NULL` when not given.
+#' @param tables What gives each table in `fun`, for messages.
 #' @return A plain list with all six rules.
 #' @keywords internal
 #' @noRd
 .resolve_fold_rules <- function(value, fun = "pagerank",
                                 redirects_df = NULL, canonicals_df = NULL,
-                                unused = character(0)) {
+                                unused = character(0),
+                                tables = .fold_table_names(fun)) {
   rules <- .as_fold_rules(value)
   asked <- setdiff(names(rules), attr(rules, "general"))
   useless <- intersect(asked, unused)
@@ -201,10 +204,17 @@ fold_rules <- function(
     )
   }
   .check_fold_tables(
-    asked, !is.null(redirects_df), !is.null(canonicals_df),
-    reads_canonicals = !"canonical_loops" %in% unused
+    asked, !is.null(redirects_df), !is.null(canonicals_df), tables
   )
   .fill_fold_rules(unclass(rules))
+}
+
+#' The arguments of a function that take redirects and canonicals.
+#' @keywords internal
+#' @noRd
+.fold_table_names <- function(fun) {
+  takes <- intersect(c("redirects_df", "canonicals_df"), names(formals(fun)))
+  stats::setNames(as.list(paste0("`", takes, "`")), takes)
 }
 
 .fill_fold_rules <- function(rules = list()) {
@@ -226,28 +236,23 @@ fold_rules <- function(
 #' Stop on a rule whose table was not given.
 #' @param asked The rules the user named one by one.
 #' @param redirects,canonicals Whether those tables were given.
-#' @param reads_canonicals Whether the function has a table of canonicals.
+#' @param tables What gives them, in a named list.
 #' @keywords internal
 #' @noRd
-.check_fold_tables <- function(asked, redirects, canonicals,
-                               reads_canonicals) {
-  either <- if (reads_canonicals) {
-    "`redirects_df` or `canonicals_df`"
-  } else {
-    "`redirects_df`"
-  }
+.check_fold_tables <- function(asked, redirects, canonicals, tables) {
+  either <- paste(tables, collapse = " or ")
   needs <- c(
     if (!redirects && !canonicals) {
       c(duplicates = either, loops = either, out_of_scope = either)
     },
     if (!canonicals) {
       c(
-        canonical_duplicates = "`canonicals_df`",
-        canonical_loops = "`canonicals_df`"
+        canonical_duplicates = tables$canonicals_df,
+        canonical_loops = tables$canonicals_df
       )
     },
     if (!redirects || !canonicals) {
-      c(conflicts = "both `redirects_df` and `canonicals_df`")
+      c(conflicts = paste("both", paste(tables, collapse = " and ")))
     }
   )
   alone <- intersect(asked, names(needs))

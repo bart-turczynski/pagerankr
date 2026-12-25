@@ -65,7 +65,7 @@ only matters if host-level filtering is involved.)}
 \item{fold_rules}{What to do when redirects or canonicals are not clear, such
 as a page with two targets or a loop. \code{"strict"} (default) stops with an
 error. \code{"lenient"} takes the first target and skips loops. For single
-rules, and for pages whose target was not crawled, use \code{\link[=fold_rules]{fold_rules()}}.}
+rules use \code{\link[=fold_rules]{fold_rules()}}.}
 
 \item{keep_domains}{Optional character vector of domains to keep, such as
 \code{"example.com"}, which covers the domain and every subdomain. Only links

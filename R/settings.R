@@ -117,28 +117,40 @@
 #' @noRd
 .as_settings <- function(value, arg) {
   switch(arg,
-    fold_rules = .as_fold_rules(value)
+    fold_rules = .as_fold_rules(value),
+    link_weights = .as_link_weights(value)
   )
 }
 
 # The arguments of `pagerank()` that take a settings object.
-.settings_args <- "fold_rules"
+.settings_args <- c("fold_rules", "link_weights")
 
 #' Settings as the code that makes them, such as
 #' `fold_rules(loops = "prune_loop")`.
 #' @export
 #' @noRd
 format.pagerank_settings <- function(x, ...) {
-  code <- vapply(names(x), function(name) {
-    value <- paste(deparse(x[[name]], width.cutoff = 500L), collapse = " ")
-    paste(name, "=", value)
-  }, "")
-  paste0(class(x)[1L], "(", toString(code), ")")
+  paste0(class(x)[1L], "(", toString(.settings_code(x)), ")")
 }
 
 #' @export
 #' @noRd
 print.pagerank_settings <- function(x, ...) {
-  cat(strwrap(format(x), exdent = 2L), sep = "\n")
+  code <- format(x)
+  if (nchar(code) > 80L) {
+    lines <- paste0("  ", .settings_code(x), collapse = ",\n")
+    code <- paste0(class(x)[1L], "(\n", lines, "\n)")
+  }
+  cat(code, "\n", sep = "")
   invisible(x)
+}
+
+#' The code of each setting, `name = value`.
+#' @keywords internal
+#' @noRd
+.settings_code <- function(x) {
+  vapply(names(x), function(name) {
+    value <- deparse1(x[[name]])
+    paste(name, "=", value)
+  }, "")
 }

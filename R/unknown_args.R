@@ -54,7 +54,7 @@
   hints <- vapply(unknown, .closest_arg, "", candidates, instead)
   stop(
     paste(c(
-      renamed[!is.na(renamed)],
+      renamed[!is.na(renamed) & nzchar(renamed)],
       sprintf(
         "Unknown argument `%s`%s.%s", unknown, where,
         ifelse(is.na(hints), "", paste0(" Did you mean `", hints, "`?"))

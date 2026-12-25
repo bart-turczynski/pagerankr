@@ -430,8 +430,8 @@ sf_rel_nofollow <- function(x) {
 #'   vocabulary pagerankr uses for placement-aware weighting: \code{navigation}
 #'   becomes \code{"nav"}, while \code{header}, \code{footer}, \code{aside}, and
 #'   \code{content} pass through unchanged. Matching is case-insensitive and
-#'   whitespace is trimmed. The result is what [pagerank()] consumes through its
-#'   \code{placement_col} argument.
+#'   whitespace is trimmed. The result is what [link_weights()] reads as
+#'   \code{placement_col}.
 #'
 #' @param x A vector (typically character) of link positions.
 #'
@@ -500,7 +500,7 @@ sf_normalise_position <- sf_normalize_position
 #'   can fall back to \code{\link{sf_normalize_position}()}.
 #'
 #' @family Screaming Frog toolkit
-#' @seealso [pagerank()], whose `placement_col` consumes the result.
+#' @seealso [link_weights()], whose `placement_col` reads the result.
 #' @export
 #' @examples
 #' sf_region_from_path(c(
@@ -578,7 +578,7 @@ sf_graph_eligible <- function(type) {
 #' @description Reduces a Screaming Frog \code{Link Path} to the **component
 #'   the link sits in**, stable across every page that component appears on.
 #'   This is the identity the boilerplate detector conditions on: see
-#'   \code{\link{pagerank}()}'s \code{container_col}.
+#'   \code{container_col} in [link_weights()].
 #'
 #' Two steps:
 #'
@@ -609,7 +609,7 @@ sf_graph_eligible <- function(type) {
 #'   unscored by the detector.
 #'
 #' @family Screaming Frog toolkit
-#' @seealso [pagerank()], whose `container_col` consumes the result.
+#' @seealso [link_weights()], whose `container_col` reads the result.
 #' @export
 #' @examples
 #' sf_container_from_path(c(

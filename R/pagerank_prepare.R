@@ -8,8 +8,8 @@
 #' counts, the edge policies (dedup, nofollow, the waste and leak sinks), the
 #' vertex set and the teleport exclusions.
 #'
-#' @param placement_preset_source Where `placement_weights` came from, for
-#'   the placement provenance (see `.pr_placement_preset_source()`).
+#' @param fold_rules,link_weights Every setting, as plain lists: see
+#'   `.resolve_fold_rules()` and `.resolve_link_weights()`.
 #' @return A list:
 #'   * `graph`: the edge list to score, synthetic sink rows included, with
 #'     `vertices_df` (the ordered vertex set, in column `node_col`),
@@ -37,18 +37,7 @@
   drop_isolates_flag,
   reverse,
   weight_col,
-  placement_col,
-  accepted_placements,
-  placement_weights,
-  placement_preset_source,
-  container_col,
-  boilerplate_threshold,
-  min_container_pages,
-  boilerplate_weight,
-  position_col,
-  position_transform,
-  position_alpha,
-  position_floor,
+  link_weights,
   duplicate_edge_policy,
   nofollow_col,
   nofollow_action,
@@ -77,11 +66,10 @@
   # .pr_apply_placement() in R/placement.R.
   .placement <- .pr_apply_placement(
     edge_list_df = edge_list_df,
-    placement_col = placement_col,
-    accepted_placements = accepted_placements,
-    placement_weights = placement_weights,
-    weight_col = weight_col,
-    preset_source = placement_preset_source
+    placement_col = link_weights$placement_col,
+    accepted_placements = link_weights$accepted_placements,
+    placement_weights = link_weights$placement_weights,
+    weight_col = weight_col
   )
   edge_list_df <- .placement$edge_list_df
   weight_col <- .placement$weight_col
@@ -113,10 +101,10 @@
   # to as crawled. See .pr_apply_boilerplate() in R/boilerplate.R.
   .boilerplate <- .pr_apply_boilerplate(
     edge_list_df = current_edge_list,
-    container_col = container_col,
-    boilerplate_threshold = boilerplate_threshold,
-    min_container_pages = min_container_pages,
-    boilerplate_weight = boilerplate_weight,
+    container_col = link_weights$container_col,
+    boilerplate_threshold = link_weights$boilerplate_threshold,
+    min_container_pages = link_weights$min_container_pages,
+    boilerplate_weight = link_weights$boilerplate_weight,
     weight_col = weight_col
   )
   current_edge_list <- .boilerplate$edge_list_df
@@ -134,11 +122,11 @@
   # row order here. See .pr_apply_position() in R/position.R.
   .position <- .pr_apply_position(
     edge_list_df = current_edge_list,
-    position_col = position_col,
+    position_col = link_weights$position_col,
     source_page = edge_list_df[["from"]],
-    position_transform = position_transform,
-    position_alpha = position_alpha,
-    position_floor = position_floor,
+    position_transform = link_weights$position_transform,
+    position_exponent = link_weights$position_exponent,
+    position_floor = link_weights$position_floor,
     weight_col = weight_col
   )
   current_edge_list <- .position$edge_list_df

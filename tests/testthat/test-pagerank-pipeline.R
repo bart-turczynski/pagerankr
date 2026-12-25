@@ -22,11 +22,8 @@ describe("the exported signatures", {
     )
     expect_named(formals(pagerank), c(
       graph[1:3], "indexability_df", "status_df", "prior_df", graph[4:5],
-      "fold_rules", scope, "reverse", "weight_col",
-      "placement_col", "accepted_placements", "placement_weights",
-      "container_col", "boilerplate_threshold", "min_container_pages",
-      "boilerplate_weight", "position_col", "position_transform",
-      "position_alpha", "position_floor", "duplicate_edge_policy",
+      "fold_rules", scope, "reverse", "weight_col", "link_weights",
+      "duplicate_edge_policy",
       "nofollow_col", "nofollow_action", "robots_blocked_action",
       "prior_weight_col", "prior_transform", "prior_alpha",
       "prior_inject_unmatched", "prior_exclude_waste", "prior_verbose",
@@ -193,6 +190,6 @@ describe("the prepared graph", {
     }
     expect_false(holds(".fold"))
     expect_false(holds("current_edge_list"))
-    expect_true(holds(".pr_matched_call"))
+    expect_true(holds("preset"))
   })
 })

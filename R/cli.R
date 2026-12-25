@@ -546,10 +546,12 @@ cli <- function(args = commandArgs(trailingOnly = TRUE)) {
   }
   args <- list(
     edge_list_df = edges,
-    placement_col = if (has_placement) "placement",
     weight_col = if (has_weight) "weight",
-    accepted_placements = accepted,
-    placement_weights = weights
+    link_weights = link_weights(
+      placement_col = if (has_placement) "placement",
+      accepted_placements = accepted,
+      placement_weights = weights
+    )
   )
   if (!is.null(damping)) {
     args$damping <- damping

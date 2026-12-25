@@ -173,7 +173,9 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
     result <- pagerank_screaming_frog(
       bundle,
-      accepted_placements = c("nav", "content"),
+      link_weights = link_weights(
+        accepted_placements = c("nav", "content")
+      ),
       link_origins = c("html_only", "both"),
       clean_urls = FALSE,
       nofollow_action = "drop",
@@ -190,7 +192,9 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
     result <- pagerank_screaming_frog(
       bundle,
-      placement_weights = c(nav = 3, content = 2, footer = 0.5),
+      link_weights = link_weights(
+        placement_weights = c(nav = 3, content = 2, footer = 0.5)
+      ),
       clean_urls = FALSE,
       nofollow_action = "keep",
       prior_verbose = FALSE
@@ -230,7 +234,9 @@ describe("pagerank_screaming_frog()", {
       "maps bundle component columns itself.*: canonical_to_col"
     )
     expect_error(
-      pagerank_screaming_frog(bundle, placement_weights = c(nav = 2),
+      pagerank_screaming_frog(
+        bundle,
+        link_weights = link_weights(placement_weights = c(nav = 2)),
         weight_col = "weight"
       ),
       "cannot be combined"
@@ -417,7 +423,9 @@ describe("pagerank_screaming_frog()", {
       "after Screaming Frog wrapper filters"
     )
     expect_error(
-      pagerank_screaming_frog(bundle, accepted_placements = "aside"),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(accepted_placements = "aside")
+      ),
       "No edges remain after filtering to `accepted_placements`"
     )
   })
@@ -454,11 +462,15 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
 
     expect_error(
-      pagerank_screaming_frog(bundle, accepted_placements = 123),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(accepted_placements = 123)
+      ),
       "character vector or NULL"
     )
     expect_error(
-      pagerank_screaming_frog(bundle, accepted_placements = "bogus"),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(accepted_placements = "bogus")
+      ),
       "must contain only"
     )
   })
@@ -529,21 +541,29 @@ describe("pagerank_screaming_frog()", {
     bundle <- sf_pr_bundle_fixture()
 
     expect_error(
-      pagerank_screaming_frog(bundle, placement_weights = c(3, 2)),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(placement_weights = c(3, 2))
+      ),
       "named positive numeric vector"
     )
     expect_error(
-      pagerank_screaming_frog(bundle, placement_weights = c(nav = -1)),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(placement_weights = c(nav = -1))
+      ),
       "finite positive values"
     )
     expect_error(
-      pagerank_screaming_frog(bundle, placement_weights = c(bogus = 2)),
+      pagerank_screaming_frog(
+        bundle, link_weights = link_weights(placement_weights = c(bogus = 2))
+      ),
       "must contain only"
     )
     expect_error(
       pagerank_screaming_frog(
         bundle,
-        placement_weights = c(nav = 1, NAV = 2)
+        link_weights = link_weights(
+          placement_weights = c(nav = 1, NAV = 2)
+        )
       ),
       "must be unique"
     )
@@ -845,8 +865,12 @@ describe("presets through the Screaming Frog wrappers", {
 
   it("applies the controls a custom preset sets", {
     for (custom in list(
-      list(weight_col = "slot"), list(accepted_placements = "content"),
-      list(placement_weights = c(nav = 0.2), damping = 0.5)
+      list(weight_col = "slot"),
+      list(link_weights = link_weights(accepted_placements = "content")),
+      list(
+        link_weights = link_weights(placement_weights = c(nav = 0.2)),
+        damping = 0.5
+      )
     )) {
       by_preset <- sf_wrapper_scores(preset = custom)
       expect_equal(by_preset, do.call(sf_wrapper_scores, custom))
@@ -857,11 +881,19 @@ describe("presets through the Screaming Frog wrappers", {
   it("lets an argument the user sets win, an explicit NULL included", {
     weights <- c(footer = 0.01)
     expect_equal(
-      sf_wrapper_scores(preset = "content", placement_weights = weights),
-      sf_wrapper_scores(placement_weights = weights)
+      sf_wrapper_scores(
+        preset = "content",
+        link_weights = link_weights(placement_weights = weights)
+      ),
+      sf_wrapper_scores(
+        link_weights = link_weights(placement_weights = weights)
+      )
     )
     expect_equal(
-      sf_wrapper_scores(preset = "content", placement_weights = NULL),
+      sf_wrapper_scores(
+        preset = "content",
+        link_weights = link_weights(placement_weights = NULL)
+      ),
       sf_wrapper_scores()
     )
     expect_equal(
@@ -876,15 +908,16 @@ describe("presets through the Screaming Frog wrappers", {
     result <- pagerank_screaming_frog(sf_preset_bundle(), preset = "content")
     scoring <- attr(result, "screaming_frog_import")$scoring
     expect_identical(
-      scoring$placement_weights, pr_preset("content")$placement_weights
+      scoring$placement_weights,
+      pr_preset("content")$link_weights$placement_weights
     )
     expect_null(scoring$weight_col)
   })
 
   it("names the preset when its weights clash with weight_col", {
     both <- sf_wrapper_scores(preset = "content", weight_col = "slot")
-    expect_match(both$pagerank, "which `preset = \"content\"` sets.",
-      fixed = TRUE
+    expect_match(
+      both$pagerank, "It was set by `preset = \"content\"`.", fixed = TRUE
     )
     expect_identical(both$simulate, both$pagerank)
   })
@@ -893,29 +926,32 @@ describe("presets through the Screaming Frog wrappers", {
 describe("the Screaming Frog wrappers' other arguments", {
   it("give a positional value the same argument, whatever is set", {
     bundle <- sf_preset_bundle()
-    # The values of the arguments before `container_col` that the wrapper
-    # neither fills itself nor holds a place for.
+    # The values of the arguments before `duplicate_edge_policy` that the
+    # wrapper neither fills itself nor holds a place for.
     before <- formals(pagerank)[setdiff(
       names(formals(pagerank)),
       c(
         "edge_list_df", "redirects_df", "canonicals_df", "indexability_df",
-        "status_df", "nofollow_col", "placement_col", "weight_col",
-        "accepted_placements", "placement_weights"
+        "status_df", "nofollow_col", "weight_col", "link_weights"
       )
     )]
-    before <- before[seq_len(match("container_col", names(before)) - 1L)]
+    before <- before[
+      seq_len(match("duplicate_edge_policy", names(before)) - 1L)
+    ]
     before <- lapply(before, function(value) {
       value <- eval(value)
       if (length(value) > 1L) value[1L] else value
     })
     by_name <- pagerank_screaming_frog(
-      bundle, container_col = "slot", min_container_pages = 1
+      bundle, duplicate_edge_policy = "count_instances"
     )
-    left_out <- rep(list(quote(expr = )), 7L)
+    left_out <- rep(list(quote(expr = )), 6L)
     by_position <- do.call(pagerank_screaming_frog, c(
-      list(bundle), left_out, unname(before), "slot", min_container_pages = 1
+      list(bundle), left_out, unname(before), "count_instances"
     ))
     expect_equal(by_position$pagerank, by_name$pagerank)
+    policy <- attr(by_position, "transition_audit")$duplicates$policy
+    expect_identical(policy, "count_instances")
   })
 
   it("take a quoted preset", {
@@ -925,10 +961,57 @@ describe("the Screaming Frog wrappers' other arguments", {
 
   it("blame a preset only for the weights it sets", {
     clash <- sf_wrapper_scores(
-      weight_col = "slot", placement_weights = c(nav = 0.1),
-      preset = list(accepted_placements = "nav")
+      weight_col = "slot",
+      link_weights = link_weights(placement_weights = c(nav = 0.1)),
+      preset = list(link_weights = link_weights(accepted_placements = "nav"))
     )
     expect_no_match(clash$pagerank, "preset")
     expect_match(clash$pagerank, "`weight_col` cannot be combined")
+  })
+
+  it("fill in the region column themselves", {
+    named <- sf_wrapper_scores(
+      link_weights = link_weights(placement_col = "slot")
+    )
+    for (message in named) {
+      expect_match(
+        message,
+        paste(
+          "Leave `placement_col` out of `link_weights`: the bundle's own",
+          "`placement` column is used."
+        ),
+        fixed = TRUE
+      )
+    }
+    loose <- sf_wrapper_scores(placement_weights = c(nav = 0.1))
+    for (message in loose) {
+      expect_match(
+        message, "is now `link_weights = link_weights(placement_weights = )`",
+        fixed = TRUE
+      )
+    }
+  })
+
+  it("say how to turn on the table a rule needs", {
+    bundle <- sf_pr_bundle_fixture()
+    for (score in list(
+      pagerank_screaming_frog, simulate_changes_screaming_frog
+    )) {
+      expect_error(
+        score(
+          bundle, apply_redirects = FALSE,
+          fold_rules = fold_rules(conflicts = "error")
+        ),
+        "needs both `apply_redirects = TRUE` and `apply_canonicals = TRUE`.",
+        fixed = TRUE
+      )
+      expect_error(
+        score(
+          bundle, apply_canonicals = FALSE,
+          fold_rules = fold_rules(canonical_loops = "prune_loop")
+        ),
+        "needs `apply_canonicals = TRUE`", fixed = TRUE
+      )
+    }
   })
 })

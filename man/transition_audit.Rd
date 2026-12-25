@@ -61,7 +61,8 @@ the transition graph. \code{preset} records the \emph{provenance} of the rest:
 the name of the \code{\link[=pr_preset]{pr_preset()}} bundle the caller asked for (e.g.
 \code{"raw"}), \code{"custom"} for a hand-rolled bundle, or \code{NULL} when no
 preset was used — so a run made as a named view stays distinguishable
-from the same arguments typed out by hand. \code{placement} records
+from the same arguments typed out by hand. The next three record the
+parts of \code{\link[=link_weights]{link_weights()}}. \code{placement} records
 placement-aware weighting when it was used (\code{placement_col},
 \code{accepted_placements}, \code{placement_weights}, and \code{n_rows_dropped}, the
 number of edge rows the placement filter removed), or \code{NULL} when it was

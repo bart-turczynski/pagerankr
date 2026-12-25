@@ -17,11 +17,13 @@
 * `fold_rules` replaces the six arguments for redirects and canonicals in 11 functions. It takes `"strict"` (default), `"lenient"` or `fold_rules()`; the old names stop with their new form (#54).
 * Rules for canonicals now follow those for redirects unless `fold_rules()` names them. Add `canonical_duplicates = "strict"` or `canonical_loops = "error"` to keep a different rule (#54).
 * A rule in `fold_rules()` stops with an error when its table is missing or the function can't use it. It was ignored (#54).
+* `link_weights()` replaces the 11 arguments of `pagerank()` for weights by region, template and position. The old names stop with their new form (#54).
+* A template or position setting in `link_weights()` stops with an error when its column is not named. It was ignored (#54).
 * The presets `"declared"` and `"reversed"` are gone and stop with an error. Leave `preset` out for the first and use `cheirank()` for the second (#54).
 
 ## New features
 
-* `auto_grid()` sweeps settings objects such as `fold_rules()`. Pass a named list, and its names go into the model IDs (#54).
+* `auto_grid()` sweeps settings objects such as `fold_rules()` and `link_weights()`. Pass a named list, and its names go into the model IDs (#54).
 * `cheirank()` measures global outflow centrality and returns the same scores as `pagerank(reverse = TRUE)` in the `pagerank` column (#17).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` accept `remove_redirects` to drop baseline redirects by source while keeping the pages and their links (#27).
 * `reasonable_surfer()` fits link choices including exits with configurable ridge regularization. `model_link_weights()` turns the coefficients into outgoing weights for each source (#6).
@@ -35,19 +37,19 @@
 ## Bug fixes
 
 * A `redirects_df` without its two named columns now stops `pagerank()`, `hits()`, `salsa()`, `resolve_links()` and `build_fold_map()`, naming the columns found. The redirects were ignored without a word (#52).
-* `pagerank()` now warns, with row counts, about `placement_col` labels outside the five regions when `placement_weights` or `accepted_placements` reads them (#52).
+* `pagerank()` now warns, with row counts, about regions in `placement_col` other than the five known ones, when `link_weights()` reads that column (#52).
 * A text `nofollow_col` now stops with an error that asks for TRUE/FALSE or 0/1 (#52).
 * `pagerank_screaming_frog()` and `simulate_changes_screaming_frog()` now apply every setting of a `preset`. `preset = "content"` returned the plain ranking there (#49).
 * When several links join two pages, row order no longer decides the score. `duplicate_edge_policy = "collapse"` counts the strongest link: followed before nofollow, then the highest weight (#50).
 * With `duplicate_edge_policy = "count_instances"`, a nofollow link no longer costs the followed links between the same two pages their share (#50).
 * `pagerank()` and the Screaming Frog functions now match noindex and robots.txt rows spelled differently from their page, such as `/x#top`. A page's own row outranks other spellings (#36).
-* With `position_col`, `pagerank()` now ranks the links of `/x` and `/x?utm_source=a` separately, as crawled. It pooled them into one list, which gave wrong weights (#41).
+* With `position_col` in `link_weights()`, `pagerank()` now ranks the links of `/x` and `/x?utm_source=a` separately, as crawled. It pooled them into one list, which gave wrong weights (#41).
 * The PageRank Explorer draws its graph, hidden so far with visNetwork installed, with each page's score instead of 0. Its downloads hold the scored pages, and the edge list download works (#37).
 * `export_graph()` now warns when linked URLs have no score instead of writing 0 without a word. Pass the links through `resolve_links()` first, as its help shows (#37).
 * The Redirect Audit tab of the PageRank Explorer now works when the link columns have other names than `from` and `to` (#59).
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` stop when `edge_list_df` lacks its two link columns. They listed redirects as orphaned that links did use (#59).
 * `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).
-* `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as it can on very small graphs and long chains of pages. Scores around 1e15 came back without a word (#56).
+* `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as on some very small graphs. Scores around 1e15 came back without a word (#56).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.
 * With rurl versions after 3.1.0, explicit `path_encoding = "decode"` preserves `%25` and `%2F` in node keys. The default keeps these paths distinct on both versions.
 * `pagerank()` now matches HTTP statuses from `status_df` and Screaming Frog using the same URL cleaning settings as the graph edges (#21).

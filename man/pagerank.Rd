@@ -22,17 +22,7 @@ pagerank(
   drop_isolates_flag = TRUE,
   reverse = FALSE,
   weight_col = NULL,
-  placement_col = NULL,
-  accepted_placements = NULL,
-  placement_weights = NULL,
-  container_col = NULL,
-  boilerplate_threshold = 0.5,
-  min_container_pages = 10,
-  boilerplate_weight = 0.5,
-  position_col = NULL,
-  position_transform = c("zipf", "rank_linear"),
-  position_alpha = 1,
-  position_floor = 0.01,
+  link_weights = NULL,
   duplicate_edge_policy = c("collapse", "count_instances"),
   nofollow_col = NULL,
   nofollow_action = c("evaporate", "drop", "keep"),
@@ -169,109 +159,12 @@ what it measures and which other arguments are compatible.}
 containing edge weights. Higher weights make edges more likely to be
 followed. If \code{NULL} (default), all edges have equal weight.}
 
-\item{placement_col}{Optional name of a column in \code{edge_list_df} holding the
-page region each link sits in, using the crawler-neutral vocabulary
-\code{"content"}, \code{"nav"}, \code{"header"}, \code{"footer"}, \code{"aside"}. Matching is
-case-insensitive and whitespace is trimmed. Any other label gives a
-warning when \code{accepted_placements} or \code{placement_weights} is set; a
-missing or blank one does not. \code{NULL} (default) means no
-placement handling. Placement is \strong{not} a Screaming Frog concept: a
-per-crawler adapter maps vendor labels onto this vocabulary (see
-\code{\link[=sf_normalize_position]{sf_normalize_position()}}) and \code{pagerank()} only consumes the result, so
-any crawler that reports link regions can drive placement-aware scoring.}
-
-\item{accepted_placements}{Optional character vector of placements to
-retain; edges placed elsewhere (or with a missing placement) are dropped.
-\code{NULL} (default) keeps every edge. Requires \code{placement_col}.}
-
-\item{placement_weights}{Optional named positive numeric vector assigning
-edge weights by placement, e.g.
-\code{c(content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1)}.
-Placements not named keep weight \code{1}, so name all five to state a complete
-recipe. Requires \code{placement_col} and cannot be combined with \code{weight_col},
-which it supersedes by building a weight column of its own. Downweighting
-rather than filtering is deliberate: dropping a region changes the graph's
-\emph{shape} (pages reachable only through nav become teleport-only, pages
-linking out only through nav become dangling), whereas a small weight
-leaves the topology intact and merely stops the region dominating.}
-
-\item{container_col}{Optional name of a column in \code{edge_list_df} identifying
-the \strong{source-side component} each link sits in -- the template element the
-link belongs to, stable across the pages that element appears on. Supplying
-it switches on the boilerplate detector; \code{NULL} (default) leaves it off.
-Like \code{placement_col} this is crawler-neutral data: a per-crawler adapter
-derives component identity from whatever the crawler reports (a DOM path,
-a CSS selector, a template ID) and \code{pagerank()} only consumes the result,
-so any crawler that can identify a link's component can drive the
-detector. Cannot be combined with
-\code{weight_col}, which it supersedes by building a weight column of its own.}
-
-\item{boilerplate_threshold}{The container-conditioned recurrence ratio at
-or above which an edge is \strong{classified} boilerplate, in \verb{(0, 1]}. The
-ratio is the share of pages carrying the container on which that container
-points at this same target, so \code{1} means "every time this component
-appeared, it linked here" and values near \code{0} mean the component chooses a
-different target on each page. Default \code{0.5}. Only consulted when
-\code{container_col} is supplied.}
-
-\item{min_container_pages}{Minimum number of pages a container must appear
-on before any of its edges may be classified. Default \code{10}. Small
-containers are excluded because their ratios are quantized -- a container
-on three pages can only score \code{0.33}, \code{0.67} or \code{1} -- so a high ratio
-there is thin evidence rather than a strong signal. A judgment call, not
-a measured cut.}
-
-\item{boilerplate_weight}{The multiplier applied to an edge \strong{classified}
-boilerplate, in \verb{(0, 1]}. Default \code{0.5}. Note this is a different quantity
-from \code{boilerplate_threshold} despite sharing a default value: the
-threshold is a fraction of pages that decides \emph{whether} an edge is
-boilerplate, this is the discount applied \emph{once it is}. Placement and
-recurrence are two \strong{detectors feeding one graded axis}, not two
-independent axes: a nav link is boilerplate by construction, so the
-factors are not multiplied -- that would discount the same link twice for
-the same fact. The strongest applicable discount wins, giving chrome
-\code{0.1}, repetitive in-content \code{0.5}, and unique in-content \code{1}. Both
-factors are recorded separately in the transition audit.}
-
-\item{position_col}{Optional name of a numeric column in \code{edge_list_df}
-holding each link's \strong{position index} within its source page -- \code{1} for
-the first link, \code{2} for the second, and so on in reading order. Supplying
-it switches on the positional-decay axis; \code{NULL} (default) leaves it off.
-This is the genuinely orthogonal axis of the edge-weighting model: where
-placement and recurrence describe \emph{templatedness} (and feed one graded axis
-combined by minimum), position describes \emph{reading order} and so composes by
-\strong{multiplication} -- an above-the-fold boilerplate CTA (\code{0.5 * 1.0})
-outranks a trailing organic link (\code{1.0 * 0.2}) with no special-casing. Like
-\code{placement_col} and \code{container_col} this is crawler-neutral data: the index
-must be materialized from document order \strong{at ingest}, while it is still
-trustworthy, and never inferred from row order here, where a filter, join
-or dedup may already have destroyed it (for Screaming Frog it is read from
-an \strong{All Outlinks} export, whose row order is document order, never All
-Inlinks, whose row order is destination-alphabetical). Edges with no index
-(\code{NA}) keep position weight \code{1}, so ranking only the source's main-content
-links -- leaving site chrome to the placement axis -- is expressed by
-indexing only those links. Cannot be combined with \code{weight_col}, which it
-supersedes by building a weight column of its own.}
-
-\item{position_transform}{The reading-order decay applied to \code{position_col},
-one of \code{"zipf"} (default) or \code{"rank_linear"}, reusing \code{\link[=transform_weights]{transform_weights()}}
-within each source page's choice set. A page crawled under two spellings,
-such as \verb{/x} and \verb{/x?utm_source=a}, has two sets, each ranked on its own.
-\code{"zipf"} gives
-\code{weight = 1 / rank^position_alpha} (position 1 keeps weight \code{1}, later
-positions drop off as a power law); \code{"rank_linear"} gives
-\code{weight = (n - rank + 1) / n} across a source's \code{n} indexed links. Only
-consulted when \code{position_col} is supplied.}
-
-\item{position_alpha}{The exponent for \code{position_transform = "zipf"}, a
-single positive number. Default \code{1}. Higher values make the drop-off
-steeper, so position 1 dominates its page more. Unused by \code{"rank_linear"}.}
-
-\item{position_floor}{The smallest position weight, in \verb{(0, 1]}. Default
-\code{0.01}. Decayed weights are clamped up to this floor so that compounding
-the two axes can never reach \code{0} -- an "effectively dropped" edge must not
-sneak back in through decay (the same downweight-not-drop rule that governs
-placement and boilerplate). Only consulted when \code{position_col} is supplied.}
+\item{link_weights}{Weights for links by the region of the page they sit in,
+by how often the template repeats them, and by their position on the page:
+the result of \code{\link[=link_weights]{link_weights()}}, such as
+\code{link_weights(placement_col = "region", placement_weights = c(nav = 0.1))}.
+\code{NULL} (default) weighs all links alike. Can't be combined with
+\code{weight_col}.}
 
 \item{duplicate_edge_policy}{How repeated \code{from -> to} rows are represented
 after URL cleaning, redirect/canonical folding, and domain filtering. One
@@ -280,9 +173,8 @@ of:
 \item{\code{"collapse"}}{(default) Destination-level surfer: one edge per
 pair, the common binary PageRank convention. The strongest link
 stands for the pair: a followed link before a nofollow one, then the
-link with the highest weight, whether the weight comes from
-\code{weight_col}, placement, boilerplate or position. A missing weight
-ranks last.}
+link with the highest weight, from \code{weight_col} or \code{link_weights}. A
+missing weight ranks last.}
 \item{\code{"count_instances"}}{Link-slot / edge-level surfer: repeated
 rows increase transition probability. Without weights, a pair counts
 as many times as it has links. With weights, the weights of its links

@@ -166,12 +166,21 @@ shuffled <- function(df, seed) {
 policy_settings <- list(
   plain = list(),
   weight_col = list(weight_col = "w"),
-  placement = list(preset = "content", placement_col = "region"),
-  boilerplate = list(container_col = "box", min_container_pages = 2),
-  position = list(position_col = "slot"),
+  placement = list(
+    preset = "content", link_weights = link_weights(placement_col = "region")
+  ),
+  boilerplate = list(link_weights = link_weights(
+    container_col = "box",
+    min_container_pages = 2
+  )),
+  position = list(link_weights = link_weights(position_col = "slot")),
   all_axes = list(
-    preset = "content", placement_col = "region", container_col = "box",
-    min_container_pages = 2, position_col = "slot"
+    preset = "content", link_weights = link_weights(
+      placement_col = "region",
+      container_col = "box",
+      min_container_pages = 2,
+      position_col = "slot"
+    )
   )
 )
 
@@ -327,7 +336,11 @@ test_that("aggregate is refused with the setting to use instead", {
     )
   }
   expect_match(
-    refused(pagerank, preset = "content", placement_col = "r"),
+    refused(
+      pagerank,
+      preset = "content",
+      link_weights = link_weights(placement_col = "r")
+    ),
     "Use \"count_instances\"",
     fixed = TRUE
   )

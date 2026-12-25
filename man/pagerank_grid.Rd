@@ -24,7 +24,9 @@ can summarize the scores. Shared columns must have compatible types.}
 \code{clean_urls}, \code{rurl_params}, \code{damping}). These are passed to every
 \code{\link[=pagerank]{pagerank()}} call and can be overridden by entries in \code{params_grid}.
 An entry replaces the whole argument, so a model that sets
-\code{fold_rules = fold_rules(...)} names every rule it needs.
+\code{fold_rules = fold_rules(...)} names every rule it needs, and one without
+the common redirects sets the rules for them back as well:
+\code{list(redirects_df = NULL, fold_rules = NULL)}.
 An argument \code{\link[=pagerank]{pagerank()}} does not know stops the grid before any model
 runs, here or in \code{params_grid}.}
 }

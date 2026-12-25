@@ -46,21 +46,46 @@ describe("auto_grid", {
     last <- fold_rules(duplicates = "last_wins")
     grid <- auto_grid(
       fold_rules = list("lenient", last = last, fold_rules(loops = "break")),
-      accepted_placements = list(NULL, c("content", "nav"))
+      keep_hosts = list(NULL, c("a.com", "b.com"))
     )
     expect_named(grid, paste0(
       c(
         "fold_rules=lenient", "fold_rules=last", "fold_rules(loops=break_arrow)"
       ),
-      rep(c("_accepted_placements=NULL", "_accepted_placements=content+nav"),
-        each = 3L
-      )
+      rep(c("_keep_hosts=NULL", "_keep_hosts=a.com+b.com"), each = 3L)
     ))
     expect_identical(grid[[1L]], list(
-      fold_rules = "lenient", accepted_placements = NULL
+      fold_rules = "lenient", keep_hosts = NULL
     ))
     expect_identical(grid[[5L]]$fold_rules, last)
-    expect_identical(grid[[5L]]$accepted_placements, c("content", "nav"))
+    expect_identical(grid[[5L]]$keep_hosts, c("a.com", "b.com"))
+  })
+
+  it("takes `rurl_params` as one value, or a list of them", {
+    keep <- list(protocol_handling = "keep")
+    grid <- auto_grid(rurl_params = keep, damping = c(0.5, 0.85))
+    expect_named(grid, paste0(
+      "rurl_params=protocol_handling=keep_damping=", c(0.5, 0.85)
+    ))
+    expect_identical(grid[[2L]]$rurl_params, keep)
+    two <- auto_grid(rurl_params = list(keep, list(www_handling = "keep")))
+    expect_named(two, c(
+      "rurl_params=protocol_handling=keep", "rurl_params=www_handling=keep"
+    ))
+  })
+
+  it("never gives two models one ID", {
+    sweep <- function(...) auto_grid(link_weights = list(...))
+    weights <- function(...) link_weights(placement_weights = c(...))
+    expect_named(sweep(weights(nav = 0.1), weights(footer = 0.1)), c(
+      "link_weights(placement_weights=c(nav=0.1))",
+      "link_weights(placement_weights=c(footer=0.1))"
+    ))
+    expect_error(
+      auto_grid(fold_rules = list("strict", strict = fold_rules("last_wins"))),
+      "Two values of `fold_rules` give the model ID 'fold_rules=strict'",
+      fixed = TRUE
+    )
   })
 
   it("sweeps settings through pagerank_grid()", {

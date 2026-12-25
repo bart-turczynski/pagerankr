@@ -55,10 +55,7 @@ auto_grid <- function(...) {
     )
   }
 
-  options <- lapply(params, function(values) {
-    # A settings object is a list, but one value to sweep.
-    if (inherits(values, "pagerank_settings")) list(values) else values
-  })
+  options <- Map(.auto_grid_options, names(params), params)
   # Combine positions, so a value can be anything a list or vector holds.
   combinations <- expand.grid(lapply(options, seq_along))
   pick <- function(from, i) {
@@ -72,26 +69,55 @@ auto_grid <- function(...) {
   )
 }
 
+#' The values to sweep. Some lists are one value: a settings object, and a
+#' `rurl_params` list that holds the parameters themselves.
+#' @noRd
+.auto_grid_options <- function(parameter, values) {
+  holds_values <- is.list(values) &&
+    !all(vapply(values, function(x) is.list(x) || is.null(x), NA))
+  one <- inherits(values, "pagerank_settings") ||
+    (parameter == "rurl_params" && holds_values)
+  if (one) list(values) else values
+}
+
 #' The part of the model ID each value of one parameter gives.
 #'
 #' A name in a list of values wins over the value.
 #' @noRd
 .auto_grid_labels <- function(parameter, values) {
   given <- names(values)
-  vapply(seq_along(values), function(i) {
+  labels <- vapply(seq_along(values), function(i) {
     value <- values[[i]]
-    named <- is.list(values) && !is.null(given) && nzchar(given[i])
-    if (!named && inherits(value, "pagerank_settings")) {
+    if (is.list(values) && !is.null(given) && nzchar(given[i])) {
+      return(paste0(parameter, "=", given[i]))
+    }
+    if (inherits(value, "pagerank_settings")) {
       code <- gsub(" = ", "=", format(value), fixed = TRUE)
       return(gsub("\"", "", code, fixed = TRUE))
     }
-    label <- if (named) {
-      given[i]
-    } else if (is.null(value)) {
-      "NULL"
-    } else {
-      paste(value, collapse = "+")
-    }
-    paste0(parameter, "=", label)
+    paste0(parameter, "=", .auto_grid_text(value))
   }, "")
+  twice <- labels[duplicated(labels)]
+  if (length(twice) > 0L) {
+    stop(
+      "Two values of `", parameter, "` give the model ID '", twice[1L],
+      "'. Drop one, or name them: `", parameter, " = list(a = , b = )`.",
+      call. = FALSE
+    )
+  }
+  labels
+}
+
+#' One value as text, such as `content=1+nav=0.1`.
+#' @noRd
+.auto_grid_text <- function(value) {
+  if (is.null(value)) {
+    return("NULL")
+  }
+  text <- vapply(value, paste, "", collapse = ",")
+  named <- nzchar(names(text)) & !is.na(names(text))
+  if (!is.null(names(value))) {
+    text[named] <- paste0(names(text)[named], "=", text[named])
+  }
+  paste(text, collapse = "+")
 }

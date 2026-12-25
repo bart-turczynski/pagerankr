@@ -51,99 +51,12 @@
 #' @param weight_col Optional name of a numeric column in `edge_list_df`
 #'   containing edge weights. Higher weights make edges more likely to be
 #'   followed. If `NULL` (default), all edges have equal weight.
-#' @param placement_col Optional name of a column in `edge_list_df` holding the
-#'   page region each link sits in, using the crawler-neutral vocabulary
-#'   `"content"`, `"nav"`, `"header"`, `"footer"`, `"aside"`. Matching is
-#'   case-insensitive and whitespace is trimmed. Any other label gives a
-#'   warning when `accepted_placements` or `placement_weights` is set; a
-#'   missing or blank one does not. `NULL` (default) means no
-#'   placement handling. Placement is **not** a Screaming Frog concept: a
-#'   per-crawler adapter maps vendor labels onto this vocabulary (see
-#'   [sf_normalize_position()]) and `pagerank()` only consumes the result, so
-#'   any crawler that reports link regions can drive placement-aware scoring.
-#' @param accepted_placements Optional character vector of placements to
-#'   retain; edges placed elsewhere (or with a missing placement) are dropped.
-#'   `NULL` (default) keeps every edge. Requires `placement_col`.
-#' @param placement_weights Optional named positive numeric vector assigning
-#'   edge weights by placement, e.g.
-#'   `c(content = 1, nav = 0.1, header = 0.1, footer = 0.1, aside = 0.1)`.
-#'   Placements not named keep weight `1`, so name all five to state a complete
-#'   recipe. Requires `placement_col` and cannot be combined with `weight_col`,
-#'   which it supersedes by building a weight column of its own. Downweighting
-#'   rather than filtering is deliberate: dropping a region changes the graph's
-#'   *shape* (pages reachable only through nav become teleport-only, pages
-#'   linking out only through nav become dangling), whereas a small weight
-#'   leaves the topology intact and merely stops the region dominating.
-#' @param container_col Optional name of a column in `edge_list_df` identifying
-#'   the **source-side component** each link sits in -- the template element the
-#'   link belongs to, stable across the pages that element appears on. Supplying
-#'   it switches on the boilerplate detector; `NULL` (default) leaves it off.
-#'   Like `placement_col` this is crawler-neutral data: a per-crawler adapter
-#'   derives component identity from whatever the crawler reports (a DOM path,
-#'   a CSS selector, a template ID) and `pagerank()` only consumes the result,
-#'   so any crawler that can identify a link's component can drive the
-#'   detector. Cannot be combined with
-#'   `weight_col`, which it supersedes by building a weight column of its own.
-#' @param boilerplate_threshold The container-conditioned recurrence ratio at
-#'   or above which an edge is **classified** boilerplate, in `(0, 1]`. The
-#'   ratio is the share of pages carrying the container on which that container
-#'   points at this same target, so `1` means "every time this component
-#'   appeared, it linked here" and values near `0` mean the component chooses a
-#'   different target on each page. Default `0.5`. Only consulted when
-#'   `container_col` is supplied.
-#' @param min_container_pages Minimum number of pages a container must appear
-#'   on before any of its edges may be classified. Default `10`. Small
-#'   containers are excluded because their ratios are quantized -- a container
-#'   on three pages can only score `0.33`, `0.67` or `1` -- so a high ratio
-#'   there is thin evidence rather than a strong signal. A judgment call, not
-#'   a measured cut.
-#' @param boilerplate_weight The multiplier applied to an edge **classified**
-#'   boilerplate, in `(0, 1]`. Default `0.5`. Note this is a different quantity
-#'   from `boilerplate_threshold` despite sharing a default value: the
-#'   threshold is a fraction of pages that decides *whether* an edge is
-#'   boilerplate, this is the discount applied *once it is*. Placement and
-#'   recurrence are two **detectors feeding one graded axis**, not two
-#'   independent axes: a nav link is boilerplate by construction, so the
-#'   factors are not multiplied -- that would discount the same link twice for
-#'   the same fact. The strongest applicable discount wins, giving chrome
-#'   `0.1`, repetitive in-content `0.5`, and unique in-content `1`. Both
-#'   factors are recorded separately in the transition audit.
-#' @param position_col Optional name of a numeric column in `edge_list_df`
-#'   holding each link's **position index** within its source page -- `1` for
-#'   the first link, `2` for the second, and so on in reading order. Supplying
-#'   it switches on the positional-decay axis; `NULL` (default) leaves it off.
-#'   This is the genuinely orthogonal axis of the edge-weighting model: where
-#'   placement and recurrence describe *templatedness* (and feed one graded axis
-#'   combined by minimum), position describes *reading order* and so composes by
-#'   **multiplication** -- an above-the-fold boilerplate CTA (`0.5 * 1.0`)
-#'   outranks a trailing organic link (`1.0 * 0.2`) with no special-casing. Like
-#'   `placement_col` and `container_col` this is crawler-neutral data: the index
-#'   must be materialized from document order **at ingest**, while it is still
-#'   trustworthy, and never inferred from row order here, where a filter, join
-#'   or dedup may already have destroyed it (for Screaming Frog it is read from
-#'   an **All Outlinks** export, whose row order is document order, never All
-#'   Inlinks, whose row order is destination-alphabetical). Edges with no index
-#'   (`NA`) keep position weight `1`, so ranking only the source's main-content
-#'   links -- leaving site chrome to the placement axis -- is expressed by
-#'   indexing only those links. Cannot be combined with `weight_col`, which it
-#'   supersedes by building a weight column of its own.
-#' @param position_transform The reading-order decay applied to `position_col`,
-#'   one of `"zipf"` (default) or `"rank_linear"`, reusing [transform_weights()]
-#'   within each source page's choice set. A page crawled under two spellings,
-#'   such as `/x` and `/x?utm_source=a`, has two sets, each ranked on its own.
-#'   `"zipf"` gives
-#'   `weight = 1 / rank^position_alpha` (position 1 keeps weight `1`, later
-#'   positions drop off as a power law); `"rank_linear"` gives
-#'   `weight = (n - rank + 1) / n` across a source's `n` indexed links. Only
-#'   consulted when `position_col` is supplied.
-#' @param position_alpha The exponent for `position_transform = "zipf"`, a
-#'   single positive number. Default `1`. Higher values make the drop-off
-#'   steeper, so position 1 dominates its page more. Unused by `"rank_linear"`.
-#' @param position_floor The smallest position weight, in `(0, 1]`. Default
-#'   `0.01`. Decayed weights are clamped up to this floor so that compounding
-#'   the two axes can never reach `0` -- an "effectively dropped" edge must not
-#'   sneak back in through decay (the same downweight-not-drop rule that governs
-#'   placement and boilerplate). Only consulted when `position_col` is supplied.
+#' @param link_weights Weights for links by the region of the page they sit in,
+#'   by how often the template repeats them, and by their position on the page:
+#'   the result of [link_weights()], such as
+#'   `link_weights(placement_col = "region", placement_weights = c(nav = 0.1))`.
+#'   `NULL` (default) weighs all links alike. Can't be combined with
+#'   `weight_col`.
 #' @param duplicate_edge_policy How repeated `from -> to` rows are represented
 #'   after URL cleaning, redirect/canonical folding, and domain filtering. One
 #'   of:
@@ -151,9 +64,8 @@
 #'     \item{`"collapse"`}{(default) Destination-level surfer: one edge per
 #'       pair, the common binary PageRank convention. The strongest link
 #'       stands for the pair: a followed link before a nofollow one, then the
-#'       link with the highest weight, whether the weight comes from
-#'       `weight_col`, placement, boilerplate or position. A missing weight
-#'       ranks last.}
+#'       link with the highest weight, from `weight_col` or `link_weights`. A
+#'       missing weight ranks last.}
 #'     \item{`"count_instances"`}{Link-slot / edge-level surfer: repeated
 #'       rows increase transition probability. Without weights, a pair counts
 #'       as many times as it has links. With weights, the weights of its links
@@ -619,17 +531,7 @@ pagerank <- function(
   drop_isolates_flag = TRUE,
   reverse = FALSE,
   weight_col = NULL,
-  placement_col = NULL,
-  accepted_placements = NULL,
-  placement_weights = NULL,
-  container_col = NULL,
-  boilerplate_threshold = 0.5,
-  min_container_pages = 10,
-  boilerplate_weight = 0.5,
-  position_col = NULL,
-  position_transform = c("zipf", "rank_linear"),
-  position_alpha = 1,
-  position_floor = 0.01,
+  link_weights = NULL,
   duplicate_edge_policy = c("collapse", "count_instances"),
   nofollow_col = NULL,
   nofollow_action = c("evaporate", "drop", "keep"),
@@ -661,39 +563,22 @@ pagerank <- function(
   # Writes preset values into this frame for arguments the caller did not
   # name, so precedence stays explicit arg > preset > base default. See
   # .pr_apply_preset() in R/presets.R.
-  .pr_matched_call <- match.call()
-  .pr_preset_applied <- .pr_apply_preset(
-    preset, .pr_matched_call, environment()
-  )
+  .pr_apply_preset(preset, match.call(), environment())
 
   # --- Argument Matching and Basic Validation ---
   self_loops <- match.arg(self_loops)
   nofollow_action <- match.arg(nofollow_action)
   robots_blocked_action <- match.arg(robots_blocked_action)
+  link_weights <- .resolve_link_weights(link_weights, weight_col, preset)
   duplicate_edge_policy <- .match_duplicate_edge_policy(
     duplicate_edge_policy,
-    weighted = length(c(
-      weight_col, placement_weights, container_col, position_col
-    )) > 0
+    weighted = !is.null(weight_col) || .weighs_links(link_weights)
   )
   fold_rules <- .resolve_fold_rules(
     fold_rules,
     redirects_df = redirects_df, canonicals_df = canonicals_df
   )
   prior_transform <- match.arg(prior_transform)
-  position_transform <- match.arg(position_transform)
-
-  # Hoisted above the main validation block: `placement_weights` builds a
-  # weight column of its own, so pairing it with `weight_col` is a contradiction
-  # worth reporting before `weight_col` is checked against the edge list.
-  .pr_check_weight_col_exclusivity(
-    weight_col, placement_weights,
-    .pr_placement_preset_source(
-      preset, .pr_preset_applied, "placement_weights"
-    )
-  )
-  .pr_check_container_weight_exclusivity(weight_col, container_col)
-  .pr_check_position_weight_exclusivity(weight_col, position_col)
 
   # Validate all arguments up front (see .validate_pagerank_args below). Kept in
   # a dedicated helper so this orchestrator stays readable; error messages and
@@ -733,20 +618,7 @@ pagerank <- function(
     drop_isolates_flag = drop_isolates_flag,
     reverse = reverse,
     weight_col = weight_col,
-    placement_col = placement_col,
-    accepted_placements = accepted_placements,
-    placement_weights = placement_weights,
-    placement_preset_source = .pr_placement_preset_source(
-      preset, .pr_preset_applied
-    ),
-    container_col = container_col,
-    boilerplate_threshold = boilerplate_threshold,
-    min_container_pages = min_container_pages,
-    boilerplate_weight = boilerplate_weight,
-    position_col = position_col,
-    position_transform = position_transform,
-    position_alpha = position_alpha,
-    position_floor = position_floor,
+    link_weights = link_weights,
     duplicate_edge_policy = duplicate_edge_policy,
     nofollow_col = nofollow_col,
     nofollow_action = nofollow_action,

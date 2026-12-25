@@ -79,9 +79,9 @@ computed within one of them says something a sitewide count cannot.
 
 ## Turning it on
 
-The detector is off by default. It is switched on by **data** — the
-`container_col` argument naming a column of container identities — in the same
-way `placement_col` switches on region weighting and `nofollow_col` switches on
+The detector is off by default. You switch it on by naming a column of
+container identities as `container_col` in `link_weights()`, in the same way
+`placement_col` switches on region weighting and `nofollow_col` switches on
 nofollow handling.
 
 Here is a twelve-post blog. Every post carries a byline component linking one
@@ -103,7 +103,10 @@ edges <- rbind(
   )
 )
 
-scored <- pagerank(edges, container_col = "container")
+scored <- pagerank(
+  edges,
+  link_weights = link_weights(container_col = "container")
+)
 head(scored[order(-scored$pagerank), ], 4)
 ```
 
@@ -129,9 +132,9 @@ only through a template become teleport-only, pages linking out only through
 one become dangling — and detection is a heuristic, so a misclassified link at
 half weight is a small error where a deleted one is silent.
 
-## The four arguments
+## The four settings
 
-| Argument | Default | What it does |
+| Setting of `link_weights()` | Default | What it does |
 |---|---|---|
 | `container_col` | `NULL` | Names the container column. **Supplying it turns the detector on.** |
 | `boilerplate_threshold` | `0.5` | Ratio at or above which an edge is *classified* boilerplate. |
@@ -160,8 +163,13 @@ caught; at `0.9` it is not, and only the byline is:
 
 ```{r}
 discounted <- function(threshold) {
-  run <- pagerank(edges, container_col = "container",
-                  boilerplate_threshold = threshold)
+  run <- pagerank(
+    edges,
+    link_weights = link_weights(
+      container_col = "container",
+      boilerplate_threshold = threshold
+    )
+  )
   attr(run, "transition_audit")$config$boilerplate$n_edges_discounted
 }
 
@@ -202,10 +210,12 @@ mixed <- data.frame(
 
 both <- pagerank(
   mixed,
-  placement_col = "region",
-  placement_weights = c(content = 1, nav = 0.1, header = 0.1,
-                        footer = 0.1, aside = 0.1),
-  container_col = "container"
+  link_weights = link_weights(
+    placement_col = "region",
+    placement_weights = c(content = 1, nav = 0.1, header = 0.1,
+                          footer = 0.1, aside = 0.1),
+    container_col = "container"
+  )
 )
 head(both[order(-both$pagerank), ], 3)
 ```
@@ -287,11 +297,14 @@ would violate the package's faithful-default rule. Ask for it explicitly.
 
 ```{r, eval = FALSE}
 links <- screaming_frog_links("all_inlinks.csv")
-pagerank(links$edges, container_col = "container")
+pagerank(
+  links$edges,
+  link_weights = link_weights(container_col = "container")
+)
 ```
 
 ## See also
 
 - `vignette("presets")` — region weighting and the `"content"` preset.
-- `?pagerank` for the argument reference.
+- `?link_weights` for the settings, `?pagerank` for the other arguments.
 - `?sf_container_from_path`, `?screaming_frog_links` for the Screaming Frog path.

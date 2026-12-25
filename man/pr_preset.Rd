@@ -44,13 +44,14 @@ deletion, and dropping most of the graph would also manufacture isolates
 and dangling pages. All five placement terms are named explicitly, so
 this is a complete recipe rather than a partial adjustment.
 
-This preset sets policy; the \emph{data} is \code{placement_col}, which the caller
-must supply (it errors otherwise). \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}} supplies
-it from the bundle, so \code{preset = "content"} works there directly.}
+This preset sets policy. The \emph{data} is the column with the regions, which
+you name: \code{link_weights = link_weights(placement_col = "region")}. Without
+it the call stops. \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}} names the bundle's own
+column, so \code{preset = "content"} works there directly.}
 }
 
-\code{preset} takes a single bundle. \code{"content"} sets only placement weights and
-leaves everything else at its default.
+\code{preset} takes a single bundle. \code{"content"} sets only \code{placement_weights} in
+\code{\link[=link_weights]{link_weights()}} and leaves everything else at its default.
 }
 
 \section{Provenance}{
@@ -75,8 +76,9 @@ argument is never silently overridden:
 pagerank(edges, preset = "raw", nofollow_action = "drop")  # "drop" wins
 }\if{html}{\out{</div>}}
 
-In a settings object such as \code{\link[=fold_rules]{fold_rules()}} the rule holds setting by
-setting: the ones you name win, and the preset fills the others.
+In a settings object such as \code{\link[=fold_rules]{fold_rules()}} or \code{\link[=link_weights]{link_weights()}} the rule
+holds setting by setting: the ones you name win, and the preset fills the
+others.
 
 This holds through the wrappers that forward \code{...} to \code{\link[=pagerank]{pagerank()}}
 (\code{\link[=cheirank]{cheirank()}}, \code{\link[=trustrank]{trustrank()}}, \code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}},
@@ -105,7 +107,11 @@ placed <- data.frame(
   to = c("B", "C", "A", "A"),
   region = c("content", "footer", "content", "content")
 )
-pagerank(placed, preset = "content", placement_col = "region")
+pagerank(
+  placed,
+  preset = "content",
+  link_weights = link_weights(placement_col = "region")
+)
 }
 \seealso{
 \code{vignette("presets")} for each preset's full expansion, worked

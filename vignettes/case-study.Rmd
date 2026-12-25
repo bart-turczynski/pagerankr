@@ -69,14 +69,16 @@ depth, link counts, `Link Position` and `Link Path` — is verbatim. Paths like
 ## Two lenses on the same crawl
 
 `pagerank_screaming_frog()` scores the whole graph by default. Passing
-`accepted_placements = "Content"` restricts it to links Screaming Frog placed in
-the body — the **editorial** graph, the subset a human actually chose per page.
+`link_weights(accepted_placements = "Content")` restricts it to links Screaming
+Frog placed in the body — the **editorial** graph, the subset a human actually
+chose per page.
 
 ```{r views, message=FALSE}
 score <- function(bundle, ...) pagerank_screaming_frog(bundle, ...)
 
-ed_before <- score(before, accepted_placements = "Content")
-ed_after  <- score(after,  accepted_placements = "Content")
+in_body   <- link_weights(accepted_placements = "Content")
+ed_before <- score(before, link_weights = in_body)
+ed_after  <- score(after,  link_weights = in_body)
 
 full_before <- score(before)
 full_after  <- score(after)
@@ -313,8 +315,9 @@ The whole method is four decisions:
 
 - Export `Internal > All` and `Bulk Export > Links > All Inlinks` at both time
   points, and keep `Link Position` and `Link Path`.
-- Score twice per crawl — once with `accepted_placements = "Content"`, once
-  without. Differences between the two lenses are the finding, not noise.
+- Score twice per crawl — once with
+  `link_weights(accepted_placements = "Content")`, once without. Differences
+  between the two lenses are the finding, not noise.
 - Report concentration (Gini, entropy, top-N share) and rank movement. Do not
   report absolute PageRank across crawls whose node sets differ.
 - Check `sum(pagerank)` rather than assuming it is 1, and match pages on the

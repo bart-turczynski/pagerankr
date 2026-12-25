@@ -211,6 +211,11 @@ describe("the fold_rules argument", {
         }
       }
     }
+    # Only the tables the function takes are named.
+    expect_error(
+      resolve_canonicals(fr_edges, NULL, fold_rules = fold_rules("strict")),
+      "`duplicates` in `fold_rules` needs `canonicals_df`.", fixed = TRUE
+    )
     # Words and presets fit a crawl without redirects or canonicals.
     expect_no_error(pagerank(fr_edges, fold_rules = "lenient"))
     expect_no_error(pagerank(fr_edges, preset = "raw"))

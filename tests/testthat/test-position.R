@@ -12,7 +12,7 @@ apply_pos <- function(edges,
     position_col = position_col,
     source_page = edges[["from"]],
     position_transform = transform,
-    position_alpha = alpha,
+    position_exponent = alpha,
     position_floor = floor,
     weight_col = weight_col
   )
@@ -99,7 +99,7 @@ describe("the reading-order decay", {
       position_col = NULL,
       source_page = edges[["from"]],
       position_transform = "zipf",
-      position_alpha = 1,
+      position_exponent = 1,
       position_floor = 0.01,
       weight_col = NULL
     )
@@ -157,10 +157,10 @@ describe("validation", {
     )
   })
 
-  it("rejects a non-positive alpha", {
+  it("rejects a non-positive exponent", {
     expect_error(
       apply_pos(two_page_edges(), alpha = 0),
-      "position_alpha"
+      "position_exponent"
     )
   })
 
@@ -173,15 +173,6 @@ describe("validation", {
     edges <- two_page_edges()
     edges$pos <- as.character(edges$pos)
     expect_error(apply_pos(edges), "must be a numeric column")
-  })
-
-  it("cannot be combined with a caller-supplied weight_col", {
-    edges <- two_page_edges()
-    edges$w <- 1
-    expect_error(
-      apply_pos(edges, weight_col = "w"),
-      "cannot be combined with `position_col`"
-    )
   })
 
   it("composes on the synthetic weight column without error", {
@@ -199,7 +190,11 @@ describe("pagerank() end to end", {
       to = c("B", "C", "A", "A"),
       pos = c(1, 2, NA, NA)
     )
-    pr <- pagerank(edges, position_col = "pos", clean_urls = FALSE)
+    pr <- pagerank(
+      edges,
+      link_weights = link_weights(position_col = "pos"),
+      clean_urls = FALSE
+    )
     audit <- attr(pr, "transition_audit")
     expect_false(is.null(audit$config$position))
     expect_equal(audit$config$position$position_transform, "zipf")
@@ -222,8 +217,12 @@ describe("pagerank() end to end", {
       pos = c(1, 2), w = c(1, 1)
     )
     expect_error(
-      pagerank(edges, position_col = "pos", weight_col = "w",
-        clean_urls = FALSE),
+      pagerank(
+        edges,
+        link_weights = link_weights(position_col = "pos"),
+        weight_col = "w",
+        clean_urls = FALSE
+      ),
       "cannot be combined with `position_col`"
     )
   })
@@ -249,8 +248,10 @@ describe("a source page crawled under two spellings", {
       it(paste("scores as under one spelling:", transform, policy), {
         score <- function(edges) {
           pagerank(
-            edges, position_col = "pos", position_transform = transform,
-            duplicate_edge_policy = policy
+            edges, link_weights = link_weights(
+              position_col = "pos",
+              position_transform = transform
+            ), duplicate_edge_policy = policy
           )
         }
         expected <- score(one)
@@ -264,7 +265,7 @@ describe("a source page crawled under two spellings", {
   }
 
   it("gives the scores the ticket expects", {
-    scores <- pagerank(two, position_col = "pos")
+    scores <- pagerank(two, link_weights = link_weights(position_col = "pos"))
     expect_equal(
       scores$pagerank[match(targets, scores$node_name)],
       c(0.2240757, 0.1270378, 0.0946919, 0.0785189), tolerance = 1e-6
@@ -273,7 +274,9 @@ describe("a source page crawled under two spellings", {
 
   it("counts the two lists as two sources in the audit", {
     position <- function(edges) {
-      result <- pagerank(edges, position_col = "pos")
+      result <- pagerank(
+        edges, link_weights = link_weights(position_col = "pos")
+      )
       attr(result, "transition_audit")$config$position
     }
     expect_equal(position(one)$n_sources_scored, 1L)
@@ -284,10 +287,16 @@ describe("a source page crawled under two spellings", {
   it("keeps the lists apart when placement drops rows first", {
     menu <- data.frame(from = hub, to = targets[4], pos = NA, region = "nav")
     result <- pagerank(
-      rbind(menu, cbind(two, region = "content")), position_col = "pos",
-      placement_col = "region", accepted_placements = "content"
+      rbind(menu, cbind(two, region = "content")),
+      link_weights = link_weights(
+        placement_col = "region",
+        accepted_placements = "content",
+        position_col = "pos"
+      )
     )
-    expect_equal(result$pagerank, pagerank(one, position_col = "pos")$pagerank)
+    expect_equal(result$pagerank, pagerank(
+      one, link_weights = link_weights(position_col = "pos")
+    )$pagerank)
   })
 })
 
@@ -305,7 +314,8 @@ describe("link position with simulate_changes()", {
         add_links_df = data.frame(
           from = source, to = "https://example.com/new", pos = 5L
         ),
-        position_col = "pos", on_unknown_target = "allow"
+        link_weights = link_weights(position_col = "pos"),
+        on_unknown_target = "allow"
       )
       result[order(result$node_name), c("node_name", "pagerank_proposed")]
     }

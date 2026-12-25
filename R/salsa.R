@@ -323,6 +323,10 @@ compute_salsa <- function(edge_list_df,
 #' @name salsa
 #'
 #' @inheritParams pagerank
+#' @param fold_rules What to do when redirects or canonicals are not clear, such
+#'   as a page with two targets or a loop. `"strict"` (default) stops with an
+#'   error. `"lenient"` takes the first target and skips loops. For single
+#'   rules use [fold_rules()].
 #' @param duplicate_edge_policy `"collapse"` (default) or `"count_instances"`,
 #'   as in [pagerank()]. SALSA scores are unweighted here, so repeated
 #'   `from -> to` rows count once and both give the same scores.

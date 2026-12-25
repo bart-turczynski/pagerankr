@@ -17,7 +17,9 @@
 #'   `clean_urls`, `rurl_params`, `damping`). These are passed to every
 #'   [pagerank()] call and can be overridden by entries in `params_grid`.
 #'   An entry replaces the whole argument, so a model that sets
-#'   `fold_rules = fold_rules(...)` names every rule it needs.
+#'   `fold_rules = fold_rules(...)` names every rule it needs, and one without
+#'   the common redirects sets the rules for them back as well:
+#'   `list(redirects_df = NULL, fold_rules = NULL)`.
 #'   An argument [pagerank()] does not know stops the grid before any model
 #'   runs, here or in `params_grid`.
 #'

@@ -159,7 +159,7 @@ placed_edges <- function() {
 
 describe("the content preset", {
   it("names all five placements, so no region silently keeps weight 1", {
-    weights <- pr_preset("content")$placement_weights
+    weights <- pr_preset("content")$link_weights$placement_weights
     expect_setequal(
       names(weights),
       c("content", "nav", "header", "footer", "aside")
@@ -169,12 +169,17 @@ describe("the content preset", {
   })
 
   it("sets placement weights only, leaving graph hygiene at the defaults", {
-    expect_named(pr_preset("content"), "placement_weights")
+    expect_named(pr_preset("content"), "link_weights")
+    expect_named(pr_preset("content")$link_weights, "placement_weights")
   })
 
   it("downweights links found outside the main content", {
     edges <- placed_edges()
-    scores <- pagerank(edges, preset = "content", placement_col = "region")
+    scores <- pagerank(
+      edges,
+      preset = "content",
+      link_weights = link_weights(placement_col = "region")
+    )
     b <- scores$pagerank[scores$node_name == "B"]
     c_score <- scores$pagerank[scores$node_name == "C"]
     expect_gt(b, c_score)
@@ -189,19 +194,27 @@ describe("the content preset", {
 
   it("downweights rather than drops: no region disappears from the graph", {
     edges <- placed_edges()
-    scores <- pagerank(edges, preset = "content", placement_col = "region")
+    scores <- pagerank(
+      edges,
+      preset = "content",
+      link_weights = link_weights(placement_col = "region")
+    )
     expect_setequal(scores$node_name, c("A", "B", "C"))
   })
 
   it("records the placement factors in the transition audit", {
     edges <- placed_edges()
-    scores <- pagerank(edges, preset = "content", placement_col = "region")
+    scores <- pagerank(
+      edges,
+      preset = "content",
+      link_weights = link_weights(placement_col = "region")
+    )
     config <- attr(scores, "transition_audit")$config
     expect_equal(config$preset, "content")
     expect_equal(config$placement$placement_col, "region")
     expect_equal(
       config$placement$placement_weights,
-      pr_preset("content")$placement_weights
+      pr_preset("content")$link_weights$placement_weights
     )
   })
 
@@ -209,7 +222,11 @@ describe("the content preset", {
     # The edge list is a plain data frame with no crawler columns: placement is
     # crawler-neutral, so the preset must ride on bare pagerank().
     expect_s3_class(
-      pagerank(placed_edges(), preset = "content", placement_col = "region"),
+      pagerank(
+        placed_edges(),
+        preset = "content",
+        link_weights = link_weights(placement_col = "region")
+      ),
       "data.frame"
     )
   })
@@ -224,7 +241,10 @@ describe("the content preset", {
 
   it("does not blame a preset when the caller typed the argument", {
     err <- expect_error(
-      pagerank(placed_edges(), placement_weights = c(nav = 0.1)),
+      pagerank(
+        placed_edges(),
+        link_weights = link_weights(placement_weights = c(nav = 0.1))
+      ),
       "requires `placement_col`"
     )
     expect_false(grepl("preset", conditionMessage(err), fixed = TRUE))
@@ -236,8 +256,10 @@ describe("the content preset", {
     scores <- pagerank(
       edges,
       preset = "content",
-      placement_col = "region",
-      placement_weights = override
+      link_weights = link_weights(
+        placement_col = "region",
+        placement_weights = override
+      )
     )
     expect_equal(
       attr(scores, "transition_audit")$config$placement$placement_weights,
@@ -316,9 +338,9 @@ describe("preset precedence (explicit arg > preset > default)", {
 
 # What pagerank() hands to its preparation stage, each setting on its own.
 pc_seen <- function(...) {
-  seen <- NULL
+  call <- new.env(parent = emptyenv())
   local_mocked_bindings(.pagerank_prepare = function(...) {
-    seen <<- list(...)
+    call$args <- list(...)
     stop("seen")
   })
   expect_error(
@@ -333,7 +355,9 @@ pc_seen <- function(...) {
     ),
     "^seen$"
   )
-  c(seen[setdiff(names(seen), .settings_args)], seen[["fold_rules"]])
+  seen <- call$args
+  settings <- do.call(c, unname(seen[.settings_args]))
+  c(seen[setdiff(names(seen), .settings_args)], settings)
 }
 
 # Every argument that is no table: its default, and one value for a preset and
@@ -361,7 +385,18 @@ pc_table <- list(
   fold_rules.canonical_duplicates = list("strict", "first_wins", "last_wins"),
   fold_rules.canonical_loops = list("error", "prune_loop", "break_arrow"),
   fold_rules.conflicts = list("redirect_wins", "error", "canonical_wins"),
-  fold_rules.out_of_scope = list("relabel", "keep", "leak")
+  fold_rules.out_of_scope = list("relabel", "keep", "leak"),
+  link_weights.placement_col = list(NULL, "nf", "nf2"),
+  link_weights.accepted_placements = list(NULL, "nav", "content"),
+  link_weights.placement_weights = list(NULL, c(nav = 0.1), c(nav = 0.2)),
+  link_weights.container_col = list(NULL, "nf", "nf2"),
+  link_weights.boilerplate_threshold = list(0.5, 0.6, 0.7),
+  link_weights.min_container_pages = list(10, 20, 30),
+  link_weights.boilerplate_weight = list(0.5, 0.6, 0.7),
+  link_weights.position_col = list(NULL, "nf", "nf2"),
+  link_weights.position_transform = list("zipf", "rank_linear", "zipf"),
+  link_weights.position_exponent = list(1, 2, 3),
+  link_weights.position_floor = list(0.01, 0.02, 0.03)
 )
 
 # The arguments that pass `value` for one row of the table.
@@ -370,7 +405,13 @@ pc_args <- function(row, value) {
   if (length(path) == 1L) {
     return(stats::setNames(list(value), path))
   }
-  settings <- do.call(path[1L], stats::setNames(list(value), path[2L]))
+  # With the column the setting works on.
+  needs <- vapply(.link_weight_parts, function(part) path[2L] %in% part, NA)
+  columns <- rep(list("nf"), sum(needs))
+  settings <- do.call(path[1L], c(
+    stats::setNames(list(value), path[2L]),
+    stats::setNames(columns, names(needs)[needs])
+  ))
   stats::setNames(list(settings), path[1L])
 }
 
@@ -380,7 +421,7 @@ describe("the precedence rule, setting by setting", {
       paste0(kind, ".", setdiff(names(formals(kind)), "..."))
     }))
     plain <- grep(
-      "_df$|^placement|^accepted|^container|^boiler|^min_|^position|^prior",
+      "_df$|^prior",
       setdiff(names(formals(pagerank)), c("...", "preset", .settings_args)),
       invert = TRUE, value = TRUE
     )
@@ -417,15 +458,30 @@ describe("the precedence rule, setting by setting", {
     expect_identical(seen$canonical_duplicates, "last_wins")
     expect_identical(seen$loops, "prune_loop")
     expect_identical(seen$canonical_loops, "break_arrow")
+    # `NULL` is a setting too: it turns off what the preset turns on.
+    seen <- pc_seen(
+      preset = "content", link_weights = link_weights(placement_weights = NULL)
+    )
+    expect_null(seen$placement_weights)
+    # An object that names nothing leaves everything to the preset.
+    for (given in list(NULL, link_weights())) {
+      seen <- pc_seen(
+        preset = list(link_weights = link_weights(container_col = "nf")),
+        link_weights = given
+      )
+      expect_identical(seen$container_col, "nf")
+    }
   })
 
   it("holds for every registered preset", {
     for (name in names(.pr_preset_registry())) {
-      seen <- pc_seen(preset = name, placement_col = "nf")
+      seen <- pc_seen(
+        preset = name, link_weights = link_weights(placement_col = "nf")
+      )
       bundle <- unclass(pr_preset(name))
       flat <- c(
         bundle[setdiff(names(bundle), .settings_args)],
-        unclass(bundle[["fold_rules"]])
+        unclass(bundle[["fold_rules"]]), unclass(bundle[["link_weights"]])
       )
       for (setting in names(flat)) {
         expect_identical(seen[[setting]], flat[[setting]], info = setting)
