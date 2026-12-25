@@ -18,10 +18,11 @@ export_graph(
 )
 }
 \arguments{
-\item{pagerank_df}{A data frame with at least \code{url} and
+\item{pagerank_df}{A data frame with at least \code{node_name} and
 \code{pagerank} columns, as returned by \code{\link{pagerank}}.}
 
-\item{edge_list_df}{A data frame of edges with from/to columns.}
+\item{edge_list_df}{A data frame of edges with from/to columns, naming the
+pages as \code{pagerank_df} does. See Details.}
 
 \item{file}{Character, path to the output file.}
 
@@ -53,6 +54,21 @@ suitable for visualization in external tools (Gephi, yEd, Graphviz, etc.).
 Supports GraphML, GEXF (via GraphML with attributes), DOT, and edge list
 CSV formats.
 }
+\details{
+\code{\link{pagerank}} scores pages under their cleaned URLs, after
+redirects, so the links as crawled can name pages that have no score. Pass
+them through \code{\link{resolve_links}} with the same cleaning and redirect
+settings first, as in the last example. A linked URL without a score is
+exported with a score of 0 and a warning.
+
+If you scored with canonicals, clean the links, redirects and canonicals with
+\code{\link{clean_url_columns}} and the same settings. Combine the redirects
+and canonicals with \code{\link{build_fold_map}}, and pass the result as
+\code{redirects_df} of \code{resolve_links()}, with
+\code{clean_urls = FALSE}. If you scored with domain or
+host filters, pass the resolved links through
+\code{\link{filter_links_by_domain}} with the same values.
+}
 \examples{
 edges <- data.frame(
   from = c("A", "B", "C"),
@@ -67,4 +83,16 @@ export_graph(pr, edges, file = tmp, format = "graphml")
 # Export as DOT (for Graphviz)
 tmp_dot <- tempfile(fileext = ".dot")
 export_graph(pr, edges, file = tmp_dot, format = "dot")
+
+# With cleaned URLs or redirects, resolve the links the same way first
+crawled <- data.frame(
+  from = c("https://example.com", "https://example.com/a"),
+  to = c("https://example.com/old", "https://example.com/")
+)
+redirects <- data.frame(
+  from = "https://example.com/old", to = "https://example.com/a"
+)
+pr <- pagerank(crawled, redirects_df = redirects)
+links <- resolve_links(crawled, redirects_df = redirects)
+export_graph(pr, links, file = tmp, format = "graphml")
 }

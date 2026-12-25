@@ -4,9 +4,10 @@
 #'   Supports GraphML, GEXF (via GraphML with attributes), DOT, and edge list
 #'   CSV formats.
 #'
-#' @param pagerank_df A data frame with at least \code{url} and
+#' @param pagerank_df A data frame with at least \code{node_name} and
 #'   \code{pagerank} columns, as returned by \code{\link{pagerank}}.
-#' @param edge_list_df A data frame of edges with from/to columns.
+#' @param edge_list_df A data frame of edges with from/to columns, naming the
+#'   pages as \code{pagerank_df} does. See Details.
 #' @param file Character, path to the output file.
 #' @param format Character, output format. One of \code{"graphml"},
 #'   \code{"dot"}, \code{"edgelist"}, or \code{"pajek"}.
@@ -20,6 +21,21 @@
 #'   from \code{pagerank_df} to include (e.g., \code{list(rank = "rank")}).
 #' @param edge_attrs Optional character vector of additional columns from
 #'   \code{edge_list_df} to include as edge attributes (e.g., \code{"weight"}).
+#'
+#' @details
+#' \code{\link{pagerank}} scores pages under their cleaned URLs, after
+#' redirects, so the links as crawled can name pages that have no score. Pass
+#' them through \code{\link{resolve_links}} with the same cleaning and redirect
+#' settings first, as in the last example. A linked URL without a score is
+#' exported with a score of 0 and a warning.
+#'
+#' If you scored with canonicals, clean the links, redirects and canonicals with
+#' \code{\link{clean_url_columns}} and the same settings. Combine the redirects
+#' and canonicals with \code{\link{build_fold_map}}, and pass the result as
+#' \code{redirects_df} of \code{resolve_links()}, with
+#' \code{clean_urls = FALSE}. If you scored with domain or
+#' host filters, pass the resolved links through
+#' \code{\link{filter_links_by_domain}} with the same values.
 #'
 #' @return The file path (invisibly). Called for its side effect of writing a
 #'   file.
@@ -39,6 +55,18 @@
 #' # Export as DOT (for Graphviz)
 #' tmp_dot <- tempfile(fileext = ".dot")
 #' export_graph(pr, edges, file = tmp_dot, format = "dot")
+#'
+#' # With cleaned URLs or redirects, resolve the links the same way first
+#' crawled <- data.frame(
+#'   from = c("https://example.com", "https://example.com/a"),
+#'   to = c("https://example.com/old", "https://example.com/")
+#' )
+#' redirects <- data.frame(
+#'   from = "https://example.com/old", to = "https://example.com/a"
+#' )
+#' pr <- pagerank(crawled, redirects_df = redirects)
+#' links <- resolve_links(crawled, redirects_df = redirects)
+#' export_graph(pr, links, file = tmp, format = "graphml")
 export_graph <- function(pagerank_df,
                          edge_list_df,
                          file,
@@ -164,17 +192,47 @@ export_graph <- function(pagerank_df,
 }
 
 
-#' Include edge-list-only vertices not present in pagerank_df
+#' Include edge-list-only vertices not present in pagerank_df, with a warning
 #' @noRd
 .export_add_missing_verts <- function(vertices, edges_for_graph) {
   edge_verts <- unique(c(edges_for_graph$from, edges_for_graph$to))
   missing_verts <- setdiff(edge_verts, vertices$name)
   if (length(missing_verts) > 0) {
+    .warn_unscored_urls(missing_verts[!is.na(missing_verts)])
     extra <- data.frame(name = missing_verts)
     extra$pagerank <- 0
+    for (col in setdiff(names(vertices), names(extra))) {
+      # As a double: igraph writes a missing integer as a number.
+      extra[[col]] <- if (is.integer(vertices[[col]])) NA_real_ else NA
+    }
     vertices <- rbind(vertices, extra)
   }
   vertices
+}
+
+
+#' Warn about linked URLs that the export has to give a score of 0
+#' @noRd
+.warn_unscored_urls <- function(urls) {
+  n <- length(urls)
+  if (n == 0L) {
+    return(invisible(NULL))
+  }
+  shown <- paste0("`", utils::head(urls, 3L), "`", collapse = ", ")
+  warning(
+    if (n == 1L) {
+      paste0("1 linked URL has no score in `pagerank_df` and gets 0: ", shown)
+    } else {
+      paste0(
+        n, " linked URLs have no score in `pagerank_df` and get 0",
+        if (n > 3L) ", such as " else ": ", shown
+      )
+    },
+    ". `pagerank()` scores cleaned URLs after redirects, canonicals and ",
+    "filters, so prepare the links the same way, starting with ",
+    "`resolve_links()`. See Details in `?export_graph`.",
+    call. = FALSE
+  )
 }
 
 

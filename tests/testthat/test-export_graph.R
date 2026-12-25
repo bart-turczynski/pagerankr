@@ -159,10 +159,96 @@ describe("export_graph missing vertices in edge list", {
     tmp <- tempfile(fileext = ".graphml")
     on.exit(unlink(tmp))
 
-    export_graph(pr, edges, tmp, format = "graphml")
-    content <- paste(readLines(tmp), collapse = "\n")
-    # B should be present as a vertex
-    expect_true(grepl("B", content, fixed = TRUE))
+    expect_warning(
+      export_graph(pr, edges, tmp, format = "graphml"),
+      "1 linked URL has no score in `pagerank_df` and gets 0: `B`. ",
+      fixed = TRUE
+    )
+    g <- igraph::read_graph(tmp, format = "graphml")
+    expect_equal(igraph::V(g)$name, c("A", "B"))
+    expect_equal(igraph::V(g)$pagerank, c(1, 0))
+  })
+
+  it("counts the URLs and names the first three", {
+    pr <- data.frame(node_name = "A", pagerank = 1.0)
+    edges <- data.frame(from = "A", to = c("B", "C", "D", "E"))
+    tmp <- tempfile(fileext = ".dot")
+    on.exit(unlink(tmp))
+    expect_warning(
+      export_graph(pr, edges, tmp, format = "dot"),
+      "4 linked URLs have no score .* get 0, such as `B`, `C`, `D`\\. "
+    )
+    expect_warning(
+      export_graph(pr, edges[1:2, ], tmp, format = "dot"), "get 0: `B`, `C`"
+    )
+  })
+
+  it("has no other attributes for a URL without a score", {
+    pr <- data.frame(node_name = "A", pagerank = 1, rank = 1L)
+    tmp <- tempfile(fileext = ".graphml")
+    on.exit(unlink(tmp))
+    expect_warning(
+      export_graph(
+        pr, data.frame(from = "A", to = "B"), tmp,
+        node_attrs = list(rank = "rank")
+      ),
+      "`B`"
+    )
+    g <- igraph::read_graph(tmp, format = "graphml")
+    expect_equal(igraph::V(g)$rank, c(1, NaN))
+  })
+
+  it("matches scores with canonicals, resolved as the help says", {
+    crawled <- data.frame(
+      from = paste0("https://e.com/", c("", "p", "r", "q")),
+      to = paste0("https://e.com/", c("p", "r", "q", "a"))
+    )
+    # The canonical of /p redirects, and /r both redirects and declares one.
+    # /a declares /b, which redirects to /d but declares /c.
+    canonicals <- data.frame(
+      from = paste0("https://e.com/", c("p", "r", "a", "b")),
+      to = paste0("https://e.com/", c("old", "other", "b", "c"))
+    )
+    redirects <- data.frame(
+      from = paste0("https://e.com/", c("old", "r", "b")),
+      to = paste0("https://e.com/", c("new", "", "d"))
+    )
+    pr <- suppressMessages(pagerank(
+      crawled, redirects_df = redirects, canonicals_df = canonicals
+    ))
+    cleaned <- lapply(
+      list(redirects, canonicals, crawled), clean_url_columns,
+      columns = c("from", "to")
+    )
+    fold <- build_fold_map(cleaned[[1]], cleaned[[2]])
+    links <- resolve_links(
+      cleaned[[3]], redirects_df = fold, clean_urls = FALSE
+    )
+    expect_setequal(unlist(links[c("from", "to")]), pr$node_name)
+    tmp <- tempfile(fileext = ".dot")
+    on.exit(unlink(tmp))
+    expect_no_warning(export_graph(pr, links, tmp, format = "dot"))
+  })
+
+  it("does not warn once the links are resolved as they were scored", {
+    crawled <- data.frame(
+      from = c("https://e.com", "https://e.com/a?utm_source=x"),
+      to = c("https://e.com/old", "https://e.com")
+    )
+    redirects <- data.frame(from = "https://e.com/old", to = "https://e.com/a")
+    pr <- pagerank(crawled, redirects_df = redirects)
+    tmp <- tempfile(fileext = ".graphml")
+    on.exit(unlink(tmp))
+    expect_warning(
+      export_graph(pr, crawled, tmp),
+      "3 linked URLs .*`https://e.com`, .*`resolve_links\\(\\)`"
+    )
+    links <- resolve_links(crawled, redirects)
+    expect_no_warning(export_graph(pr, links, tmp))
+    g <- igraph::read_graph(tmp, format = "graphml")
+    expect_equal(igraph::V(g)$name, pr$node_name)
+    expect_equal(igraph::V(g)$pagerank, pr$pagerank)
+    expect_equal(igraph::ecount(g), 2)
   })
 })
 
