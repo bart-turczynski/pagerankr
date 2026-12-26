@@ -140,7 +140,9 @@
     ))
     # Most pages have a row with their exact name, which settles them without
     # naming every page of the crawl.
-    drop[other] <- page[other] %in% answers
+    # A name without a scheme stands for the address with either scheme.
+    drop[other] <- page[other] %in% answers &
+      sub("^https?://", "", urls[other], useBytes = TRUE) != page[other]
     open <- !is.na(page) & !(page %in% answers)
     open[open] <- page[open] %in%
       page[open][!.is_own_row(urls[open], page[open], naming)]

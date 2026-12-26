@@ -107,6 +107,10 @@ describe("a redirect for a campaign address", {
     expect_folds("https://S.TEST/x/", u("/x/"), rurl_params = strip_slash)
     expect_folds(u("/x/ "), u("/x/"), rurl_params = strip_slash)
     expect_folds(u("/x/#top"), u("/x/"), FALSE, rurl_params = strip_slash)
+    # A page name without a scheme stands for both.
+    strip_scheme <- list(protocol_handling = "strip")
+    expect_folds(u("/x"), "s.test/x", rurl_params = strip_scheme)
+    expect_folds(u("/x#top"), "s.test/x", FALSE, rurl_params = strip_scheme)
     # These are other addresses.
     expect_folds(u("/x?utm_source=mail"), u("/x"), folds = FALSE)
     expect_folds(u("/x#top"), u("/x"), folds = FALSE)
