@@ -93,7 +93,8 @@
 #' @noRd
 .is_same_address <- function(urls, page) {
   same <- !is.na(urls) & urls == page
-  rest <- which(!same & !is.na(page) & !grepl("#", urls, useBytes = TRUE))
+  fragment <- grepl("#", urls, fixed = TRUE, useBytes = TRUE)
+  rest <- which(!same & !is.na(page) & !fragment)
   whole <- .page_naming(TRUE, list(
     query_handling = "keep", empty_param_handling = "keep"
   ))
