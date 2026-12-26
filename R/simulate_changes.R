@@ -19,7 +19,8 @@
 #'   one with the most links.
 #'   Default \code{NULL}.
 #' @param remove_links_df Optional data frame of links to remove. Matching is
-#'   by \code{from} and \code{to}, its two columns. Default \code{NULL}.
+#'   by \code{from} and \code{to}, its two columns, with the address that is
+#'   in the link, not the page that it redirects to. Default \code{NULL}.
 #'
 #'   Every changeset URL (link endpoints, redirect sources and targets,
 #'   \code{remove_urls}) is matched on the node identity \code{pagerank()}
@@ -30,7 +31,9 @@
 #'
 #'   A warning lists unmatched \code{remove_urls} entries and
 #'   \code{redirect_urls_df} sources once per node, using the first spelling.
-#'   This warning is independent of \code{on_unknown_target}. The manifest
+#'   Others name links in \code{remove_links_df} that no link matches, and
+#'   links in \code{add_links_df} that the proposed model leaves out, and why.
+#'   These warnings are independent of \code{on_unknown_target}. The manifest
 #'   still records the requested changes.
 #' @param redirect_urls_df Optional two-column \code{from}/\code{to} data frame
 #'   of URL-level redirects to model. Each row retires the \code{from} URL and
@@ -51,7 +54,8 @@
 #'   pages still point at it -- but now they flow into a dead page: authority
 #'   arrives and \strong{evaporates} to the shared waste sink rather than
 #'   redistributing across the site (dangle) or self-amplifying (self-loop). The
-#'   page's own outbound links are dropped. The node stays in the output holding
+#'   page's own outbound links are dropped, and so are a redirect and a
+#'   canonical of it. The node stays in the output holding
 #'   the mass it absorbed once, flagged \code{"removed-dead"} in
 #'   \code{node_status} so its residual score is never misread as earned
 #'   authority. Under the hood this forces a \code{status_df} entry (HTTP
@@ -67,8 +71,7 @@
 #'   sources. The proposed model drops all redirects from each matching
 #'   source, using \code{clean_urls} and \code{rurl_params} for
 #'   matching. Links and HTTP status stay unchanged. To replace a redirect
-#'   with a 404, also pass the source to \code{remove_urls}. This fails if
-#'   a canonical would send that page to another URL. To repoint a redirect,
+#'   with a 404, pass the source to \code{remove_urls}. To repoint a redirect,
 #'   use \code{redirect_urls_df} alone. Asking to remove and set a redirect
 #'   for the same node is an error. Missing values are ignored. A warning
 #'   lists sources with no baseline redirect, even for known pages.
@@ -91,10 +94,11 @@
 #'   percentage changes, and rank changes between baseline and proposed) with an
 #'   added \code{node_status} column: \code{"normal"} for a node present and
 #'   live in both models, \code{"new-target"} for a node introduced by the
-#'   changeset (present in the proposed model, absent from the baseline), or
-#'   \code{"removed-dead"} for a node retired via \code{remove_urls} (its
-#'   proposed score is residual absorbed mass on the way to the waste sink, not
-#'   earned authority).
+#'   changeset (present in the proposed model, absent from the baseline),
+#'   \code{"gone"} for a node that only the baseline has, as when it redirects
+#'   now or no link touches it any more, or \code{"removed-dead"} for a node
+#'   retired via \code{remove_urls} (its proposed score is residual absorbed
+#'   mass on the way to the waste sink, not earned authority).
 #'
 #'   \code{node_status} describes a node's \emph{role in this before/after
 #'   comparison}, which is a different axis from the \code{page_state} column
@@ -262,19 +266,33 @@ simulate_changes <- function(edge_list_df,
     )
   }
 
+  # The pages of the links, only taken when needed: a large crawl takes a while.
+  delayedAssign("crawled", keys$pairs(edge_list_df))
+  once <- .show_notes_once()
+  ready <- once(.prepare_run(baseline, every_rule = TRUE))
+
   # --- Unknown-target handling (warn / error / allow) ---
   unknown_targets <- .simulate_unknown_targets(
-    edge_list_df, redirect_urls_df, add_links_df, keys
+    redirect_urls_df, add_links_df, crawled, ready$prepared$graph, keys$page
   )
   .handle_unknown_targets(unknown_targets, on_unknown_target)
+  .warn_unmatched_links(
+    remove_links_df, crawled, ready$prepared$folding$fold_map, keys
+  )
 
   # --- Build the proposed graph (order: redirect -> remove -> add links) ---
   proposed_edges <- .build_proposed_edges(
     edge_list_df, add_links_df, remove_links_df, redirect_source_keys,
-    keys$page
+    crawled, keys
   )
-  proposed_redirects <- .build_proposed_redirects(
-    removal$remaining, redirect_urls_df, keys$page
+  # A page that is gone, or that redirects now, has no canonical any more, and
+  # one that is gone doesn't redirect either.
+  proposed_redirects <- .drop_rules_from(
+    .build_proposed_redirects(removal$remaining, redirect_urls_df, keys$page),
+    remove_keys, keys$page
+  )
+  proposed_canonicals <- .drop_rules_from(
+    baseline_canonicals, c(remove_keys, redirect_source_keys), keys$page
   )
 
   # --- Recompute both models ---
@@ -282,32 +300,33 @@ simulate_changes <- function(edge_list_df,
   # removed URLs to 404 so pagerank()'s waste-sink mechanism strips their
   # outedges and evaporates their inbound authority (the first consumer of the
   # PAGE-qzskzcfd dead-class mechanism). Removal affects the proposed model.
-  once <- .show_notes_once()
-  pr_baseline <- once(.run_pagerank(baseline, every_rule = TRUE))
-  if (length(removal$removed) && length(remove_keys)) {
-    .check_redirect_removal_404(removal$removed, remove_keys, keys)
-  }
+  pr_baseline <- once(baseline$score(ready$prepared, ready$algo))
   proposed <- do.call(.bind_pagerank, baseline_args)
   proposed$frame$edge_list_df <- proposed_edges
   proposed$frame$redirects_df <- proposed_redirects
-  proposed$frame$canonicals_df <- baseline_canonicals
+  proposed$frame$canonicals_df <- proposed_canonicals
   .apply_removed_status(proposed$frame, remove_urls, remove_keys, keys$page)
   # A change can take the last link of a crawled page.
   also_crawled <- c(
     as.character(edge_list_df[["from"]]), as.character(edge_list_df[["to"]]),
     as.character(redirect_urls_df[["to"]])
   )
-  pr_proposed <- once(.run_pagerank(
+  ready <- once(.prepare_run(
     proposed, also_crawled = also_crawled, every_rule = TRUE
   ))
+  .warn_unscored_links(add_links_df, ready$prepared)
+  pr_proposed <- once(proposed$score(ready$prepared, ready$algo))
 
   # --- Assemble output ---
+  # `...` can name the two columns.
+  cols <- names(pr_baseline)
   result <- compare_pagerank(
-    pr_baseline, pr_proposed,
+    pr_baseline, pr_proposed, node_col = cols[1L], pr_col = cols[2L],
     label_a = label_baseline, label_b = label_proposed
   )
   result <- .attach_node_status(
-    result, label_baseline, label_proposed, remove_keys
+    result, paste0(cols[2L], "_", c(label_baseline, label_proposed)),
+    remove_keys
   )
 
   attr(result, "proposed") <- pr_proposed
@@ -319,7 +338,10 @@ simulate_changes <- function(edge_list_df,
   attr(result, "manifest") <- manifest
   .warn_missing_sources(
     result, remove_keys, redirect_sources, redirect_source_keys,
-    edge_list_df, proposed_edges, proposed_redirects, keys
+    crawled, proposed_edges, keys, folds = list(
+      before = list(baseline_redirects, baseline_canonicals),
+      after = list(proposed_redirects, proposed_canonicals)
+    )
   )
   result
 }
@@ -329,21 +351,20 @@ simulate_changes <- function(edge_list_df,
 # A missing output row alone is inconclusive: a fold or filter can hide a
 # genuine endpoint. Only clean the inputs again for unresolved sources.
 .warn_missing_sources <- function(result, remove_keys, redirect_sources,
-                                  redirect_keys, edges, proposed_edges,
-                                  redirects, keys) {
+                                  redirect_keys, crawled, proposed_edges,
+                                  keys, folds) {
   manifest <- attr(result, "manifest")
   missing_remove <- !duplicated(remove_keys) &
-    !remove_keys %in% result$node_name
-  missing_redirect <- !redirect_keys %in% result$node_name
+    !remove_keys %in% result[[1L]]
+  missing_redirect <- !redirect_keys %in% result[[1L]]
   if (!any(missing_remove) && !any(missing_redirect)) {
     return(invisible(NULL))
   }
 
-  endpoints <- function(df) {
-    keys$page(unique(c(as.character(df[["from"]]), as.character(df[["to"]]))))
-  }
-  crawled <- endpoints(edges)
-  proposed <- endpoints(proposed_edges)
+  crawled <- unique(unlist(crawled))
+  proposed <- keys$page(unique(c(
+    as.character(proposed_edges[["from"]]), as.character(proposed_edges[["to"]])
+  )))
   linked <- c(crawled, proposed)
   missing_remove <- missing_remove & !remove_keys %in% linked
   missing_redirect <- missing_redirect & !redirect_keys %in% linked
@@ -352,9 +373,7 @@ simulate_changes <- function(edge_list_df,
   # Its intermediate targets can also feed a redirect without a direct edge.
   if (any(missing_remove) || any(missing_redirect)) {
     targets <- keys$page(manifest$redirects_applied[["to"]])
-    inputs <- .simulate_fold_inputs(
-      crawled, proposed, targets, redirects, keys
-    )
+    inputs <- .simulate_fold_inputs(crawled, proposed, targets, folds, keys)
     missing_remove <- missing_remove & !remove_keys %in% inputs$nodes
     missing_redirect <- missing_redirect & !redirect_keys %in% inputs$sources
   }
@@ -383,24 +402,24 @@ simulate_changes <- function(edge_list_df,
 #' can start from any of them, also on the way of a prior that is not injected.
 #' @param crawled,proposed The pages on links before and after the change.
 #' @param targets The pages that the redirects of the change lead to.
-#' @param redirects The redirects after the change.
+#' @param folds The redirects and the canonicals, `before` and `after` the
+#'   change.
 #' @param keys From `.simulate_identity()`.
 #' @return A list: `nodes`, the pages that can be in a graph, and `sources`,
 #'   those a redirect can start from.
 #' @noRd
-.simulate_fold_inputs <- function(crawled, proposed, targets, redirects,
-                                  keys) {
+.simulate_fold_inputs <- function(crawled, proposed, targets, folds, keys) {
   rules <- keys$fold_rules()
-  canonicals <- keys$pairs(keys$setting("canonicals_df"))
-  fold_for <- function(crawled, redirects) {
-    fold <- .compose_fold_map(keys$pairs(redirects), canonicals, rules = rules)
+  fold_for <- function(crawled, tables) {
+    tables <- lapply(tables, keys$pairs)
+    fold <- .compose_fold_map(tables[[1L]], tables[[2L]], rules = rules)
     done <- .classify_oos_folds(fold, crawled, rules)$fold_map
     fold$signal <- fold$signal[names(fold$map) %in% names(done)]
     fold$map <- done
     fold
   }
-  before <- fold_for(crawled, keys$setting("redirects_df"))
-  after <- fold_for(c(crawled, proposed, targets), redirects)
+  before <- fold_for(crawled, folds$before)
+  after <- fold_for(c(crawled, proposed, targets), folds$after)
   prior <- keys$setting("prior_df")
   prior_urls <- keys$page(prior[["url"]])
 
@@ -417,6 +436,18 @@ simulate_changes <- function(edge_list_df,
       .hops_taken(after, c(proposed, prior_urls))$to
     )
   )
+}
+
+
+#' Leave out the redirects or canonicals of some pages
+#' @param rules A table with a `from` column, or `NULL`.
+#' @param pages Page names.
+#' @noRd
+.drop_rules_from <- function(rules, pages, page_key) {
+  if (length(pages) == 0L || !.df_has_rows(rules)) {
+    return(rules)
+  }
+  rules[!(page_key(rules[["from"]]) %in% pages), , drop = FALSE]
 }
 
 
@@ -580,24 +611,144 @@ simulate_changes <- function(edge_list_df,
 #' Redirect / link targets that are not yet nodes in the current graph
 #'
 #' Compares node keys and returns the first raw spelling of each unknown node.
+#' @param crawled The pages of the links, from `keys$pairs()`.
+#' @param graph The graph of the baseline, from `.prepare_run()`. A redirect
+#'   can lead to a page there that no link names.
 #' @noRd
-.simulate_unknown_targets <- function(edge_list_df, redirect_urls_df,
-                                      add_links_df, keys) {
+.simulate_unknown_targets <- function(redirect_urls_df, add_links_df, crawled,
+                                      graph, page_key) {
   targets <- c(
     as.character(redirect_urls_df[["to"]]), as.character(add_links_df[["to"]])
   )
-  target_keys <- keys$page(targets)
+  target_keys <- page_key(targets)
   present <- !is.na(targets)
   targets <- targets[present]
   target_keys <- target_keys[present]
   if (length(targets) == 0) {
     return(character(0))
   }
-  known_nodes <- unique(keys$page(c(
-    as.character(edge_list_df[["from"]]),
-    as.character(edge_list_df[["to"]])
-  )))
-  targets[!duplicated(target_keys) & !(target_keys %in% known_nodes)]
+  known <- c(unlist(crawled), graph$vertices_df[[graph$node_col]])
+  targets[!duplicated(target_keys) & !(target_keys %in% known)]
+}
+
+
+#' Warn about the links to remove that no link of the crawl matches
+#'
+#' The results name the page behind a redirect, and the crawl the address in the
+#' link. So a link that would match behind redirects gets a hint.
+#' @param crawled The pages of the links, from `keys$pairs()`.
+#' @param map The fold map of the baseline.
+#' @noRd
+.warn_unmatched_links <- function(remove_links_df, crawled, map, keys) {
+  if (!.df_has_rows(remove_links_df)) {
+    return(invisible(NULL))
+  }
+  pair_of <- function(pages, map = NULL) {
+    paste(
+      .apply_fold_map(pages$from, map), .apply_fold_map(pages$to, map),
+      sep = "\t"
+    )
+  }
+  given <- keys$pairs(remove_links_df)
+  missing <- which(!(pair_of(given) %in% pair_of(crawled)))
+  if (length(missing) == 0L) {
+    return(invisible(NULL))
+  }
+  behind <- pair_of(given, map)[missing] %in% pair_of(crawled, map)
+  warning(
+    "Found no matching link for `remove_links_df`: ",
+    .show_links(remove_links_df[missing, , drop = FALSE]), ".",
+    if (any(behind)) {
+      paste(
+        " Give the address in the link, not the page that it redirects to or",
+        "that its canonical names."
+      )
+    },
+    call. = FALSE
+  )
+}
+
+
+#' Warn about the added links that the proposed model leaves out
+#' @param prepared From `.prepare_run()`, for the proposed model.
+#' @noRd
+.warn_unscored_links <- function(add_links_df, prepared) {
+  if (!.df_has_rows(add_links_df)) {
+    return(invisible(NULL))
+  }
+  pages <- list2DF(lapply(
+    add_links_df[c("from", "to")], .fold_prior_urls, prepared$folding
+  ))
+  scored <- prepared$graph$edge_list_df
+  left_out <- which(!(
+    paste(pages$from, pages$to, sep = "\t") %in%
+      paste(scored$from, scored$to, sep = "\t")
+  ))
+  why <- .why_unscored(
+    add_links_df[left_out, , drop = FALSE], pages[left_out, , drop = FALSE],
+    prepared
+  )
+  found <- vapply(unique(why[!is.na(why)]), function(reason) {
+    links <- add_links_df[left_out[why %in% reason], , drop = FALSE]
+    paste0(.show_links(links), " (", reason, ")")
+  }, "")
+  if (length(found) > 0L) {
+    warning(
+      "The proposed model leaves out links of `add_links_df`: ",
+      paste(found, collapse = "; "), ".",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
+
+#' Say why links are not in the graph
+#' @param links Rows of `add_links_df`.
+#' @param pages Their `from` and `to` as page names, folded.
+#' @inheritParams .warn_unscored_links
+#' @return A reason per link, `NA` for one whose score goes to a sink instead.
+#' @noRd
+.why_unscored <- function(links, pages, prepared) {
+  config <- prepared$config
+  states <- prepared$states
+  # The page that the walk leaves, and the one it goes to.
+  walk <- if (config$reverse) pages[c("to", "from")] else pages
+  leaving <- prepared$folding$leaving
+
+  # Of several reasons the last one here counts.
+  why <- rep("outside the domains or hosts to keep", nrow(links))
+  why[walk[[2L]] %in% leaving] <- NA
+  nofollow <- .nofollow_flag(links, config$nofollow_col)
+  if (config$nofollow_action != "keep" && any(nofollow)) {
+    why[nofollow] <-
+      if (config$nofollow_action == "drop") "a nofollow link" else NA
+  }
+  why[which(pages$from == pages$to)] <- "from a page to itself"
+  why[walk[[1L]] %in% leaving] <- "from a page that redirects out of the crawl"
+  why[walk[[1L]] %in% unlist(states[c(
+    "noindex_urls", "robots_blocked_urls", "status_dead_urls"
+  )])] <- "from a page that is noindex, blocked or dead"
+  why[is.na(pages$from) | is.na(pages$to)] <- "without both pages"
+
+  accepted <- config$placement$accepted_placements
+  if (!is.null(accepted)) {
+    column <- config$placement$placement_col
+    region <- links[[column]]
+    if (is.null(region)) region <- rep(NA, nrow(links))
+    region <- .pr_ascii_lower(trimws(as.character(region)))
+    why[!(region %in% accepted)] <- sprintf(
+      "in no accepted region; name it in the column `%s`", column
+    )
+  }
+  why
+}
+
+
+#' Write out links as given: a -> b, c -> d
+#' @noRd
+.show_links <- function(links) {
+  toString(paste(links[["from"]], "->", links[["to"]]))
 }
 
 
@@ -626,24 +777,20 @@ simulate_changes <- function(edge_list_df,
 #' edge list's full schema so weighted / annotated columns survive). Matching is
 #' on node keys (`page_key()`), so a source or pair spelled differently from
 #' its cleaned form still matches; the rows kept are the raw input rows.
+#' @param crawled The pages of the links, from `keys$pairs()`.
 #' @noRd
 .build_proposed_edges <- function(edge_list_df, add_links_df, remove_links_df,
-                                  redirect_source_keys, page_key) {
-  proposed_edges <- edge_list_df
-
+                                  redirect_source_keys, crawled, keys) {
+  page_key <- keys$page
+  gone <- logical(nrow(edge_list_df))
   if (length(redirect_source_keys) > 0) {
-    from_keys <- page_key(proposed_edges[["from"]])
-    keep <- !(from_keys %in% redirect_source_keys)
-    proposed_edges <- proposed_edges[keep, , drop = FALSE]
+    gone <- crawled$from %in% redirect_source_keys
   }
-
-  if (!is.null(remove_links_df) && nrow(remove_links_df) > 0) {
-    pair_key <- function(df) {
-      paste(page_key(df[["from"]]), page_key(df[["to"]]), sep = "\t")
-    }
-    retired <- pair_key(proposed_edges) %in% pair_key(remove_links_df)
-    proposed_edges <- proposed_edges[!retired, , drop = FALSE]
+  if (.df_has_rows(remove_links_df)) {
+    pair_key <- function(pages) paste(pages$from, pages$to, sep = "\t")
+    gone <- gone | pair_key(crawled) %in% pair_key(keys$pairs(remove_links_df))
   }
+  proposed_edges <- edge_list_df[!gone, , drop = FALSE]
 
   if (!is.null(add_links_df) && nrow(add_links_df) > 0) {
     add_links_df[["from"]] <- .as_crawled(
@@ -736,20 +883,21 @@ simulate_changes <- function(edge_list_df,
 #' residual absorbed mass en route to the waste sink, not earned authority). A
 #' node absent from the baseline but present in the proposed model is a
 #' `new-target` (a page the changeset introduced, carrying inbound authority it
-#' did not earn in the baseline); every other node is `normal`. `removed-dead`
-#' is assigned last so it wins for a URL that is somehow both. `remove_keys` are
-#' the removed URLs as node keys, matched against the scored `node_name`s.
+#' did not earn in the baseline), and one that only the baseline has is `gone`;
+#' every other node is `normal`. `removed-dead` is assigned last so it wins for
+#' a URL that is somehow both. `remove_keys` are the removed URLs as node keys,
+#' matched against the scored nodes.
+#' @param score_cols The score columns of the baseline and the proposed model.
 #' @noRd
-.attach_node_status <- function(result, label_baseline, label_proposed,
+.attach_node_status <- function(result, score_cols,
                                 remove_keys = character(0)) {
-  base_col <- paste0("pagerank_", label_baseline)
-  prop_col <- paste0("pagerank_", label_proposed)
+  before <- !is.na(result[[score_cols[1L]]])
+  after <- !is.na(result[[score_cols[2L]]])
   status <- rep("normal", nrow(result))
-  is_new <- is.na(result[[base_col]]) & !is.na(result[[prop_col]])
-  status[is_new] <- "new-target"
+  status[!before & after] <- "new-target"
+  status[before & !after] <- "gone"
   if (length(remove_keys) > 0) {
-    status[as.character(result[["node_name"]]) %in% remove_keys] <-
-      "removed-dead"
+    status[as.character(result[[1L]]) %in% remove_keys] <- "removed-dead"
   }
   result$node_status <- status
   result

@@ -24,6 +24,8 @@
 #'   * `states`: what `.attach_page_state()` and `.strip_internal_nodes()`
 #'     read (`indexability_df`, `status_df`, `noindex_urls`,
 #'     `robots_blocked_urls`, `status_dead_urls`, `robots_blocked_action`).
+#'   * `folding`: how a URL gets its page here, for `.fold_prior_urls()`, and
+#'     the pages that have left the crawl (`leaving`).
 #'   * `audit`: the arguments of [new_transition_audit()] known by now.
 #'   * `config` and `preset`: the settings that object records.
 #' @keywords internal
@@ -73,6 +75,7 @@
     damping = inputs$damping,
     sinks = built$sinks,
     states = built$states,
+    folding = built$folding,
     audit = built$audit,
     config = built$config,
     preset = inputs$preset
@@ -297,7 +300,8 @@
   # synthetic sink / robots self-loop nodes) is kept, and the pages of
   # inject_urls join as isolates when they are no vertex yet.
   folding <- list(
-    naming = .prep$naming, fold_map = .fold$fold_map
+    naming = .prep$naming, fold_map = .fold$fold_map,
+    leaving = .fold$leak_sources
   )
   inject_pages <- if (!is.null(inject_urls)) {
     .fold_prior_urls(inject_urls, folding)

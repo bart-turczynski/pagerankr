@@ -57,6 +57,8 @@
 
 * `out_of_scope = "leak"` in `fold_rules()` now leaks each link into a page that redirects out of the crawl, and `"keep"`, as in `preset = "raw"`, follows redirects between crawled pages (#74).
 * A CSV file that can't be read whole now stops with the line at fault: text that isn't UTF-8, a stray quotation mark, a row too long or short. Rows went missing (#75).
+* `simulate_changes()` now models the removal of a page with a canonical or redirect, and warns about links it can't add or find. Those changes did nothing, without a word (#77).
+* In `simulate_changes()`, `node_status` is `"gone"` for a page that only the baseline has, such as a retired one. It was `"normal"` (#77).
 * `duplicate_edge_policy = "count_instances"` now stops on a missing or negative weight, as `"collapse"` does. It counted a missing one as 0, also for links added in `simulate_changes()` (#76).
 * Weights and counts of the class `integer64`, as from `data.table` or `bigrquery`, now score like other numbers. They gave `NaN`. `aggregate_edges()` keeps dates (#76).
 * Weights are checked per page that the walk leaves, so also in `cheirank()`. `weight_expected_total` no longer stops on the links that `pagerank()` adds for noindex pages (#76).

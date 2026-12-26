@@ -569,9 +569,9 @@ impact_redirect <- simulate_changes(
 print(impact_redirect)
 ```
 
-The output carries a `node_status` column (`"normal"`, or `"new-target"` for a
-page the changeset introduces) and a change manifest attribute describing what
-was applied:
+The output carries a `node_status` column (`"normal"`, `"new-target"` for a page
+the changeset introduces, or `"gone"` for one that it takes out, such as
+`OldPage` here) and a change manifest attribute describing what was applied:
 
 ```{r simulate_redirect_manifest}
 attr(impact_redirect, "manifest")$redirects_applied

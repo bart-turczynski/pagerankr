@@ -702,7 +702,7 @@ describe("simulate_changes reproduces standalone pagerank() runs", {
       a_row <- result[result$node_name == sim_u("a"), ]
       expect_true(is.na(a_row$pagerank_proposed))
       expect_true(is.na(a_row$rank_proposed))
-      expect_equal(a_row$node_status, "normal")
+      expect_equal(a_row$node_status, "gone")
       expect_equal(attr(result, "summary")$nodes_lost, 1L)
       expect_equal(attr(result, "summary")$nodes_gained, 0L)
       expect_mass_closes(after)
@@ -828,7 +828,10 @@ describe("simulate_changes edge inputs", {
     rm_df <- data.frame(
       from = sim_u(c("", "ghost")), to = sim_u(c("b", "a"))
     )
-    result <- sim_run(TRUE, remove_links_df = rm_df)
+    expect_warning(
+      result <- sim_run(TRUE, remove_links_df = rm_df),
+      "matching link for `remove_links_df`: https://example.com/ghost -> "
+    )
     expect_equal(attr(result, "manifest")$links_removed, 2L)
   })
 
@@ -1219,8 +1222,9 @@ describe("simulate_changes changeset identity under URL cleaning", {
   it("ignores a NA target instead of reporting it unknown", {
     add <- data.frame(from = sim_u("c"), to = NA_character_)
     redir <- data.frame(from = sim_u("d"), to = NA_character_)
-    expect_no_warning(
-      result <- sim_run(TRUE, add_links_df = add, on_unknown_target = "error")
+    expect_warning(
+      result <- sim_run(TRUE, add_links_df = add, on_unknown_target = "error"),
+      "c -> NA (without both pages)", fixed = TRUE
     )
     expect_length(attr(result, "manifest")$unknown_targets, 0L)
     expect_no_warning(

@@ -4,6 +4,8 @@
 #   run <- do.call(.bind_pagerank, args)   # which argument has which value
 #   .run_pagerank(run, shared)             # settle, prepare, score
 #
+# or, to look at the graph as well, .prepare_run(run) and then run$score().
+#
 # pagerank() takes the same steps with nothing shared. Every run binds and
 # settles its own arguments, so it stops, warns and scores as its own
 # pagerank() call would. Runs with the same graph prepare it once: `shared`
@@ -36,17 +38,29 @@ formals(.bind_pagerank) <- formals(pagerank)
 #' Settle, prepare and score one bound call.
 #' @param run From `.bind_pagerank()`.
 #' @param shared From `.new_shared_graph()`, or `NULL` to share nothing.
-#' @param also_crawled,every_rule See `.prepare_graph()`.
 #' @return The `pagerank()` result.
 #' @keywords internal
 #' @noRd
-.run_pagerank <- function(run, shared = NULL, also_crawled = NULL,
-                          every_rule = FALSE) {
+.run_pagerank <- function(run, shared = NULL) {
   force(run) # its errors come before those of settling
+  ready <- .prepare_run(run, shared)
+  run$score(ready$prepared, ready$algo)
+}
+
+#' Settle and prepare one bound call, all but the scores.
+#' @inheritParams .run_pagerank
+#' @param also_crawled,every_rule See `.prepare_graph()`.
+#' @return A list: `prepared` and `algo` for the `score` of `run`.
+#' @keywords internal
+#' @noRd
+.prepare_run <- function(run, shared = NULL, also_crawled = NULL,
+                         every_rule = FALSE) {
   settled <- .settle_pagerank(run$frame)
   settled$inputs["also_crawled"] <- list(also_crawled)
   settled$inputs$every_rule <- every_rule
-  run$score(.pagerank_prepare(settled$inputs, shared), settled$algo)
+  list(
+    prepared = .pagerank_prepare(settled$inputs, shared), algo = settled$algo
+  )
 }
 
 #' Match and validate the arguments of one bound call.

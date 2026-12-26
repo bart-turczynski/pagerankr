@@ -441,8 +441,8 @@
 #'   }
 #'   `page_state` is the page's *health* state; the `node_status` column
 #'   returned by [simulate_changes()] is a distinct axis — a node's *role in a
-#'   before/after comparison* (`normal` / `new-target` / `removed-dead`) — not a
-#'   second name for the same thing.
+#'   before/after comparison* (`normal` / `new-target` / `gone` /
+#'   `removed-dead`) — not a second name for the same thing.
 #'
 #'   The data frame additionally carries a `"transition_audit"` attribute (a
 #'   [transition_audit] object) recording how the transition graph was built:

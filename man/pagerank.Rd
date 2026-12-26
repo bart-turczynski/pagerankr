@@ -278,8 +278,8 @@ sink, so its \code{wasted_mass} is \code{0}.}
 }
 \code{page_state} is the page's \emph{health} state; the \code{node_status} column
 returned by \code{\link[=simulate_changes]{simulate_changes()}} is a distinct axis — a node's \emph{role in a
-before/after comparison} (\code{normal} / \code{new-target} / \code{removed-dead}) — not a
-second name for the same thing.
+before/after comparison} (\code{normal} / \code{new-target} / \code{gone} /
+\code{removed-dead}) — not a second name for the same thing.
 
 The data frame additionally carries a \code{"transition_audit"} attribute (a
 \link{transition_audit} object) recording how the transition graph was built:

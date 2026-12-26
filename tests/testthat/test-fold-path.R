@@ -377,7 +377,11 @@ describe("those who read the way of a fold (#43)", {
       )
     }
     missing <- "Found no matching node for `remove_urls`: https://example.com/y"
-    expect_warning(run(), missing, fixed = TRUE)
+    # Without its redirect, y is where the links to x end.
+    expect_no_warning(result <- run())
+    expect_identical(
+      result$node_status[result$node_name == url("y")], "removed-dead"
+    )
     expect_warning(run(redirect_urls_df = urls("x>p")), missing, fixed = TRUE)
     expect_warning(run(remove_redirects = url("x")), missing, fixed = TRUE)
   })
@@ -412,11 +416,12 @@ describe("those who read the way of a fold (#43)", {
         remove_redirects = url("x"), remove_urls = url("x")
       )
     }
-    result <- run(urls("q>x", "x>q"))
-    expect_identical(
-      result$node_status[result$node_name == url("x")], "removed-dead"
-    )
-    expect_error(run(urls("x>q")), "Remove the conflicting canonical")
+    for (canonicals in list(urls("q>x", "x>q"), urls("x>q"))) {
+      result <- run(canonicals)
+      expect_identical(
+        result$node_status[result$node_name == url("x")], "removed-dead"
+      )
+    }
   })
 
   it("simulate_changes() knows a page that only the old graph has", {
