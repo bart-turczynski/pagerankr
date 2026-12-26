@@ -1,12 +1,12 @@
 #!/usr/bin/env Rscript
 # pagerankr command-line entry point. Scores an edge-list CSV, or compares two
-# score files; see ?pagerankr::cli. Locate this script with
+# score files; see ?pagerankr::pagerankr_cli. Locate this script with
 # system.file("exec", "pagerankr", package = "pagerankr").
 #
 # Exit status: 0 on success, 2 on a usage error, 1 on any other error.
 status <- tryCatch(
   {
-    pagerankr::cli()
+    pagerankr::pagerankr_cli()
     0L
   },
   pagerankr_cli_usage = function(e) {

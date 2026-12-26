@@ -45,7 +45,7 @@
 * `compute_exit_pagerank()` models the probability of leaving each page and uses entrance counts to distribute new visits (#13).
 * `compute_browserank()` estimates the share of browsing time on each page from weighted transitions, exit probabilities and mean time per visit (#14).
 * `choice_sets()` keeps all displayed links, checks their count per impression and marks the selected link or exit, including impressions without clicks (#5).
-* New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
+* New `pagerankr_cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
 * A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `fold_rules(out_of_scope = "keep")` keeps the crawled URLs (#53).
 * With `prior_df` and no `uniform_share` in `prior_rules()`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
 * `topic_sensitive_pagerank()` counts the seeds of each topic that are not in the link graph, in one message. `prior_rules(verbose = FALSE)` turns it off (#42).
