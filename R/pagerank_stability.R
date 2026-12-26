@@ -78,8 +78,9 @@ pagerank_stability <- function(edge_list_df,
   top_k <- as.integer(top_k)
 
   # The reference must be one of the solved values so it can serve as baseline.
-  # `damping` itself is validated inside damping_sensitivity().
-  swept <- sort(unique(c(damping, reference)))
+  .ds_validate(edge_list_df, damping)
+  values <- c(reference, damping)
+  swept <- sort(values[!duplicated(signif(values, 15))])
   sens <- damping_sensitivity(edge_list_df, damping = swept, ...)
   out <- attr(sens, "convergence") # one row per damping factor, ascending
 
@@ -150,7 +151,7 @@ pagerank_stability <- function(edge_list_df,
 .is_valid_top_k <- function(top_k) {
   if (!is.numeric(top_k)) return(FALSE)
   if (length(top_k) != 1) return(FALSE)
-  if (is.na(top_k)) return(FALSE)
+  if (!is.finite(top_k) || top_k > .Machine$integer.max) return(FALSE)
   if (top_k < 1) return(FALSE)
   TRUE
 }

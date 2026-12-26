@@ -77,7 +77,7 @@ auto_grid <- function(...) {
 .auto_grid_options <- function(parameter, values) {
   holds_values <- is.list(values) &&
     !all(vapply(values, function(x) is.list(x) || is.null(x), NA))
-  one <- inherits(values, "pagerank_settings") ||
+  one <- is.null(values) || inherits(values, "pagerank_settings") ||
     !is.null(attr(values, "pr_preset_name")) ||
     (parameter == "rurl_params" && holds_values)
   if (one) list(values) else values

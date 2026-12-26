@@ -73,7 +73,7 @@ pr_top_k_share <- function(x, k = 0.1) {
     )
   }
   n <- length(x)
-  top_count <- max(1L, ceiling(n * k))
+  top_count <- max(1L, ceiling(n * k * (1 - .Machine$double.eps)))
   sorted_x <- sort(x, decreasing = TRUE)
   sum(sorted_x[seq_len(top_count)]) / sum(x)
 }

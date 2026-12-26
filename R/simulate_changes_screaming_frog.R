@@ -87,7 +87,7 @@ simulate_changes_screaming_frog <- function(bundle,
                                             label_baseline = "baseline",
                                             label_proposed = "proposed",
                                             remove_redirects = NULL) {
-  on_unknown_target <- match.arg(on_unknown_target)
+  on_unknown_target <- .match_choice(on_unknown_target)
 
   .sf_check_unknown_args(
     ...names(), simulate_changes_screaming_frog,

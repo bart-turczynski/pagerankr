@@ -37,6 +37,9 @@
 #'   is an error.
 #'
 #' @details
+#' On a two-page graph, igraph can rank the hubs in the wrong order,
+#' even with different weights on the two links. Check the weights directly.
+#'
 #' ## Matrix formulation
 #'
 #' Let \eqn{A} be the adjacency matrix of the directed graph (\eqn{A_{ij} = 1}
@@ -103,7 +106,7 @@ compute_hits <- function(edge_list_df,
     ...names(), character(0),
     suggest = names(formals(compute_hits)), exact = "options"
   )
-  weight_validation <- match.arg(weight_validation)
+  weight_validation <- .match_choice(weight_validation)
 
   # --- Input validation (mirrors compute_pagerank) ---
   .validate_compute_hits_frames(
@@ -328,7 +331,7 @@ hits <- function(edge_list_df,
   )
 
   # --- Argument matching and validation ---
-  self_loops <- match.arg(self_loops)
+  self_loops <- .match_choice(self_loops)
   duplicate_edge_policy <- .match_duplicate_edge_policy(
     duplicate_edge_policy, weighted = !is.null(weight_col)
   )

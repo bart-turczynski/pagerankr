@@ -15,7 +15,8 @@ filter_links_by_domain(
   drop_third_party = TRUE,
   return_report = FALSE,
   psl_section = c("all", "icann", "private"),
-  rurl_params = list()
+  rurl_params = list(),
+  ...
 )
 }
 \arguments{
@@ -64,6 +65,8 @@ see \code{\link[=canonical_profile]{canonical_profile()}}), \code{www_handling},
 \code{case_handling}, and \code{protocol_handling}. Registrable-domain matching is
 encoding-independent.
 When called from \code{\link[=pagerank]{pagerank()}}, this is forwarded automatically.}
+
+\item{...}{Not used. Old argument names give their replacements.}
 }
 \value{
 If \code{return_report = FALSE} (default), the filtered data frame

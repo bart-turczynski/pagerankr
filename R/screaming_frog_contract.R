@@ -185,7 +185,7 @@ sf_contract <- function() {
 }
 
 .sf_schema <- function(export_kind) {
-  export_kind <- match.arg(export_kind, sf_contract()$export_kinds)
+  export_kind <- .match_choice(export_kind, sf_contract()$export_kinds)
   if (identical(export_kind, "internal_all")) {
     sf_contract()$internal
   } else {
@@ -252,7 +252,7 @@ sf_contract <- function() {
       call. = FALSE
     )
   }
-  schema$order[schema$order %in% unique(fields)]
+  schema$order[schema$order %in% c(schema$required, fields)]
 }
 
 #' @noRd
@@ -310,6 +310,9 @@ sf_contract <- function() {
       out[[field]] <- as.character(out[[field]])
     }
     if (is.character(out[[field]])) {
+      if (!all(validUTF8(out[[field]]))) {
+        stop("Invalid UTF-8 in column `", field, "`.", call. = FALSE)
+      }
       out[[field]] <- trimws(out[[field]])
       out[[field]][out[[field]] == ""] <- NA_character_
     }
@@ -358,7 +361,7 @@ sf_contract <- function() {
 #' names(out)
 #' attr(out, "sf_schema")$export_kind
 sf_read_input <- function(x, export_kind, fields = NULL) {
-  export_kind <- match.arg(export_kind, sf_contract()$export_kinds)
+  export_kind <- .match_choice(export_kind, sf_contract()$export_kinds)
   schema <- .sf_schema(export_kind)
 
   fields <- .sf_validate_fields(fields, schema, export_kind)

@@ -189,13 +189,15 @@ smooth_transitions <- function(empirical_df,
   )
 
   # --- Normalize both inputs to from/to/value triples (NA-dropped, summed) ---
-  emp <- .collapse_edge_values(
-    empirical_df, from_col, to_col, empirical_df[[count_col]]
-  )
+  counts <- .plain_number(empirical_df[[count_col]])
+  if (any(!is.finite(counts) | counts < 0)) {
+    stop("`count_col` must hold finite non-negative counts.", call. = FALSE)
+  }
+  emp <- .collapse_edge_values(empirical_df, from_col, to_col, counts)
   if (is.null(structural_weight_col)) {
     struct_vals <- rep(1, nrow(structural_df))
   } else {
-    struct_vals <- structural_df[[structural_weight_col]]
+    struct_vals <- .plain_number(structural_df[[structural_weight_col]])
   }
   struct <- .collapse_edge_values(
     structural_df, from_col, to_col, struct_vals

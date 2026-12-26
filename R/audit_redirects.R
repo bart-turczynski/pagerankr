@@ -285,9 +285,6 @@ audit_redirects <- function(redirects_df,
   if (is.null(edge_list_df)) {
     return(NULL)
   }
-  if (nrow(edge_list_df) == 0) {
-    return(NULL)
-  }
   edge_urls <- unique(c(
     as.character(edge_list_df[[edge_from_col]]),
     as.character(edge_list_df[[edge_to_col]])

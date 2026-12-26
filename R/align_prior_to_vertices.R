@@ -113,7 +113,8 @@ align_prior_to_vertices <- function(vertex_names,
                                     verbose = TRUE,
                                     ...) {
   .check_no_dots(...names(), ...length(), "align_prior_to_vertices")
-  transform <- match.arg(transform)
+  transform <- .match_choice(transform)
+  .assert_flag(verbose, "verbose", allow_na = FALSE)
 
   # --- Validation ---
   vertex_names <- as.character(vertex_names)
@@ -164,6 +165,8 @@ align_prior_to_vertices <- function(vertex_names,
 #' @noRd
 .align_validate <- function(prior_df, prior_url_col, prior_weight_col,
                             uniform_share) {
+  .assert_nonempty_string(prior_url_col, "prior_url_col")
+  .assert_nonempty_string(prior_weight_col, "prior_weight_col")
   if (!is.data.frame(prior_df)) {
     stop("`prior_df` must be a data frame.", call. = FALSE)
   }
@@ -199,6 +202,9 @@ align_prior_to_vertices <- function(vertex_names,
   if (nrow(prior_df) > 0) {
     urls <- as.character(prior_df[[prior_url_col]])
     wts <- suppressWarnings(as.numeric(prior_df[[prior_weight_col]]))
+    if (any(is.infinite(wts))) {
+      stop("`prior_df` weights must be finite.", call. = FALSE)
+    }
     keep <- !is.na(urls) & !is.na(wts)
     urls <- urls[keep]
     wts <- wts[keep]
@@ -258,7 +264,12 @@ align_prior_to_vertices <- function(vertex_names,
   authority <- rep(0, n)
   has_auth <- raw > 0
   if (any(has_auth)) {
-    tw <- transform_weights(raw[has_auth], method = transform)
+    values <- raw[has_auth]
+    if (transform %in% c("minmax", "percentile", "zipf", "rank_linear")) {
+      # Equal sums can differ in their last digits with a different row order.
+      values <- signif(values, 12)
+    }
+    tw <- transform_weights(values, method = transform)
     tw[is.na(tw) | tw < 0] <- 0
     authority[has_auth] <- tw
   }

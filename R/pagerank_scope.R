@@ -121,7 +121,7 @@
   }
 
   .apply_url_filters(
-    edge_list_df, "from", "to", filters, url_maps
+    edge_list_df, "from", "to", filters, url_maps, keep_partial = TRUE
   )
 }
 

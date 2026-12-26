@@ -172,8 +172,8 @@ compute_pagerank <- function(edge_list_df,
     ...names(), .igraph_pagerank_free_args,
     suggest = names(formals(compute_pagerank))
   )
-  weight_validation <- match.arg(weight_validation)
-  algo <- match.arg(algo)
+  weight_validation <- .match_choice(weight_validation)
+  algo <- .match_choice(algo)
 
   # --- Convergence-control validation and solver selection ---
   # `eps` / `niter` are friendly aliases for the ARPACK options$tol /
@@ -753,6 +753,8 @@ compute_pagerank <- function(edge_list_df,
 #' @keywords internal
 #' @noRd
 .validate_edge_df <- function(edge_list_df, from_col, to_col) {
+  .assert_nonempty_string(from_col, "from_col")
+  .assert_nonempty_string(to_col, "to_col")
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
@@ -773,6 +775,7 @@ compute_pagerank <- function(edge_list_df,
   if (is.null(vertices_df)) {
     return(invisible(NULL))
   }
+  .assert_nonempty_string(vertex_col_name, "vertex_col_name")
   if (!is.data.frame(vertices_df)) {
     stop("`vertices_df` must be a data frame or NULL.", call. = FALSE)
   }
@@ -789,7 +792,7 @@ compute_pagerank <- function(edge_list_df,
 #' @keywords internal
 #' @noRd
 .assert_nonempty_string <- function(x, name) {
-  if (!is.character(x) || length(x) != 1 || nchar(x) == 0) {
+  if (!is.character(x) || length(x) != 1 || is.na(x) || !nzchar(x)) {
     stop("`", name, "` must be a non-empty character string.", call. = FALSE)
   }
   invisible(NULL)

@@ -131,7 +131,7 @@ ga4_entrance_teleport <- function(entrances_df,
                                   verbose = TRUE,
                                   ...) {
   .check_no_dots(...names(), ...length(), "ga4_entrance_teleport")
-  transform <- match.arg(transform)
+  transform <- .match_choice(transform)
 
   # --- Validation ---
   if (!is.data.frame(entrances_df)) {

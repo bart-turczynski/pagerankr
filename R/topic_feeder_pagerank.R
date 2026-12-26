@@ -158,7 +158,10 @@ topic_feeder_pagerank <- function(edge_list_df,
     )
   )
   audit <- attr(res, "transition_audit")
-  highest_first <- .name_order(-.score_level(res$pagerank), res$node_name)
+  args <- list(...)
+  score <- if (is.null(args$pr_value_col)) "pagerank" else args$pr_value_col
+  node <- if (is.null(args$pr_node_col)) "node_name" else args$pr_node_col
+  highest_first <- .name_order(-.score_level(res[[score]]), res[[node]])
   res <- res[highest_first, , drop = FALSE]
   row.names(res) <- NULL
   attr(res, "transition_audit") <- audit

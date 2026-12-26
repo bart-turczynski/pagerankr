@@ -164,7 +164,7 @@ simulate_changes <- function(edge_list_df,
                              label_baseline = "baseline",
                              label_proposed = "proposed",
                              remove_redirects = NULL) {
-  on_unknown_target <- match.arg(on_unknown_target)
+  on_unknown_target <- .match_choice(on_unknown_target)
 
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)

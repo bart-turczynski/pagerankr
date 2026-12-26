@@ -119,8 +119,8 @@ aggregate_edges <- function(edge_list_df,
                             from_col = "from",
                             to_col = "to") {
   # --- Argument matching and basic validation ---
-  self_loops <- match.arg(self_loops)
-  nofollow_policy <- match.arg(nofollow_policy)
+  self_loops <- .match_choice(self_loops)
+  nofollow_policy <- .match_choice(nofollow_policy)
 
   .validate_aggregate_inputs(edge_list_df, agg, preserve_cols, from_col, to_col)
 

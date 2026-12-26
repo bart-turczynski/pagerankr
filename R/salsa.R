@@ -349,7 +349,7 @@ salsa <- function(edge_list_df,
   )
 
   # --- Argument matching and validation ---
-  self_loops <- match.arg(self_loops)
+  self_loops <- .match_choice(self_loops)
   duplicate_edge_policy <- .match_duplicate_edge_policy(
     duplicate_edge_policy, weighted = FALSE
   )

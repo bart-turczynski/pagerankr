@@ -294,7 +294,7 @@
     naming = .prep$naming,
     status_dead_urls = status_dead_urls,
     nofollow_col = nofollow_col,
-    all_vertex_universe = all_pages,
+    all_vertex_universe = if (drop_isolates_flag) joining else all_pages,
     nofollow_action = nofollow_action,
     waste_sink_name = waste_sink_name,
     used_leak_sink = used_leak_sink,

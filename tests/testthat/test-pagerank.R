@@ -20,32 +20,10 @@ describe("pagerank main wrapper basic functionality", {
     expect_true(all(
       c("node_name", "pagerank") %in% names(pr_full)
     ))
-    if (nrow(pr_full) > 0) {
-      expect_equal(
-        sum(pr_full$pagerank), 1,
-        tolerance = 1e-9
-      )
-    }
-
-    # After cleaning, resolving, and deduplication:
-    # Only C-resolved -> D edge remains.
-    # A becomes isolate and is dropped.
-    expect_true(nrow(pr_full) %in% c(0, 2))
-    if (nrow(pr_full) == 2) {
-      expect_true(
-        "http://c-resolved.com/" %in% pr_full$node_name
-      )
-      expect_true(
-        "http://d.com/" %in% pr_full$node_name
-      )
-      pr_d <- pr_full$pagerank[
-        pr_full$node_name == "http://d.com/"
-      ]
-      pr_c_res <- pr_full$pagerank[
-        pr_full$node_name == "http://c-resolved.com/"
-      ]
-      expect_gt(pr_d, pr_c_res)
-    }
+    expect_identical(
+      pr_full$node_name, c("http://c-resolved.com/", "http://d.com/")
+    )
+    expect_equal(pr_full$pagerank, c(1, 1.85) / 2.85, tolerance = 1e-9)
   })
 
   it("runs correctly with NULL redirects_df", {
@@ -213,14 +191,10 @@ describe("pagerank main wrapper basic functionality", {
   })
 
   it("passes ... (e.g. damping) to compute_pagerank", {
-    edges <- data.frame(
-      from = c("A", "B"), to = c("B", "A")
-    )
-    pr_d70 <- pagerank(edges, damping = 0.70)
-    expect_equal(
-      pr_d70$pagerank, c(0.5, 0.5),
-      tolerance = 1e-9, ignore_attr = TRUE
-    )
+    edges <- data.frame(from = "A", to = "B")
+    pr <- pagerank(edges, damping = 0.70, clean_urls = FALSE)
+    expect_identical(pr$node_name, c("A", "B"))
+    expect_equal(pr$pagerank, c(1, 1.7) / 2.7, tolerance = 1e-9)
   })
 })
 
@@ -245,13 +219,13 @@ describe("pagerank wrapper warnings and errors", {
   })
 
   it("errors on invalid main arguments", {
-    bad_df <- data.frame(f = "a", t = "b")
-    expect_error(pagerank(list()))
-    expect_error(pagerank(bad_df, redirects_df = list()))
-    expect_error(pagerank(bad_df, clean_urls = "true"))
-    expect_error(pagerank(bad_df, rurl_params = "param=val"))
-    expect_error(pagerank(bad_df, self_loops = "maybe"))
-    expect_error(pagerank(bad_df, drop_isolates_flag = 0))
+    e <- data.frame(from = "A", to = "B")
+    expect_error(pagerank(list()), "edge_list_df")
+    expect_error(pagerank(e, redirects_df = list()), "redirects_df")
+    expect_error(pagerank(e, clean_urls = "true"), "clean_urls")
+    expect_error(pagerank(e, rurl_params = "param=val"), "rurl_params")
+    expect_error(pagerank(e, self_loops = "maybe"), "self_loops")
+    expect_error(pagerank(e, drop_isolates_flag = 0), "drop_isolates_flag")
   })
 })
 
@@ -862,8 +836,11 @@ describe("pagerank() keep_domains parameter", {
       )
     )
     pr <- pagerank(edges, keep_domains = "example.com")
-    # Only example.com nodes should appear
-    expect_true(all(grepl("example.com", pr$node_name)))
+    expect_setequal(pr$node_name, edges$from[1:2])
+    edges[4, ] <- list("http://example.com/alone", NA)
+    kept <- pagerank(edges, keep_domains = "example.com",
+                     drop_isolates_flag = FALSE)
+    expect_setequal(kept$node_name, edges$from[c(1, 2, 4)])
   })
 
   it("returns fewer nodes than without filter", {
@@ -873,7 +850,8 @@ describe("pagerank() keep_domains parameter", {
     )
     pr_all <- pagerank(edges)
     pr_filtered <- pagerank(edges, keep_domains = "a.com")
-    expect_lte(nrow(pr_filtered), nrow(pr_all))
+    expect_setequal(pr_all$node_name, edges$from)
+    expect_setequal(pr_filtered$node_name, edges$from[1:2])
   })
 })
 
@@ -890,8 +868,7 @@ describe("pagerank() exclude_domains parameter", {
       )
     )
     pr <- pagerank(edges, exclude_domains = "spam.com")
-    # spam.com nodes should not appear
-    expect_false(any(grepl("spam.com", pr$node_name)))
+    expect_setequal(pr$node_name, edges$from[1:2])
   })
 })
 

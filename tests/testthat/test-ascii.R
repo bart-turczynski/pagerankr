@@ -27,6 +27,10 @@ test_that("Screaming Frog values and hosts survive a Turkish locale", {
     identical(Sys.getlocale("LC_CTYPE"), "tr_TR.UTF-8"),
     "tr_TR.UTF-8 locale not available"
   )
+  idx <- data.frame(url = "B", indexability_status = "NOINDEX")
+  e <- data.frame(from = "A", to = "B")
+  pr <- pagerank(e, clean_urls = FALSE, indexability_df = idx)
+  expect_equal(pr$page_state[pr$node_name == "B"], "noindex")
   expect_identical(.sf_header_key("Link Origin"), "linkorigin")
   expect_identical(
     .sf_parse_allowed(c("DISALLOWED", "ALLOWED")),

@@ -37,7 +37,7 @@ validate_edge_weights <- function(edge_list_df,
                                   expected_total = NULL,
                                   tolerance = sqrt(.Machine$double.eps),
                                   action = c("error", "warning", "none")) {
-  action <- match.arg(action)
+  action <- .match_choice(action)
 
   vew_validate_args(
     edge_list_df, weight_col, from_col, expected_total, tolerance

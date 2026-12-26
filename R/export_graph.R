@@ -95,7 +95,7 @@ export_graph <- function(pagerank_df,
                          pr_score_col = "pagerank",
                          node_attrs = NULL,
                          edge_attrs = NULL) {
-  format <- match.arg(format)
+  format <- .match_choice(format)
 
   .export_validate(
     pagerank_df, edge_list_df, file,

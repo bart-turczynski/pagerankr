@@ -79,6 +79,8 @@ folding, domain filtering, deduplication, and isolate handling identity
 pipeline first.
 }
 \details{
+On a two-page graph, igraph can rank the hubs in the wrong order,
+even with different weights on the two links. Check the weights directly.
 \subsection{Matrix formulation}{
 
 Let \eqn{A} be the adjacency matrix of the directed graph (\eqn{A_{ij} = 1}

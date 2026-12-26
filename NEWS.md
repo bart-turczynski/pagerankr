@@ -56,6 +56,12 @@
 
 ## Bug fixes
 
+* `drop_isolates_flag = TRUE` also drops isolated noindex and dead pages. Set it to `FALSE` to keep known isolates under host and domain filters (#84).
+* `pagerank_grid()` requires distinct model names. `auto_grid()` keeps an explicit `NULL` as one choice (#84).
+* `smooth_transitions()` requires finite nonnegative counts. The minimum weight for min-max scaling must be between zero and one (#84).
+* `sf_read_input()` includes the required columns when you select additional fields (#84).
+* Mixed redirect and canonical loops show each step. The lenient rule leaves loop members in place, and conflict checks compare final destinations (#84).
+
 * `out_of_scope = "leak"` in `fold_rules()` now leaks each link into a page that redirects out of the crawl, and `"keep"`, as in `preset = "raw"`, follows redirects between crawled pages (#74).
 * With `clean_urls = FALSE`, a blank cell in links, redirects or canonicals is now a missing one. It counted as a page without a name, which took a share of the score (#75).
 * A CSV file that can't be read whole now stops with the line at fault: text that isn't UTF-8, a stray quotation mark, a row too long or short. Rows went missing (#75).

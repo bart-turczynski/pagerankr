@@ -346,6 +346,8 @@
   if (length(class_urls) == 0) {
     return(list(edge_list_df = edge_list_df, used_sink = FALSE))
   }
+  # Decide isolation after link filtering, before replacing real outlinks.
+  all_vertex_universe <- union(all_vertex_universe, edge_list_df[["from"]])
   # Strip every outgoing edge from a class member.
   if (nrow(edge_list_df) > 0) {
     from_in_class <- edge_list_df[["from"]] %in% class_urls

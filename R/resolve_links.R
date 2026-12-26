@@ -73,7 +73,7 @@ resolve_links <- function(edge_list_df,
                           rurl_params = list(),
                           ...) {
   .check_no_dots(...names(), ...length(), "resolve_links")
-  self_loops <- match.arg(self_loops)
+  self_loops <- .match_choice(self_loops)
   .resolve_fold_rules(
     fold_rules, "resolve_links", redirects_df,
     unused = .canonical_fold_rules
@@ -163,6 +163,8 @@ resolve_links <- function(edge_list_df,
                                            clean_urls,
                                            edge_from_col,
                                            edge_to_col) {
+  .assert_nonempty_string(edge_from_col, "edge_from_col")
+  .assert_nonempty_string(edge_to_col, "edge_to_col")
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
@@ -175,7 +177,7 @@ resolve_links <- function(edge_list_df,
   if (!is.null(redirects_df) && !is.data.frame(redirects_df)) {
     stop("`redirects_df` must be a data frame or NULL.", call. = FALSE)
   }
-  if (!is.logical(clean_urls) || length(clean_urls) != 1) {
+  if (!is.logical(clean_urls) || length(clean_urls) != 1 || is.na(clean_urls)) {
     stop("`clean_urls` must be TRUE or FALSE.", call. = FALSE)
   }
   invisible(NULL)

@@ -127,6 +127,8 @@ resolve_redirects <- function(edge_list_df,
 .validate_redirect_inputs <- function(edge_list_df, redirects_df,
                                       edge_from_col, edge_to_col,
                                       redirect_from_col, redirect_to_col) {
+  .assert_nonempty_string(edge_from_col, "edge_from_col")
+  .assert_nonempty_string(edge_to_col, "edge_to_col")
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }

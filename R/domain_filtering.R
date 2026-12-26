@@ -41,6 +41,7 @@
 #'   Affects domain-based (not host-based) matching; e.g. under
 #'   `"icann"`, `user.github.io` has registrable domain `github.io`, while under
 #'   `"all"` it is `user.github.io`.
+#' @param ... Not used. Old argument names give their replacements.
 #' @param rurl_params A list of `rurl` canonicalization arguments overriding
 #'   pagerankr's profile per key, used when extracting hosts/domains from both
 #'   the edge URLs and the filter values. For raw inputs, pass the same
@@ -126,8 +127,14 @@ filter_links_by_domain <- function(edge_list_df,
                                    drop_third_party = TRUE,
                                    return_report = FALSE,
                                    psl_section = c("all", "icann", "private"),
-                                   rurl_params = list()) {
-  psl_section <- match.arg(psl_section)
+                                   rurl_params = list(), ...) {
+  old <- c(ignore_domains = "exclude_domains", ignore_hosts = "exclude_hosts")
+  used <- intersect(...names(), names(old))
+  if (length(used)) {
+    stop("`", used[1], "` is now `", old[used[1]], "`.", call. = FALSE)
+  }
+  .check_no_dots(...names(), ...length(), "filter_links_by_domain")
+  psl_section <- .match_choice(psl_section)
   # Resolve the canonicalization profile (user rurl_params override per key) so
   # host/domain extraction here matches how node URLs were (or will be) cleaned.
   rurl_profile <- .resolve_rurl_params(rurl_params)
@@ -164,11 +171,12 @@ filter_links_by_domain <- function(edge_list_df,
 #' @keywords internal
 #' @noRd
 .apply_url_filters <- function(edge_list_df, from_col, to_col, filters,
-                               url_maps, drop_third_party = TRUE) {
+                               url_maps, drop_third_party = TRUE,
+                               keep_partial = FALSE) {
   passes <- function(col) {
-    .classify_url_vector(
-      as.character(edge_list_df[[col]]), url_maps, filters, drop_third_party
-    )
+    urls <- as.character(edge_list_df[[col]])
+    (keep_partial & is.na(urls)) |
+      .classify_url_vector(urls, url_maps, filters, drop_third_party)
   }
   # Both endpoints must pass
   filtered_df <- edge_list_df[passes(from_col) & passes(to_col), , drop = FALSE]
@@ -194,6 +202,8 @@ filter_links_by_domain <- function(edge_list_df,
 #' Validate the edge list given to [filter_links_by_domain()]
 #' @noRd
 .validate_filter_edges <- function(edge_list_df, from_col, to_col) {
+  .assert_nonempty_string(from_col, "from_col")
+  .assert_nonempty_string(to_col, "to_col")
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }

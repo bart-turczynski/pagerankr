@@ -96,9 +96,15 @@ pagerank_grid <- function(edge_list_df,
       call. = FALSE
     )
   }
-  if (any(names(params_grid) == "")) {
+  if (anyNA(names(params_grid)) || any(names(params_grid) == "")) {
     stop(
       "All entries in `params_grid` must be named (these become model IDs).",
+      call. = FALSE
+    )
+  }
+  twice <- anyDuplicated(names(params_grid))
+  if (twice) {
+    stop("Duplicate model ID in `params_grid`: ", names(params_grid)[twice],
       call. = FALSE
     )
   }

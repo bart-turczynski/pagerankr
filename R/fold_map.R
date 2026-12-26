@@ -152,6 +152,7 @@ build_fold_map <- function(redirects_df = NULL,
   # both signals, and the rule for `loops` settles those too.
   open <- unique(c(redirects$open, canonicals$open, cases$open))
   joint <- start[!start$from %in% open, , drop = FALSE]
+  joint <- .joint_steps(joint, redirects, canonicals)
   joint <- .settle_loops(joint$from, joint$to, rules$loops, report)
   if (report && rules$loops == "error") {
     open <- c(open, joint$from[!is.na(joint$loop)])
@@ -172,6 +173,25 @@ build_fold_map <- function(redirects_df = NULL,
   )
 }
 
+
+# Keep the intermediate pages of a mixed loop. A hop through a page whose
+# own choice differs must still follow the original signal to its end.
+.joint_steps <- function(start, redirects, canonicals) {
+  for (kind in c("redirect", "canonical")) {
+    fold <- if (kind == "redirect") redirects else canonicals
+    hops <- fold$hops[fold$hops$kept, , drop = FALSE]
+    take <- start$signal == kind
+    at <- match(start$from[take], hops$from)
+    next_page <- hops$to[at]
+    bypass <- !hops$from %in% start$from[take]
+    if (any(bypass)) {
+      onward <- .follow_hops(hops[bypass, , drop = FALSE])$page
+      next_page <- .apply_fold_map(next_page, onward)
+    }
+    start$to[take] <- next_page
+  }
+  start
+}
 
 #' The pages a signal folds, those without a settled target included
 #' @param fold From `.fold_signal()`.
@@ -226,8 +246,7 @@ build_fold_map <- function(redirects_df = NULL,
 
 #' List the pages that both redirect and declare a canonical
 #'
-#' The two disagree when they end at different pages, once redirects have been
-#' followed from where the canonical leads.
+#' Compare both destinations after following both signals to their ends.
 #'
 #' @param redirects,canonicals From `.fold_signal()`.
 #' @param rule The rule for `conflicts`. See [fold_rules()]. `"error"` stops
@@ -244,7 +263,16 @@ build_fold_map <- function(redirects_df = NULL,
   canonical_to <- .apply_fold_map(
     source, .leave_open(canonicals$map, canonicals$open)
   )
-  disagrees <- .apply_fold_map(canonical_to, redirect_map) != redirect_to
+  disagrees <- logical(0)
+  if (length(source)) {
+    start <- .choose_signals(redirects, canonicals, source, rule)
+    joint <- .settle_loops(start$from, start$to, "prune_loop")
+    ends <- .leave_open(
+      .follow_hops(joint)$page, union(redirects$open, canonicals$open)
+    )
+    disagrees <- .apply_fold_map(canonical_to, ends) !=
+      .apply_fold_map(redirect_to, ends)
+  }
   resolution <- switch(rule,
     redirect_wins = rep("redirect", length(source)),
     canonical_wins = rep("canonical", length(source)),

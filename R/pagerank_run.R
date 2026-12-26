@@ -76,15 +76,7 @@ formals(.bind_pagerank) <- formals(pagerank)
   value <- function(name) get(name, envir = frame, inherits = FALSE)
   arguments <- formals(.bind_pagerank)
   choice <- function(name) {
-    given <- value(name)
-    tryCatch(
-      match.arg(given, eval(arguments[[name]])),
-      error = function(e) {
-        # The error shows its call, which has to name the argument.
-        e$call <- call("match.arg", as.name(name))
-        stop(e)
-      }
-    )
+    .match_choice(value(name), eval(arguments[[name]]), name)
   }
   matched <- list(
     self_loops = choice("self_loops"),

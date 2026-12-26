@@ -138,7 +138,14 @@ topic_sensitive_pagerank <- function(edge_list_df,
     topic_url_col, topic_weight_col, dots, given$rules
   )
   if (given$show_missing) .note_missing_seeds(runs$seeds)
-  .assemble_topic_result(runs$score_dfs, runs$audits, topic_names, w)
+  out <- .assemble_topic_result(runs$score_dfs, runs$audits, topic_names, w)
+  if (!is.null(dots$pr_node_col)) {
+    if (dots$pr_node_col %in% c(topic_names, "blended")) {
+      stop("`pr_node_col` overlaps a topic or blended score.", call. = FALSE)
+    }
+    names(out)[1L] <- dots$pr_node_col
+  }
+  out
 }
 
 #' Validate `edge_list_df` and the `topics` list; return the topic names.
@@ -226,6 +233,8 @@ topic_sensitive_pagerank <- function(edge_list_df,
   seeds <- audits
   once <- .show_notes_once()
   shared <- .new_shared_graph()
+  node <- if (is.null(args$pr_node_col)) "node_name" else args$pr_node_col
+  score <- if (is.null(args$pr_value_col)) "pagerank" else args$pr_value_col
   for (i in seq_along(topics)) {
     nm <- topic_names[[i]]
     prior <- .read_seeds(
@@ -234,13 +243,7 @@ topic_sensitive_pagerank <- function(edge_list_df,
     )
     run <- once(.run_one_topic(edge_list_df, prior, nm, args, rules, shared))
     res <- run$result
-    if (!all(c("node_name", "pagerank") %in% names(res))) {
-      stop("Internal: pagerank() did not return expected columns for topic '",
-        nm, "'.",
-        call. = FALSE
-      )
-    }
-    df <- res[, c("node_name", "pagerank"), drop = FALSE]
+    df <- res[, c(node, score), drop = FALSE]
     names(df) <- c("node_name", nm)
     score_dfs[[i]] <- df
     audits[i] <- list(attr(res, "transition_audit"))
