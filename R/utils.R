@@ -36,7 +36,9 @@
   tryCatch(
     match.arg(arg, choices),
     error = function(e) {
-      stop("`", name, "`: ", conditionMessage(e), call. = FALSE)
+      e$call <- call("match.arg", as.name(name))
+      e$message <- paste0("`", name, "`: ", conditionMessage(e))
+      stop(e)
     }
   )
 }

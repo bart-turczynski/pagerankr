@@ -108,11 +108,11 @@ describe("a mistyped argument", {
       ua_error(pagerank_grid(ua_edges, grid)),
       "Unknown argument `dampng` in model 'typo'. Did you mean `damping`?"
     )
-    # Models are checked one by one, even when two share a name.
+    # Duplicate model names stop the grid before individual models run.
     grid <- stats::setNames(
       list(list(damping = 0.5), list(dampng = 0.5)), c("a", "a")
     )
-    expect_match(ua_error(pagerank_grid(ua_edges, grid)), "in model 'a'")
+    expect_match(ua_error(pagerank_grid(ua_edges, grid)), "Duplicate.*a$")
     # A shared typo is no model's fault.
     grid <- list(fine = list(damping = 0.5), too = list())
     expect_identical(

@@ -243,6 +243,12 @@ topic_sensitive_pagerank <- function(edge_list_df,
     )
     run <- once(.run_one_topic(edge_list_df, prior, nm, args, rules, shared))
     res <- run$result
+    if (!all(c(node, score) %in% names(res))) {
+      stop("Internal: pagerank() did not return expected columns for topic '",
+        nm, "'.",
+        call. = FALSE
+      )
+    }
     df <- res[, c(node, score), drop = FALSE]
     names(df) <- c("node_name", nm)
     score_dfs[[i]] <- df
