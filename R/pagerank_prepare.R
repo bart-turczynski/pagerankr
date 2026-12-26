@@ -94,6 +94,10 @@
 #'   `.resolve_fold_rules()` and `.resolve_link_weights()`.
 #' @param inject_urls URLs whose pages join the graph without a link of their
 #'   own when it does not have them yet, or `NULL`.
+#' @param also_crawled URLs of pages that count as crawled for the rule
+#'   `out_of_scope`, although no link touches them. `simulate_changes()` names
+#'   the pages of the crawl here, since a change can take the last link of one,
+#'   and the pages that its redirects lead to.
 #' @return The `graph`, `sinks`, `states`, `audit` and `config` of
 #'   `.pagerank_prepare()`, `folding`, what `.fold_prior_urls()` needs to find
 #'   a URL's page here, and `inject_pages`, the page of each of `inject_urls`.
@@ -121,7 +125,8 @@
   exclude_domains,
   keep_hosts,
   exclude_hosts,
-  inject_urls
+  inject_urls,
+  also_crawled = NULL
 ) {
   # --- 0. Placement: region filter + region weighting -----------------------
   # Runs before URL cleaning so the rest of the pipeline sees a plain weighted
@@ -210,7 +215,8 @@
     canonicals_df = .prep$canonicals_df,
     fold_rules = fold_rules,
     indexability_df = indexability_df,
-    naming = .prep$naming
+    naming = .prep$naming,
+    also_crawled = .name_pages(also_crawled, .prep$naming)$page
   )
   used_leak_sink <- .fold$used_leak_sink
 
@@ -218,8 +224,9 @@
   # See .pagerank_scope: applies domain/host filtering (AFTER the fold),
   # snapshots the full vertex universe BEFORE NA rows are stripped (so
   # drop_isolates_flag = FALSE can keep partial-row nodes as isolates), and
-  # routes out-of-scope-folded sources to the leak sink. The leak-sink self-loop
-  # is added later (after dedup) so self_loops = "drop" cannot strip it.
+  # drops out-of-scope-folded sources with their own links. The links into them
+  # go to the leak sink after dedup, and so does its self-loop, so that
+  # self_loops = "drop" cannot strip it.
   node_col_name <- "node_name"
   .scoped <- .pagerank_scope(
     edge_list_df = .fold$edge_list_df,
@@ -230,9 +237,7 @@
     },
     reverse = reverse,
     naming = .prep$naming,
-    used_leak_sink = used_leak_sink,
-    leak_sources = .fold$leak_sources,
-    leak_sink_name = leak_sink_name
+    leak_sources = .fold$leak_sources
   )
   current_edge_list <- .scoped$edge_list_df
   all_vertex_universe <- .scoped$all_vertex_universe
@@ -247,13 +252,14 @@
     naming = .prep$naming
   )
 
-  # --- 3. Edge policies: dedup, waste-sink routing, leak-sink self-loop ---
+  # --- 3. Edge policies: dedup, waste-sink routing, leak sink ---
   # See .pagerank_apply_edge_policies: dedups per duplicate_edge_policy,
-  # evaporates real nofollow edges per nofollow_action, routes the whole
-  # "collects PR but cannot pass it" class (noindex, robots-blocked, 4xx/5xx)
-  # through the shared waste sink -- exactly one member -> sink edge each -- and
-  # adds the leak-sink self-loop. All after dedup so self_loops = "drop" cannot
-  # strip the synthetic rows.
+  # sends the links into leaving pages to the leak sink, evaporates real
+  # nofollow edges per nofollow_action, routes the whole "collects PR but cannot
+  # pass it" class (noindex, robots-blocked, 4xx/5xx) through the shared waste
+  # sink -- exactly one member -> sink edge each -- and adds the leak-sink
+  # self-loop. All after dedup so self_loops = "drop" cannot strip the synthetic
+  # rows.
   waste_sink_name <- "__pr_waste_sink__"
   .edges <- .pagerank_apply_edge_policies(
     edge_list_df = current_edge_list,
@@ -268,7 +274,9 @@
     nofollow_action = nofollow_action,
     waste_sink_name = waste_sink_name,
     used_leak_sink = used_leak_sink,
-    leak_sink_name = leak_sink_name
+    leak_sources = .fold$leak_sources,
+    leak_sink_name = leak_sink_name,
+    reverse = reverse
   )
   current_edge_list <- .edges$edge_list_df
 
@@ -278,11 +286,7 @@
   # synthetic sink / robots self-loop nodes) is kept, and the pages of
   # inject_urls join as isolates when they are no vertex yet.
   folding <- list(
-    naming = .prep$naming,
-    fold_map = .fold$fold_map,
-    used_leak_sink = used_leak_sink,
-    leak_sources = .fold$leak_sources,
-    leak_sink_name = leak_sink_name
+    naming = .prep$naming, fold_map = .fold$fold_map
   )
   inject_pages <- if (!is.null(inject_urls)) {
     .fold_prior_urls(inject_urls, folding)
@@ -291,7 +295,8 @@
     edge_list_df = current_edge_list,
     all_vertex_universe = all_vertex_universe,
     drop_isolates_flag = drop_isolates_flag,
-    inject_pages = inject_pages,
+    # A page that has left the crawl does not come back.
+    inject_pages = setdiff(inject_pages, .fold$leak_sources),
     node_col_name = node_col_name
   )
 

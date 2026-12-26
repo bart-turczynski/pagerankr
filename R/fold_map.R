@@ -275,17 +275,38 @@ build_fold_map <- function(redirects_df = NULL,
 
 #' The hops that pages take on the way to their final page
 #'
-#' A page starts with the signal that `signal` gives it and follows that one to
-#' its end. Only there does the next page's own signal count: with
-#' `"canonical_wins"`, a redirect that leads through a page with a canonical
-#' still goes on along the redirects.
-#'
 #' @param fold From `.compose_fold_map()`.
 #' @param pages The pages that set out.
 #' @return A data frame with `from`, `to` and `signal`, a row for every hop that
 #'   any of them takes.
 #' @noRd
 .hops_taken <- function(fold, pages) {
+  way <- .way_of(fold, pages)
+  taken <- logical(nrow(way$hops))
+  front <- way$first
+  while (length(front) > 0L) {
+    front <- unique(front[!is.na(front)])
+    front <- front[!taken[front]]
+    taken[front] <- TRUE
+    front <- way$after[front]
+  }
+  way$hops[taken, , drop = FALSE]
+}
+
+
+#' How the hops of a fold follow one another
+#'
+#' A page starts with the signal that `signal` gives it and follows that one to
+#' its end. Only there does the next page's own signal count: with
+#' `"canonical_wins"`, a redirect that leads through a page with a canonical
+#' still goes on along the redirects.
+#'
+#' @inheritParams .hops_taken
+#' @return A list: `hops`, the kept hops of both signals as `from`, `to` and
+#'   `signal`; `after`, for each its next hop, `NA` at an end; and `first`, for
+#'   each of `pages` its first hop, `NA` for a page that stays.
+#' @noRd
+.way_of <- function(fold, pages) {
   kept <- lapply(fold[c("redirects", "canonicals")], function(signal) {
     signal$hops[signal$hops$kept, c("from", "to")]
   })
@@ -301,16 +322,7 @@ build_fold_map <- function(redirects_df = NULL,
   )
   ends <- is.na(after)
   after[ends] <- first(hops$to[ends])
-
-  taken <- logical(nrow(hops))
-  front <- first(pages)
-  while (length(front) > 0L) {
-    front <- unique(front[!is.na(front)])
-    front <- front[!taken[front]]
-    taken[front] <- TRUE
-    front <- after[front]
-  }
-  hops[taken, , drop = FALSE]
+  list(hops = hops, after = after, first = first(pages))
 }
 
 #' Error unless a non-empty fold table has the two columns the caller named.

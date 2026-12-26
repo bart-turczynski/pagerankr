@@ -284,7 +284,12 @@ simulate_changes <- function(edge_list_df,
   proposed$frame$edge_list_df <- proposed_edges
   proposed$frame$redirects_df <- proposed_redirects
   .apply_removed_status(proposed$frame, remove_urls, remove_keys, keys$page)
-  pr_proposed <- once(.run_pagerank(proposed))
+  # A change can take the last link of a crawled page.
+  also_crawled <- c(
+    as.character(edge_list_df[["from"]]), as.character(edge_list_df[["to"]]),
+    as.character(redirect_urls_df[["to"]])
+  )
+  pr_proposed <- once(.run_pagerank(proposed, also_crawled = also_crawled))
 
   # --- Assemble output ---
   result <- compare_pagerank(
@@ -336,7 +341,10 @@ simulate_changes <- function(edge_list_df,
   # A fold can introduce a removed page before vids projects the result.
   # Its intermediate targets can also feed a redirect without a direct edge.
   if (any(missing_remove) || any(missing_redirect)) {
-    inputs <- .simulate_fold_inputs(crawled, proposed, redirects, keys)
+    targets <- keys$page(manifest$redirects_applied[["to"]])
+    inputs <- .simulate_fold_inputs(
+      crawled, proposed, targets, redirects, keys
+    )
     missing_remove <- missing_remove & !remove_keys %in% inputs$nodes
     missing_redirect <- missing_redirect & !redirect_keys %in% inputs$sources
   }
@@ -364,26 +372,25 @@ simulate_changes <- function(edge_list_df,
 #' A page on the way of a fold is no node, only the last one is. But a redirect
 #' can start from any of them, also on the way of a prior that is not injected.
 #' @param crawled,proposed The pages on links before and after the change.
+#' @param targets The pages that the redirects of the change lead to.
 #' @param redirects The redirects after the change.
 #' @param keys From `.simulate_identity()`.
 #' @return A list: `nodes`, the pages that can be in a graph, and `sources`,
 #'   those a redirect can start from.
 #' @noRd
-.simulate_fold_inputs <- function(crawled, proposed, redirects, keys) {
+.simulate_fold_inputs <- function(crawled, proposed, targets, redirects,
+                                  keys) {
   rules <- keys$fold_rules()
   canonicals <- keys$pairs(keys$setting("canonicals_df"))
-  fold_for <- function(pages, redirects) {
+  fold_for <- function(crawled, redirects) {
     fold <- .compose_fold_map(keys$pairs(redirects), canonicals, rules = rules)
-    if (rules$out_of_scope != "relabel") {
-      # Such a fold is left undone when its end is not on a link.
-      done <- fold$map %in% pages
-      fold$map <- fold$map[done]
-      fold$signal <- fold$signal[done]
-    }
+    done <- .classify_oos_folds(fold, crawled, rules)$fold_map
+    fold$signal <- fold$signal[names(fold$map) %in% names(done)]
+    fold$map <- done
     fold
   }
   before <- fold_for(crawled, keys$setting("redirects_df"))
-  after <- fold_for(proposed, redirects)
+  after <- fold_for(c(crawled, proposed, targets), redirects)
   prior <- keys$setting("prior_df")
   prior_urls <- keys$page(prior[["url"]])
 

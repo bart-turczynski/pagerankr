@@ -1,6 +1,7 @@
 #' Apply pagerank() edge policies to the scoped edge list.
 #'
-#' Dedups per `duplicate_edge_policy`, evaporates real nofollowed edges per
+#' Dedups per `duplicate_edge_policy`, sends the links into leaving pages to the
+#' leak sink, evaporates real nofollowed edges per
 #' `nofollow_action`, routes the whole "collects PageRank but cannot pass it"
 #' class (noindex, robots-blocked, 4xx/5xx) through the shared waste sink via a
 #' single member -> sink edge each, adds one absorbing sink self-loop when the
@@ -22,7 +23,9 @@
   nofollow_action,
   waste_sink_name,
   used_leak_sink,
-  leak_sink_name
+  leak_sources,
+  leak_sink_name,
+  reverse
 ) {
   dup <- .apply_duplicate_policy_audited(
     edge_list_df = edge_list_df,
@@ -32,7 +35,9 @@
     # Kept nofollow links are followed like any other.
     nofollow_col = if (nofollow_action != "keep") nofollow_col
   )
-  edge_list_df <- dup$edge_list_df
+  edge_list_df <- .route_leak_links(
+    dup$edge_list_df, leak_sources, leak_sink_name, reverse
+  )
 
   # Classify indexability directives (detection only; flow handled below).
   idx <- .classify_indexability(

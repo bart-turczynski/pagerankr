@@ -24,19 +24,15 @@
 #' The page each prior URL stands for.
 #'
 #' Canonicalizes prior URLs with the SAME rurl profile as the edges (only when
-#' edges were cleaned), folds them through the SAME composed map so they land on
-#' the same representatives as the vertices, and under `leak` routes a leaking
-#' source onto the leak sink.
-#' @param folding A list: `naming`, `fold_map`, `used_leak_sink`,
-#'   `leak_sources` and `leak_sink_name`.
+#' edges were cleaned) and folds them through the SAME composed map, so they
+#' land on the same representatives as the vertices. A page that leaves under
+#' `out_of_scope = "leak"` keeps its name. It is no vertex, so its weight counts
+#' as dropped.
+#' @param folding A list: `naming` and `fold_map`.
 #' @keywords internal
 #' @noRd
 .fold_prior_urls <- function(urls, folding) {
-  page <- .name_pages(urls, folding$naming, folding$fold_map)$page
-  if (folding$used_leak_sink) {
-    page[page %in% folding$leak_sources] <- folding$leak_sink_name
-  }
-  page
+  .name_pages(urls, folding$naming, folding$fold_map)$page
 }
 
 #' Nodes excluded from the teleport prior (synthetic waste / leak sinks).

@@ -324,7 +324,8 @@ describe("those who read the way of a fold (#43)", {
 
   it("a host filter reads no host from a fold that wasn't applied", {
     # Without its scheme, the link to y is a token. The redirect from x to y
-    # would give it a host, but `"keep"` leaves x alone.
+    # gives it a host. The one from y to w is left undone under `"keep"`, so
+    # y keeps that host.
     links <- data.frame(
       from = url("a"), to = c(url("x"), "example.com/y", url("b"))
     )
@@ -333,7 +334,7 @@ describe("those who read the way of a fold (#43)", {
     )
     kept <- function(...) {
       result <- pagerank(
-        links, ..., keep_hosts = "https://example.com",
+        ..., keep_hosts = "https://example.com",
         rurl_params = list(
           scheme_policy = "require", protocol_handling = "strip"
         )
@@ -341,7 +342,8 @@ describe("those who read the way of a fold (#43)", {
       result[order(result$node_name), ]
     }
     expect_equal(
-      kept(redirects, fold_rules = fold_rules(out_of_scope = "keep")), kept(),
+      kept(links, redirects, fold_rules = fold_rules(out_of_scope = "keep")),
+      kept(data.frame(from = url("a"), to = url(c("y", "b")))),
       ignore_attr = TRUE
     )
   })

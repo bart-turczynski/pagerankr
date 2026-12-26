@@ -36,12 +36,14 @@ formals(.bind_pagerank) <- formals(pagerank)
 #' Settle, prepare and score one bound call.
 #' @param run From `.bind_pagerank()`.
 #' @param shared From `.new_shared_graph()`, or `NULL` to share nothing.
+#' @param also_crawled See `.prepare_graph()`.
 #' @return The `pagerank()` result.
 #' @keywords internal
 #' @noRd
-.run_pagerank <- function(run, shared = NULL) {
+.run_pagerank <- function(run, shared = NULL, also_crawled = NULL) {
   force(run) # its errors come before those of settling
   settled <- .settle_pagerank(run$frame)
+  settled$inputs["also_crawled"] <- list(also_crawled)
   run$score(.pagerank_prepare(settled$inputs, shared), settled$algo)
 }
 
