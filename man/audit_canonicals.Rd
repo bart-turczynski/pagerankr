@@ -36,8 +36,10 @@ A list with class \code{"canonical_audit"} mirroring the structure of
 Analyzes a \code{rel=canonical} data frame and returns a diagnostic
 report covering chain lengths, loops, conflicting sources (a page declaring
 multiple distinct canonicals), self-referencing canonicals, and terminal
-destinations. Mirrors \code{\link[=audit_redirects]{audit_redirects()}} for the canonical signal; useful
-as a pre-flight check before passing \code{canonicals_df} to \code{\link[=pagerank]{pagerank()}}.
+destinations.
+The audit compares URLs as written. \code{\link[=pagerank]{pagerank()}} cleans them first by
+default. Use \code{\link[=clean_url_columns]{clean_url_columns()}} with the same options before auditing
+raw tables, since cleaning can create or remove a conflict.
 
 Declared canonicals are an \strong{advisory} signal, distinct from enforced 3xx
 redirects. To see how the two interact -- which one wins on a shared

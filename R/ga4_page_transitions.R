@@ -7,8 +7,9 @@
 #'   This function operates entirely on a data frame **you supply** — it does
 #'   **not** query BigQuery and adds no database dependencies. Extract the GA4
 #'   `events_*` rows you care about (typically `page_view` events, with the
-#'   session-identity and ordering fields un-nested from
-#'   `event_params` / the `batch` struct) into a data frame, then pass it here.
+#'   session identifier extracted from `event_params` and ordering columns
+#'   such as `batch_page_id`, `batch_ordering_id` and `batch_event_index`)
+#'   into a data frame, then pass it here.
 #'
 #' @section What this measures (transition, NOT link-click):
 #'   The output is a **behavioral navigation signal** — the empirical

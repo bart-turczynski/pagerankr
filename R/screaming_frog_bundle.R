@@ -44,9 +44,9 @@ screaming_frog_bundle <- function(internal,
                                     "all", "html", "rendered"
                                   ),
                                   endpoint_action = c("drop", "error")) {
-  link_export_kind <- match.arg(link_export_kind)
-  origin_policy <- match.arg(origin_policy)
-  endpoint_action <- match.arg(endpoint_action)
+  link_export_kind <- .match_choice(link_export_kind)
+  origin_policy <- .match_choice(origin_policy)
+  endpoint_action <- .match_choice(endpoint_action)
 
   internal_import <- if (inherits(internal, "screaming_frog_internal")) {
     internal

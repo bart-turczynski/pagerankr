@@ -47,10 +47,9 @@
 #' \describe{
 #'   \item{[pagerank()] (forward)}{Global inflow authority. Feeder PageRank is
 #'     its transpose, biased to a cluster.}
-#'   \item{[topic_sensitive_pagerank()] (G2)}{The forward-graph sibling: same
-#'     personalization plumbing, opposite flow direction. G2 finds a cluster's
-#'     *authorities*; this finds its *feeders*. They are complementary, not
-#'     substitutes.}
+#'   \item{[topic_sensitive_pagerank()]}{Follows links forward to find
+#'     authorities for a topic. Feeder PageRank follows them backward to
+#'     find the pages that supply those authorities.}
 #'   \item{[cheirank()]}{Measures **global** outflow centrality by default.
 #'     Use it to find hubs across the site. Feeder PageRank focuses the
 #'     same reversed walk on the cluster you supply.}
@@ -70,10 +69,8 @@
 #' Everything [pagerank()] accepts flows through `...`: redirects, canonicals,
 #' URL cleaning, domain/host filtering, edge weights, duplicate-edge policy, and
 #' [prior_rules()]. Because this owns both the prior and the graph orientation,
-#' passing `prior_df` or `reverse` is an error. Note that the
-#' direction-sensitive forward-flow devices that [pagerank()] already rejects
-#' under `reverse = TRUE` (`nofollow_action = "evaporate"`, `indexability_df`)
-#' are likewise unavailable here.
+#' passing `prior_df` or `reverse` is an error. The reverse walk also rules
+#' out `status_df`, `indexability_df` and `nofollow_action = "evaporate"`.
 #'
 #' @inheritParams pagerank
 #' @inheritParams seed_prior
@@ -158,7 +155,10 @@ topic_feeder_pagerank <- function(edge_list_df,
     )
   )
   audit <- attr(res, "transition_audit")
-  highest_first <- .name_order(-.score_level(res$pagerank), res$node_name)
+  args <- list(...)
+  score <- if (is.null(args$pr_value_col)) "pagerank" else args$pr_value_col
+  node <- if (is.null(args$pr_node_col)) "node_name" else args$pr_node_col
+  highest_first <- .name_order(-.score_level(res[[score]]), res[[node]])
   res <- res[highest_first, , drop = FALSE]
   row.names(res) <- NULL
   attr(res, "transition_audit") <- audit

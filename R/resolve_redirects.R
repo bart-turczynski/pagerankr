@@ -127,6 +127,8 @@ resolve_redirects <- function(edge_list_df,
 .validate_redirect_inputs <- function(edge_list_df, redirects_df,
                                       edge_from_col, edge_to_col,
                                       redirect_from_col, redirect_to_col) {
+  .assert_nonempty_string(edge_from_col, "edge_from_col")
+  .assert_nonempty_string(edge_to_col, "edge_to_col")
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
@@ -260,7 +262,7 @@ resolve_redirects <- function(edge_list_df,
   }
 
   if (loops == "error" && !report) {
-    stop("Redirect cycle detected: ", .loop_path(hops, 1L), call. = FALSE)
+    stop("Redirect cycle detected: ", .loop_paths(hops)[1L], call. = FALSE)
   }
   if (loops == "break_arrow") {
     # The page of the loop that most redirects point to, from outside the loop
@@ -274,18 +276,23 @@ resolve_redirects <- function(edge_list_df,
 }
 
 
-#' Write out a loop, from its first page back to it: a -> b -> a
+#' Write out every loop, from its first page back to it: a -> b -> a
 #' @param hops From `.settle_loops()`.
-#' @param loop The number of the loop.
+#' @return One text per loop, in the order of the loops' numbers.
 #' @noRd
-.loop_path <- function(hops, loop) {
-  hops <- hops[hops$loop %in% loop, , drop = FALSE]
-  ahead <- match(hops$to, hops$from)
-  at <- rep(1L, nrow(hops))
-  for (i in seq_along(at)[-1L]) {
-    at[i] <- ahead[at[i - 1L]]
-  }
-  paste(hops$from[c(at, 1L)], collapse = " -> ")
+.loop_paths <- function(hops) {
+  hops <- hops[!is.na(hops$loop), , drop = FALSE]
+  from <- hops$from
+  label <- if (is.null(hops$label)) from else hops$label
+  ahead <- match(hops$to, from)
+  # Divide the hops by loop once: a search for each loop would take time that
+  # grows with the square of their number.
+  vapply(split(seq_along(from), hops$loop), function(at) {
+    for (i in seq_along(at)[-1L]) {
+      at[i] <- ahead[at[i - 1L]]
+    }
+    paste(c(label[at], from[at[1L]]), collapse = " -> ")
+  }, "", USE.NAMES = FALSE)
 }
 
 
@@ -430,8 +437,7 @@ resolve_redirects <- function(edge_list_df,
 #' Resolve conflicting sources by keeping the most frequent target
 #'
 #' Non-conflicting sources are simply deduplicated; each conflicting source is
-#' reduced to its modal target (ties broken by first occurrence) via
-#' `.most_frequent_target()`.
+#' reduced to its modal target (ties broken by first occurrence).
 #' @noRd
 .resolve_most_frequent <- function(redirects_df, from_col, to_col,
                                    conflicting_sources) {
@@ -443,34 +449,16 @@ resolve_redirects <- function(edge_list_df,
     non_conflict <- non_conflict[!duplicated(nc_key), , drop = FALSE]
   }
 
-  # For conflicting sources: find the mode target per source
-  conflict_df <- redirects_df[is_conflict, , drop = FALSE]
-  resolved_rows <- lapply(conflicting_sources, function(src) {
-    .most_frequent_target(conflict_df, from_col, to_col, src)
-  })
-  resolved <- do.call(rbind, resolved_rows)
+  # For conflicting sources: count each pair at its first row. Sorted by
+  # source, then by count, the first row of a source has its winner, and rows
+  # that tie stay in their order.
+  source <- match(redirects_df[[from_col]][is_conflict], conflicting_sources)
+  target <- redirects_df[[to_col]][is_conflict]
+  pair <- paste(source, target)
+  n <- tabulate(match(pair, pair), length(pair))
+  by_source <- order(source, -n)
+  winner <- by_source[!duplicated(source[by_source])]
+  resolved <- data.frame(from = conflicting_sources, to = target[winner])
   names(resolved) <- c(from_col, to_col)
   rbind(non_conflict, resolved)
-}
-
-
-#' Pick the modal target for one conflicting source
-#'
-#' Returns a one-row `data.frame(from, to)` with the most frequent target for
-#' `src`; ties are broken by earliest occurrence in `conflict_df`.
-#' @noRd
-.most_frequent_target <- function(conflict_df, from_col, to_col, src) {
-  idx <- conflict_df[[from_col]] == src
-  src_targets <- conflict_df[[to_col]][idx]
-  freq <- table(src_targets)
-  max_freq <- max(freq)
-  candidates <- names(freq)[freq == max_freq]
-  # Tie-break: first occurrence in original data
-  winner <- candidates[1]
-  for (cand in candidates) {
-    if (match(cand, src_targets) < match(winner, src_targets)) {
-      winner <- cand
-    }
-  }
-  data.frame(from = src, to = winner)
 }

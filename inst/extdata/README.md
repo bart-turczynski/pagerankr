@@ -51,7 +51,7 @@ pagerank_screaming_frog(before)
 | ranked pages | 74 | 69 |
 
 Both exports are trimmed to the columns declared by `sf_contract()` — 18 for
-`all_inlinks`, 24 for `internal_all`, down from the 103 columns Screaming Frog
+`all_inlinks`, 22 for `internal_all`, down from the 103 columns Screaming Frog
 writes by default. `Link Path` is retained deliberately: it is the entire signal
 the boilerplate detector reads, and dropping it would make the fixture unable to
 answer the questions it exists for. The whole fixture is ~70 KB gzipped.
@@ -69,11 +69,11 @@ replaced rather than redacted:
 - **Anchors and alt text** are regenerated from the destination's label. Only
   the empty / non-empty distinction is preserved, because an empty anchor is a
   real signal for image links.
-- **Titles, meta descriptions, headings and author/category fields** are blanked.
+- **Titles, meta descriptions, headings and author/category fields** are omitted.
   They carry identity as directly as URLs do.
 
 Retained verbatim, because they are structural rather than identifying: status
-codes, indexability, canonical and redirect relationships, crawl depth, word
+codes, indexability, canonical and redirect relationships, word
 counts, link counts, response times, `Link Position`, and `Link Path` — whose
 attribute vocabulary is ten generic component names (`nav-item`, `table-wrap`,
 `faq-list` and similar).

@@ -29,8 +29,8 @@ If \code{NULL}, no redirects are applied.}
 \item{clean_urls}{Logical, whether to clean/normalize URLs using
 \code{rurl::get_clean_url()} before resolving. Default \code{TRUE}.}
 
-\item{self_loops}{Character, how to handle self-loops created after
-redirect resolution. One of \code{"drop"} (default) or \code{"keep"}.}
+\item{self_loops}{How to handle self-links, including those already in
+the input and those from redirects. Use \code{"drop"} (default) or \code{"keep"}.}
 
 \item{edge_from_col, edge_to_col}{Names of the from/to columns in
 \code{edge_list_df}. Default \code{"from"} and \code{"to"}.}

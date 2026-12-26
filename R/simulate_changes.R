@@ -39,7 +39,7 @@
 #'   of URL-level redirects to model. Each row retires the \code{from} URL and
 #'   sends its inbound authority to \code{to} at 100\% pass-through. Retire
 #'   semantics: the live source's own outbound links are \strong{stripped}
-#'   before folding (an honest 301 has no body), so the target inherits the
+#'   before folding. We ignore links on a redirect, so the target inherits the
 #'   source's inbound authority only, never its outlinks. A row for source
 #'   \code{A} \strong{overrides} any baseline redirect for \code{A}. Rows
 #'   with a missing source or target are ignored. A redirect to the same
@@ -164,7 +164,7 @@ simulate_changes <- function(edge_list_df,
                              label_baseline = "baseline",
                              label_proposed = "proposed",
                              remove_redirects = NULL) {
-  on_unknown_target <- match.arg(on_unknown_target)
+  on_unknown_target <- .match_choice(on_unknown_target)
 
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)

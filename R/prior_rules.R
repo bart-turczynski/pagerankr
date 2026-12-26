@@ -35,9 +35,9 @@
 #'   dead pages. `FALSE` treats them as any other page, as
 #'   `igraph::page_rank()` does, and so does `TRUE` when there is no page but
 #'   these.
-#' @param verbose Whether to say how many pages found their weight, how many
-#'   rows of `prior_df` match no page, and how many pages have no start. Default
-#'   `TRUE`. A prior that matches no page at all gives a warning either way.
+#' @param verbose Whether to report how many pages have a prior weight,
+#'   how many distinct prior URLs match no page and how many pages have no
+#'   starting share. Default `TRUE`. A prior with no usable weight still warns.
 #' @param weight_col Name of the column with the weights in `prior_df`. Default
 #'   `"weight"`. Use it to compare measures that sit in one table, for example
 #'   with [pagerank_grid()].
@@ -52,9 +52,8 @@
 #' canonical makes two URLs one page, their numbers are summed, before any
 #' `transform`.
 #'
-#' Ratings such as Ahrefs UR and DR, or any other score from 0 to 100, don't
-#' work: they can't be summed, and a rating of a URL is itself computed much
-#' like PageRank.
+#' Use additive counts. Ratings on a scale of 0 to 100, such as Ahrefs UR
+#' and DR, do not add up when several URLs become one page.
 #'
 #' ## Without `prior_df`
 #'

@@ -57,6 +57,10 @@ describe("the characterized cases", {
     it(paste("reproduces", case), {
       actual <- pp_capture(cases[[case]])
       golden <- pp_goldens[[case]]
+      # The kept endpoint never moves. Only this audit flag changes in #84.
+      if (case == "pr_oos_keep") {
+        attr(golden$value, "transition_audit")$config$has_redirects <- FALSE
+      }
       expect_identical(actual$error, golden$error)
       expect_identical(
         pp_portable_conditions(actual$conditions),

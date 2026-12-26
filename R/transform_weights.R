@@ -34,9 +34,9 @@
 #'   transform. Default \code{1} (so that zero-valued inputs produce
 #'   \code{log(1) = 0} rather than \code{-Inf}).
 #' @param floor_value Numeric, minimum weight for the \code{"minmax"}
-#'   method. Default \code{0.01}.
+#'   method, between 0 and 1. Default \code{0.01}.
 #' @param descending Logical. For rank-based methods (\code{"rank_linear"},
-#'   \code{"zipf"}), whether higher input values get higher weights.
+#'   \code{"zipf"}, \code{"percentile"}), whether larger values weigh more.
 #'   Default \code{TRUE} (e.g., if the input is click counts, more clicks
 #'   = higher weight). Set to \code{FALSE} when the input is link position
 #'   on a page (position 1 = most valuable, but numerically smallest).
@@ -82,7 +82,7 @@ transform_weights <- function(x,
                               descending = TRUE,
                               ...) {
   .check_no_dots(...names(), ...length(), "transform_weights")
-  method <- match.arg(method)
+  method <- .match_choice(method)
 
   .tw_validate(x, exponent, offset, floor_value, descending)
 
@@ -116,20 +116,19 @@ transform_weights <- function(x,
   msg_exponent <- "`exponent` must be a single positive number."
   if (!is.numeric(exponent)) stop(msg_exponent, call. = FALSE)
   if (length(exponent) != 1) stop(msg_exponent, call. = FALSE)
-  if (exponent <= 0) stop(msg_exponent, call. = FALSE)
+  if (!is.finite(exponent) || exponent <= 0) stop(msg_exponent, call. = FALSE)
 
   msg_offset <- "`offset` must be a single number."
   if (!is.numeric(offset)) stop(msg_offset, call. = FALSE)
   if (length(offset) != 1) stop(msg_offset, call. = FALSE)
 
-  msg_floor <- "`floor_value` must be a single non-negative number."
-  if (!is.numeric(floor_value)) stop(msg_floor, call. = FALSE)
-  if (length(floor_value) != 1) stop(msg_floor, call. = FALSE)
-  if (floor_value < 0) stop(msg_floor, call. = FALSE)
+  .assert_unit_interval(floor_value, "floor_value", "non-negative number")
 
   msg_desc <- "`descending` must be TRUE or FALSE."
   if (!is.logical(descending)) stop(msg_desc, call. = FALSE)
-  if (length(descending) != 1) stop(msg_desc, call. = FALSE)
+  if (length(descending) != 1 || is.na(descending)) {
+    stop(msg_desc, call. = FALSE)
+  }
   invisible(NULL)
 }
 

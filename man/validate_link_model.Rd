@@ -83,7 +83,9 @@ and used nowhere else.}
 \item{settings}{A list with \code{lambda}, \code{cluster_col}, \code{n_boot} and
 \code{conf_level}.}
 }
-\code{n_clusters} is the number of clusters behind the numbers of a row.
+\code{n_clusters} counts contributing clusters. Zero means no interval.
+Even with a positive count, check \code{lower} and \code{upper} for \code{NA} before
+using the interval.
 }
 \description{
 Fits \code{\link[=reasonable_surfer]{reasonable_surfer()}} without the impressions you hold out, then

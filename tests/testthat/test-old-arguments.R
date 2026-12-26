@@ -110,7 +110,7 @@ describe("an argument of 0.1.x", {
         expect_match(message, paste0("`", row$arg, "`"), fixed = TRUE)
         if (!is.na(row$column)) {
           expect_match(
-            message, paste0("Rename the column to `", row$column, "` in"),
+            message, paste0("rename the column to `", row$column, "` in"),
             fixed = TRUE
           )
         }
@@ -149,10 +149,14 @@ describe("an old argument name", {
     )
   })
 
+  it("lets a caller keep a column already named from", {
+    expect_error(pagerank(oa_edges, edge_from_col = "from"), "Leave it out")
+  })
+
   it("names every table it was for", {
     expect_error(
       simulate_changes(oa_edges, redirect_to_col = "new"),
-      "Rename the column to `to` in `redirects_df` and `redirect_urls_df`.",
+      "rename the column to `to` in `redirects_df` and `redirect_urls_df`.",
       fixed = TRUE
     )
     expect_error(

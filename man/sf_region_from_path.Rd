@@ -13,8 +13,8 @@ sf_region_from_path(x)
 \value{
 A character vector the same length as \code{x} containing
 \code{"nav"}, \code{"header"}, \code{"footer"}, \code{"aside"}, or
-\code{"content"}. Blank strings and \code{NA} yield \code{NA}, so a caller
-can fall back to \code{\link{sf_normalize_position}()}.
+\code{"content"}. Missing or blank paths and paths without \code{body}
+yield \code{NA}. Fall back to \code{\link{sf_normalize_position}()}.
 }
 \description{
 Reads the page region a link sits in out of Screaming Frog's
@@ -28,9 +28,9 @@ The region is the \strong{outermost} layout container on the path ---
 \code{header}, \code{footer}, or \code{aside} --- and \code{"nav"} applies
 only when the link sits in a \code{<nav>} that is not inside one of those.
 So a footer nav resolves to \code{"footer"}, a header nav to
-\code{"header"}, and a standalone nav to \code{"nav"}. Anything else is
-\code{"content"}, which is an acknowledged residual bucket rather than a
-positive claim about the markup.
+\code{"header"}, and a standalone nav to \code{"nav"}. Other links inside
+\code{body} count as \code{"content"}. Without \code{body}, the region
+is unknown.
 
 Why not just read \code{Link Position}? On a site whose footer is marked up
 as \code{footer > nav > a}, Screaming Frog reports every footer link as

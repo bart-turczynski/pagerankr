@@ -7,7 +7,7 @@
 sf_read_input(x, export_kind, fields = NULL)
 }
 \arguments{
-\item{x}{A data frame, or a path to a Screaming Frog CSV/Excel export.}
+\item{x}{A data frame, or a path to a Screaming Frog CSV export.}
 
 \item{export_kind}{Character, which export is being read. One of
 \code{sf_contract()$export_kinds}: \code{"internal_all"},
@@ -25,7 +25,7 @@ is attached as the \code{"sf_schema"} attribute, a list of
 }
 \description{
 Reads a Screaming Frog export -- either an in-memory data frame
-or a path to a CSV/Excel file -- and returns it with canonical snake_case
+or a path to a CSV file -- and returns it with canonical snake_case
 column names, validated against the schema for \code{export_kind}. Header
 aliases are resolved (e.g. \code{"Address"}, \code{"URL"}, and
 \code{"URI"} all map to \code{address}), empty strings become \code{NA},

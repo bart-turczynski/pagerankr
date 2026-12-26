@@ -31,9 +31,8 @@ frame with a URL column and a numeric weight column (see \code{seed_url_col} /
 
 \item{seed_weight}{Optional numeric trust weight for a character-vector
 \code{seeds}: either one value per seed or a single value recycled to all seeds.
-Ignored when \code{seeds} is a data frame. Default \code{NULL} (every seed weight
-\code{1}, i.e. a uniform distribution over the trusted set, as in the original
-TrustRank).}
+Leave this at \code{NULL} for a data frame or the call stops. For a vector
+of URLs, \code{NULL} gives each seed weight 1.}
 
 \item{seed_url_col, seed_weight_col}{Column names used when \code{seeds} is a data
 frame. Defaults \code{"url"} / \code{"weight"}. Ignored for a character vector.}

@@ -34,9 +34,9 @@
 #'   as-crawled node identities.
 #' @param preset Optional named view forwarded to [pagerank()]'s `preset`, one
 #'   of `"raw"` and `"content"`, or a [pr_preset()] result. The `"raw"` view
-#'   additionally switches off the bundle's declared canonical, redirect and
-#'   indexability tables, since "the graph exactly as crawled" cannot honor
-#'   declarations the wrapper would otherwise feed in.
+#'   switches off the canonical, redirect, indexability and status tables.
+#'   Editing a `pr_preset("raw")` list keeps these defaults as long as it
+#'   retains its name attribute. The audit labels the edited list `"custom"`.
 #'   An explicit `apply_canonicals` or `apply_redirects` still overrides the
 #'   `"raw"` default for that table. See `vignette("presets")`.
 #' @param ... Additional scoring controls passed to [pagerank()], such as
@@ -146,7 +146,7 @@ pagerank_screaming_frog <- function(bundle,
   # robots-blocked page would otherwise route its inbound rank to the waste sink
   # even under raw. It is dropped for the raw view with no override, because
   # "raw but still honor robots-blocking" contradicts the view's definition.
-  raw_view <- identical(.pr_preset_label(preset), "raw")
+  raw_view <- identical(.pr_preset_origin(preset), "raw")
   if (raw_view) {
     if (missing_canonicals) apply_canonicals <- FALSE
     if (missing_redirects) apply_redirects <- FALSE
@@ -360,6 +360,13 @@ pagerank_screaming_frog <- function(bundle,
     held,
     dots
   ))
+  if (isTRUE(args$reverse) && (!is.null(indexability_df) ||
+                               !is.null(status_df))) {
+    stop(
+      "`reverse` cannot use the bundle's indexability or status tables. ",
+      "Use `preset = 'raw'` or pass the links to pagerank().", call. = FALSE
+    )
+  }
   c(args[!(names(args) %in% names(held))], controls)
 }
 

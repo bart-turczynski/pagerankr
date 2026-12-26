@@ -72,8 +72,9 @@ Google Analytics 4 (GA4) BigQuery event-export data frame. The result is a
 This function operates entirely on a data frame \strong{you supply} — it does
 \strong{not} query BigQuery and adds no database dependencies. Extract the GA4
 \verb{events_*} rows you care about (typically \code{page_view} events, with the
-session-identity and ordering fields un-nested from
-\code{event_params} / the \code{batch} struct) into a data frame, then pass it here.
+session identifier extracted from \code{event_params} and ordering columns
+such as \code{batch_page_id}, \code{batch_ordering_id} and \code{batch_event_index})
+into a data frame, then pass it here.
 }
 \section{What this measures (transition, NOT link-click)}{
 

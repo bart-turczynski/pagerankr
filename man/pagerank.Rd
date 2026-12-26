@@ -266,15 +266,11 @@ is otherwise unchanged:
 \code{"noindex"}, \code{"robots_blocked"}, or \code{"response_dead"} (robots-blocked
 > response-dead > noindex > live when a page carries more than one
 signal).}
-\item{\code{wasted_mass}}{The authority the page collected and black-holed —
-its share of the shared waste sink's stationary mass. A waste-class
-page routes its whole throughput to the absorbing sink, so this is
-\code{damping / (1 - damping)} times its own reported score: larger than,
-and distinct from, that score, which answers the "how much did this
-page amass and evaporate" question \code{page_state} only labels. It sums
-across the waste class to the evaporated mass reported in the
-transition audit (\code{mass$sink}). A \code{"live"} page routes nothing to the
-sink, so its \code{wasted_mass} is \code{0}.}
+\item{\code{wasted_mass}}{A visible waste-class page contributes
+\code{damping / (1 - damping)} times its score to the waste sink. Live
+pages have zero in this column. The audit's \code{mass$sink} can also
+include flow from evaporated nofollow links and from pages hidden
+by \code{robots_blocked_action = "vanish"}.}
 }
 \code{page_state} is the page's \emph{health} state; the \code{node_status} column
 returned by \code{\link[=simulate_changes]{simulate_changes()}} is a distinct axis — a node's \emph{role in a
@@ -302,6 +298,12 @@ PageRank computation.
 \code{vignette("csv-crawl")} walks through a call for a crawl in CSV files, with
 redirects, regions and backlinks. For Screaming Frog exports see
 \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}.
+
+With the default cleaning, \code{node_name} holds cleaned addresses. To join
+scores to a crawl, first use \code{clean_url_columns(crawl, "url")} with the
+same cleaning options, then match \code{url} to \code{node_name}. A query such as
+\code{?print} may appear as \verb{?print=}. Check robots.txt against the original
+request address, since the spelling can affect the rule that matches.
 }
 \details{
 \subsection{Damping factor}{
@@ -313,17 +315,15 @@ spread over the teleport vector (uniform, or the supplied TIPR \code{prior_df}).
 The default \code{0.85} is the original Brin & Page value and remains the field
 convention, but it is \emph{eminently empirical} — Boldi, Santini & Vigna
 (\emph{PageRank as a Function of the Damping Factor}, WWW 2005) show it has
-no analytical claim to being uniquely correct. A common misconception is that
-values close to 1 yield "more accurate" rankings by trusting the link graph
-more; for real-world graphs they instead make the ranking dominated by the
-graph's largest near-cyclic component and, in the limit \eqn{\alpha \to 1},
-degenerate rather than converge to a more meaningful order.
+no analytical claim to being uniquely correct. As damping approaches 1,
+groups of pages with no links out can accumulate most of the score. Pages
+that lead into those groups can lose nearly all of theirs.
 
 Raising \eqn{\alpha} also degrades convergence sharply. A power-iteration
 solve needs about \eqn{\log_{10}(\tau) / \log_{10}(\alpha)} iterations to
 reach residual \eqn{\tau} (Langville & Meyer, \emph{Deeper Inside PageRank},
 Internet Mathematics 2004). At \eqn{\tau = 10^{-8}}: \eqn{\alpha = 0.85}
-needs ~114 iterations, \eqn{\alpha = 0.95} ~362, and \eqn{\alpha = 0.99}
+needs ~114 iterations, \eqn{\alpha = 0.95} ~360, and \eqn{\alpha = 0.99}
 ~1,833 — so a high damping factor is both slower and rarely better. When you
 do raise it on the ARPACK solver, raise \code{niter} to match (see "Convergence
 controls" below).
@@ -350,15 +350,15 @@ iteration cap to set, and reports no iteration count. \strong{On a large graph
 it can run forever}, without a message, and Ctrl-C does not stop it.
 That was seen from 162,000 pages at a damping of 0.85, and from 1,400
 at 0.99.}
-\item{\code{"arpack"}}{An iterative eigensolver that honors \code{eps} (the L1
-tolerance) and \code{niter} (the maximum iterations), and reports how many
-iterations it used. When you name it and it finds no valid scores, which
+\item{\code{"arpack"}}{An iterative eigensolver. It takes \code{eps} as a solver
+tolerance and \code{niter} as an iteration limit. Check \code{tol_met} for the
+residual of the result. If it finds no valid scores, which
 happens on some very small graphs and long chains of pages, the call
 stops with an error.}
 }
 
-Modern \code{igraph} (2.x) removed the legacy \code{page_rank()} \code{eps} / \code{niter}
-arguments; this package re-exposes them as friendly aliases for the ARPACK
+\code{igraph} 1.3.0 removed the legacy \code{page_rank()} arguments \code{eps} and \code{niter}.
+This package accepts them as aliases for the ARPACK
 \code{options$tol} / \code{options$maxiter} controls. Because the other solvers ignore
 them, supplying either \code{eps} or \code{niter} transparently switches \code{algo} to
 \code{"arpack"}. As a rule of thumb a power-iteration solve needs about
@@ -380,10 +380,9 @@ mechanism: the member loses all of its outgoing edges and gains exactly one
 edge to the sink, so it still absorbs the authority its inlinks send but
 passes none of it back into the graph. The sink is an internal accounting
 bucket (never a page, always stripped from the returned result); the mass it
-collects is reported as \strong{evaporated} mass in the transition audit. Removing
-the old robots-blocked self-loop is deliberate: a self-loop is an absorbing
-rank sink that compounds inbound authority every iteration (a measured 8.3×
-inflation), whereas the waste sink lets authority flow in and stop.
+collects is reported as \strong{evaporated} mass in the transition audit.
+A self-loop would let the page keep adding its own score to the authority
+it gets from other pages.
 
 Members come from three signals:
 
@@ -396,8 +395,10 @@ independent of \code{nofollow_action} (which governs only real \code{rel=nofollo
 edges): a noindex page always routes to the sink. noindex pages still appear
 in results so their received authority remains auditable.
 
-\strong{robots.txt-blocked} (\code{indexability_df}): Google cannot access the page
-content, so there are no visible outgoing links. \code{robots_blocked_action}
+\strong{robots.txt-blocked} (\code{indexability_df}): we assume a crawler following
+Google's guidance does not fetch the page or follow its links. See
+\url{https://developers.google.com/search/docs/crawling-indexing/robots/intro}.
+\code{robots_blocked_action}
 controls only whether the page appears in results (\code{"show"}, the default) or
 is removed with its own mass booked as hidden (\code{"vanish"}) — both route the
 page's throughput to the sink.

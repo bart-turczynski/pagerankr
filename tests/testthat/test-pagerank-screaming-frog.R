@@ -1035,3 +1035,18 @@ describe("the Screaming Frog wrappers' other arguments", {
     )
   })
 })
+
+test_that("a customized raw view still leaves crawl declarations aside", {
+  b <- sf_pr_bundle_fixture()
+  v <- pr_preset("raw")
+  v$self_loops <- "drop"
+  out <- pagerank_screaming_frog(b, preset = v)
+  ref <- pagerank_screaming_frog(b, preset = "raw", self_loops = "drop")
+  expect_identical(attr(out, "transition_audit")$config$preset, "custom")
+  expect_identical(out$node_name, ref$node_name)
+  expect_equal(out$pagerank, ref$pagerank)
+  expect_error(
+    pagerank_screaming_frog(b, reverse = TRUE, nofollow_action = "drop"),
+    "bundle"
+  )
+})

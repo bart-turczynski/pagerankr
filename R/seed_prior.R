@@ -84,6 +84,9 @@ seed_prior <- function(seeds,
                         topic = NULL) {
   what <- if (is.null(topic)) "`seeds`" else paste0("Topic '", topic, "'")
   if (is.data.frame(seeds)) {
+    prefix <- if (is.null(topic)) "seed" else "topic"
+    .assert_nonempty_string(url_col, paste0(prefix, "_url_col"))
+    .assert_nonempty_string(weight_col, paste0(prefix, "_weight_col"))
     if (!all(c(url_col, weight_col) %in% names(seeds))) {
       stop(what, " (a data frame) must have '", url_col, "' and '",
         weight_col, "' columns.",
@@ -113,6 +116,9 @@ seed_prior <- function(seeds,
   wts <- wts[keep]
   if (length(urls) == 0) {
     stop(what, " has no usable seed URLs.", call. = FALSE)
+  }
+  if (any(is.infinite(wts))) {
+    stop("Weights in `seeds` or `seed_weight` must be finite.", call. = FALSE)
   }
   if (any(!is.na(wts) & wts < 0)) {
     stop(if (is.null(topic)) "Seed" else paste0(what, ": seed"),

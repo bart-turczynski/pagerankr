@@ -136,15 +136,11 @@ path, where the wrapper builds those tables from the bundle for you,
 the raw layer there too.
 
 **(b) Real — redirects and canonicals are followed; dead pages collect but
-cannot pass.** Supply the fold tables and the graph reflects the *live, canonical*
-corpus a search engine would score: redirect and canonical sources fold into
-their terminal target (an alias, not a separate page), and the "collects
-PageRank but cannot pass it" class — `noindex`, robots-blocked, and 4xx/5xx
-response-dead pages — routes its throughput to a shared waste sink instead of
-recirculating it (see `?pagerank` and `vignette("pagerankr-usage")` for why the
-sink is the only faithful choice for a dead page). This is the view most
-internal-link audits want; `pagerank_screaming_frog()` assembles it from the
-crawl by default.
+cannot pass.** This model assumes that redirects and declared canonicals
+lead to the pages that should receive the scores. A search engine may choose
+different representatives. The model routes the outgoing share of noindex,
+robots-blocked and response-dead pages to a common waste sink.
+`pagerank_screaming_frog()` builds this view by default.
 
 **(c) Annotated — the `page_state` indicator.** Layer (b) hands a folded score
 to a page that may be a black hole: a 404 can *amass* PageRank from every page

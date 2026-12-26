@@ -281,7 +281,7 @@ test_that("seeds matching no vertex warn and score as uniform PageRank", {
   uniform <- stats::setNames(rep(1 / 6, 6), walk_nodes)
   expect_warning(
     tr <- run_tr(edges, c("/zzz", "/yyy"), clean_urls = FALSE),
-    "Prior matched no vertices"
+    "prior gives no page a weight"
   )
   expect_walk(tr, "prior_weight", uniform)
   expect_walk(

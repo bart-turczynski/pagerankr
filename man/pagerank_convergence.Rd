@@ -36,7 +36,7 @@ starts from that answer. \code{iters} counts its steps.}
 }
 
 The old \code{igraph} \code{eps} / \code{niter} arguments to \code{page_rank()} were removed in
-modern \code{igraph} (2.x); this package re-introduces them as friendly aliases
+\code{igraph} 1.3.0. This package accepts them as aliases
 that map onto the ARPACK \code{options$tol} / \code{options$maxiter} controls.
 }
 
@@ -63,7 +63,7 @@ Power-iteration PageRank needs about
 \eqn{\log_{10}(\tau) / \log_{10}(\alpha)}
 iterations to reach residual \eqn{\tau} at damping \eqn{\alpha} (Langville &
 Meyer, 2004). At \eqn{\tau = 10^{-8}}: \eqn{\alpha = 0.85} needs ~114,
-\eqn{\alpha = 0.95} ~362, and \eqn{\alpha = 0.99} ~1,833 iterations — so a
+\eqn{\alpha = 0.95} ~360, and \eqn{\alpha = 0.99} ~1,833 iterations — so a
 high damping factor degrades convergence sharply. ARPACK is not plain power
 iteration, so its reported \code{iters} is typically far lower, but the same
 qualitative warning applies: raise \code{niter} if you raise the damping factor

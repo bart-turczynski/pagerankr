@@ -6,9 +6,9 @@
 \description{
 Builds a stable, documented audit / provenance record describing
 what happened to the edges and weights as \code{\link[=pagerank]{pagerank()}} turned a raw edge
-list into the transition graph it scored. It is the backbone of
-reproducibility and of downstream diagnostics: it carries the row/edge
-counts, behavioral-weight coverage, normalization totals, the data that was
+list into the transition graph it scored. Keep the original call and
+inputs to repeat a run. The audit records row and edge counts,
+behavioral-weight coverage, normalization totals, the data that was
 dropped along the way (rows lost to NA / deduplication / self-loop removal,
 and authority-prior URLs that never folded onto a vertex), and the relevant
 \code{\link[=pagerank]{pagerank()}} configuration. It also records the duplicate-edge policy used
@@ -26,13 +26,13 @@ works as expected, mirroring the existing \code{\link[=audit_redirects]{audit_re
 fields are \strong{stable}; callers may rely on them being present.
 
 \describe{
-\item{counts}{A list of integer counts: \code{n_input_rows} (rows in the raw
-\code{edge_list_df}), \code{n_edges} (the links between pages that were scored,
-each \code{from} and \code{to} once: without the outgoing links of noindex,
+\item{counts}{A list of integer counts. \code{n_input_rows} counts rows after
+the \code{accepted_placements} filter. \code{n_edges} counts scored links
+(each \code{from} and \code{to} once, without the outgoing links of noindex,
 blocked and dead pages, without nofollow links unless
 \code{nofollow_action = "keep"}, and without links to pages that a fold with
-\code{out_of_scope = "leak"} takes out of the graph), and
-\code{n_vertices} (vertices in the returned result).}
+\code{out_of_scope = "leak"} takes out of the graph).
+\code{n_vertices} counts vertices in the returned result.}
 \item{coverage}{A list describing behavioral-weight coverage: \code{weighted}
 (logical, whether a \code{weight_col} was in effect), \code{weight_col} (its name
 or \code{NULL}), \code{n_edges_weighted} (how many of the \code{n_edges} links have a
@@ -46,7 +46,7 @@ vanished robots-blocked pages, etc.).}
 \code{n_rows_na} (input rows dropped because \code{from}/\code{to} was \code{NA}),
 \code{n_rows_duplicate} (rows collapsed by edge deduplication),
 \code{n_self_loops} (self-loop edges dropped when \code{self_loops = "drop"}),
-\code{n_rows_collapsed} (every input row that is no scored link of its own:
+\code{n_rows_collapsed} (after the same placement filter,
 \code{n_input_rows - n_edges}, so the links that \code{n_edges} leaves out are in
 it too), \code{n_prior_unmatched} (authority
 prior URLs that did not fold onto any vertex; \code{NA_integer_} when no
@@ -88,12 +88,13 @@ not -- it \emph{multiplies} into the weight rather than competing for the
 minimum, so it too is recorded on its own so an edge weighing \code{0.02} can
 be explained as region times reading order. The other fields are the
 resolved configuration itself: \code{self_loops}, \code{drop_isolates_flag},
-\code{reverse}, \code{weight_col}, \code{nofollow_col}, \code{nofollow_action},
-\code{robots_blocked_action}, \code{prior_uniform_share}, \code{prior_transform},
-\code{prior_inject_unmatched}, and the
+\code{reverse}, \code{weight_col}, \code{effective_weight_col}, \code{duplicate_edge_policy},
+\code{nofollow_col}, \code{nofollow_action}, \code{robots_blocked_action},
+\code{prior_uniform_share}, \code{prior_transform}, \code{prior_inject_unmatched},
+\code{prior_exclude_waste}, and the
 logical flags \code{has_redirects} / \code{has_canonicals} (whether that signal
 \emph{materially} folded an edge — an effective no-op such as a self-canonical
-reads \code{FALSE}), \code{has_indexability}, and \code{has_prior}.}
+reads \code{FALSE}), \code{has_indexability}, \code{has_status}, and \code{has_prior}.}
 \item{mass}{A list decomposing the internal stationary vector (which
 always sums to 1) into its accounted-for components: \code{reported} (the
 mass on visible pages — the sum of the scores, with those of the pages

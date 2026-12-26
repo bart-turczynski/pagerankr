@@ -225,7 +225,8 @@ compute_exit_pagerank <- function(edge_list_df, exit_prob, vertices_df = NULL,
     if (tol_met) break
   }
   if (!tol_met) {
-    warning("Exit PageRank did not converge after ", niter, " iterations.",
+    model <- if (is.null(dwell_time)) "Exit PageRank" else "BrowseRank"
+    warning(model, " did not converge after ", niter, " iterations.",
       call. = FALSE
     )
   }

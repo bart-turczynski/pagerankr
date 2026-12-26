@@ -99,10 +99,9 @@ off the top non-seed rows, or filter \code{prior_weight == 0}.
 \describe{
 \item{\code{\link[=pagerank]{pagerank()}} (forward)}{Global inflow authority. Feeder PageRank is
 its transpose, biased to a cluster.}
-\item{\code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}} (G2)}{The forward-graph sibling: same
-personalization plumbing, opposite flow direction. G2 finds a cluster's
-\emph{authorities}; this finds its \emph{feeders}. They are complementary, not
-substitutes.}
+\item{\code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}}}{Follows links forward to find
+authorities for a topic. Feeder PageRank follows them backward to
+find the pages that supply those authorities.}
 \item{\code{\link[=cheirank]{cheirank()}}}{Measures \strong{global} outflow centrality by default.
 Use it to find hubs across the site. Feeder PageRank focuses the
 same reversed walk on the cluster you supply.}
@@ -122,10 +121,8 @@ the
 Everything \code{\link[=pagerank]{pagerank()}} accepts flows through \code{...}: redirects, canonicals,
 URL cleaning, domain/host filtering, edge weights, duplicate-edge policy, and
 \code{\link[=prior_rules]{prior_rules()}}. Because this owns both the prior and the graph orientation,
-passing \code{prior_df} or \code{reverse} is an error. Note that the
-direction-sensitive forward-flow devices that \code{\link[=pagerank]{pagerank()}} already rejects
-under \code{reverse = TRUE} (\code{nofollow_action = "evaporate"}, \code{indexability_df})
-are likewise unavailable here.
+passing \code{prior_df} or \code{reverse} is an error. The reverse walk also rules
+out \code{status_df}, \code{indexability_df} and \code{nofollow_action = "evaporate"}.
 }
 }
 \examples{

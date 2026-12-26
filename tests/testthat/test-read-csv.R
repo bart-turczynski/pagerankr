@@ -173,6 +173,12 @@ describe("a Screaming Frog export", {
     )
   })
 
+  it("with a header alone has its columns and no rows", {
+    out <- sf_read_input(internal(), "internal_all")
+    expect_identical(nrow(out), 0L)
+    expect_identical(names(out)[1:2], c("address", "status_code"))
+  })
+
   it("means the same with NA cells as the table it was written from", {
     page <- paste0("https://example.com/", c("a", "b", "c", "d"))
     table <- data.frame(

@@ -60,9 +60,9 @@ screaming_frog_links <- function(x,
                                    "all", "html", "rendered"
                                  ),
                                  endpoint_action = c("drop", "error")) {
-  export_kind <- match.arg(export_kind)
-  origin_policy <- match.arg(origin_policy)
-  endpoint_action <- match.arg(endpoint_action)
+  export_kind <- .match_choice(export_kind)
+  origin_policy <- .match_choice(origin_policy)
+  endpoint_action <- .match_choice(endpoint_action)
 
   raw <- sf_read_input(x, export_kind)
   schema <- attr(raw, "sf_schema")

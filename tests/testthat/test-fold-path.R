@@ -304,13 +304,13 @@ describe("those who read the way of a fold (#43)", {
         )$node_name
       })
     }
-    # The canonical back to y closes a loop, and pruning drops it.
+    # Pruning both steps of the y-z loop leaves the link from x at y.
     plain <- "https://example.com/"
     for (pages in kept(
       plain, at(plain, "x>y", "y>z"), at(plain, "z>y"), "lenient",
       list(scheme_policy = "require", protocol_handling = "strip")
     )) {
-      expect_setequal(pages, c("example.com/q", "example.com/z"))
+      expect_setequal(pages, c("example.com/q", "example.com/y"))
     }
     # Of two `www.` only one goes, and none is lost to a second cleaning.
     www <- "https://www.www.example.com/"

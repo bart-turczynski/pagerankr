@@ -135,8 +135,10 @@
   for (i in which(!is.na(now$column))) {
     text[i] <- paste0(
       "`", nms[i], "`", where,
-      if (is_low[i]) " is not an argument here. " else " is gone. ",
-      "Rename the column to `", now$column[i], "` in ",
+      if (is_low[i]) " is not an argument here. Rename" else {
+        " is gone. Leave it out. If needed, rename"
+      },
+      " the column to `", now$column[i], "` in ",
       .tables_with_columns_of(now$arg[i], args), "."
     )
   }

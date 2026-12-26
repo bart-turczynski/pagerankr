@@ -2,8 +2,10 @@
 #' @description Analyzes a `rel=canonical` data frame and returns a diagnostic
 #'   report covering chain lengths, loops, conflicting sources (a page declaring
 #'   multiple distinct canonicals), self-referencing canonicals, and terminal
-#'   destinations. Mirrors [audit_redirects()] for the canonical signal; useful
-#'   as a pre-flight check before passing `canonicals_df` to [pagerank()].
+#'   destinations.
+#'   The audit compares URLs as written. [pagerank()] cleans them first by
+#'   default. Use [clean_url_columns()] with the same options before auditing
+#'   raw tables, since cleaning can create or remove a conflict.
 #'
 #'   Declared canonicals are an **advisory** signal, distinct from enforced 3xx
 #'   redirects. To see how the two interact -- which one wins on a shared
@@ -247,8 +249,7 @@ audit_fold <- function(redirects_df = NULL,
 }
 
 .loop_problems <- function(hops, loops, table) {
-  found <- if (loops == "error") sort(unique(hops$loop))
-  paths <- vapply(found, .loop_path, "", hops = hops)
+  paths <- if (loops == "error") .loop_paths(hops)
   sprintf("%s is a loop in %s", paths, rep(table, length(paths)))
 }
 

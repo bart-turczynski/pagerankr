@@ -17,16 +17,15 @@ input defaults described below.
 \details{
 The canonical node key is \strong{scheme + host + non-default port +
 path + contentful query}, with the path normalized under the WHATWG URL
-standard and percent-encoding preserved byte-for-byte. Fragment and
+standard. Query spellings can change when filtering. Fragment and
 userinfo are dropped by \code{get_clean_url} and identify no resource --
 userinfo under \code{credential_handling = "strip"}, which is pinned because
 the alternative (\code{"reject"}) yields \code{NA} rather than a key.
 
 \strong{The governing principle: parse, do not fold.} pagerankr has redirects
 and canonical tags as first-class inputs, and those are the site's own
-statement about which URLs are the same page. Canonicalization therefore
-normalizes only what the \emph{standard} says is the same resource, and asserts
-nothing about site configuration. If \code{www.example.com/a} and
+statement about which URLs are the same page. This profile defines the
+page names used before those rules apply. If \code{www.example.com/a} and
 \code{example.com/a} have no redirect and no canonical between them, they are
 two nodes -- and that is a finding, not a defect to be papered over. The
 knobs that would fold them (\code{www_handling}, \code{trailing_slash_handling},
@@ -57,15 +56,10 @@ and \verb{/a\%2Fb} to \verb{/a/b}. Later versions preserve both escapes. Both
 versions decode unreserved characters such as \verb{\%7E} to \code{~} under this
 option. Apply cleaning only once when using it.
 
-\code{"whatwg"} rather than \code{"rfc3986"} because pagerankr models what a search
-engine sees. Measured over the node-key fixture, \code{whatwg} additionally
-resolves percent-encoded dot segments (\verb{\%2e\%2e} behaves as \code{..}), strips
-tab/newline from paths instead of failing the parse, percent-encodes
-literal spaces instead of failing the parse, and keeps \verb{http://host} and
-\verb{http://host/} as one node. \code{rfc3986} splits that last pair and returns
-\code{NA} for the whitespace classes, both of which are common in crawl
-exports. The cost is that \code{whatwg} preserves percent spellings, so
-\verb{/a\%7Eb} and \verb{/a~b} are two nodes, as they are to a crawler.
+The \code{"whatwg"} setting resolves percent-encoded dot segments, removes
+tabs and newlines from paths, escapes literal spaces and gives
+\verb{http://host} and \verb{http://host/} one name. Under this profile, \verb{/a\%7Eb}
+and \verb{/a~b} can remain distinct nodes.
 
 The remaining knobs equal \code{rurl}'s current defaults and are pinned only to
 freeze them. (The anti-drift guarantee ultimately lives in the golden-key
@@ -106,22 +100,9 @@ the fold map drops as a no-op -- the hop is erased before anything can
 audit or report it.
 }
 
-The cross-repo contract requires \strong{semantic} to pin the identical profile;
-change both repos together.
-
-\strong{Accepted divergence on un-canonicalizable input.} For a value \code{rurl}
-cannot parse (an unsupported scheme like \verb{mailto:}/\verb{tel:}, whitespace, a
-dotless bare token), \code{rurl} returns \code{NA}. pagerankr's \code{\link[=clean_url_columns]{clean_url_columns()}}
-keeps such a value as its raw self so it survives as an opaque graph node
-(see that function; PR #50), whereas semantic's \code{canonical_url()} returns
-\code{None} and drops it (FR-05 rurl byte-parity). This is intentional and does
-\strong{not} break the \code{node_score} <-> \code{page} join: valid URLs still produce
-byte-identical keys on both sides (the actual contract), and in the
-semantic -> pagerankr bridge semantic canonicalizes and drops
-un-canonicalizable inputs \emph{before} pagerankr sees the edges, so the raw
-fallback never fires on that path. It only affects pagerankr run standalone
-on raw crawl data, where such tokens become opaque nodes instead of being
-dropped.
+Use the same profile when joining scores to another table.
+\code{\link[=clean_url_columns]{clean_url_columns()}} keeps nonempty values that cannot be parsed
+as page names. Remove them first if the other table excludes them.
 }
 \examples{
 # The pinned profile that determines pagerankr node identity.

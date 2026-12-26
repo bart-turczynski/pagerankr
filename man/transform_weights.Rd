@@ -49,10 +49,10 @@ transform. Default \code{1} (so that zero-valued inputs produce
 \code{log(1) = 0} rather than \code{-Inf}).}
 
 \item{floor_value}{Numeric, minimum weight for the \code{"minmax"}
-method. Default \code{0.01}.}
+method, between 0 and 1. Default \code{0.01}.}
 
 \item{descending}{Logical. For rank-based methods (\code{"rank_linear"},
-\code{"zipf"}), whether higher input values get higher weights.
+\code{"zipf"}, \code{"percentile"}), whether larger values weigh more.
 Default \code{TRUE} (e.g., if the input is click counts, more clicks
 = higher weight). Set to \code{FALSE} when the input is link position
 on a page (position 1 = most valuable, but numerically smallest).}

@@ -19,7 +19,7 @@ smooth_transitions(
 }
 \arguments{
 \item{empirical_df}{A data frame of observed transitions: a \code{from}/\code{to} edge
-list with a numeric count column. Typically the output of
+list with finite nonnegative counts. Typically the output of
 \code{\link[=ga4_page_transitions]{ga4_page_transitions()}} (or \code{\link[=aggregate_edges]{aggregate_edges()}} over behavioral counts).
 Duplicate \code{from}/\code{to} rows are summed.}
 
@@ -113,7 +113,7 @@ structural prior, then renormalizes — a Dirichlet prior with concentration
 own behavior; a barely-sampled source leans on the crawl structure. \code{k}
 must be strictly positive: this is precisely what guarantees
 \eqn{\lambda_i < 1} for any sampled source, hence a non-zero
-\eqn{(1 - \lambda_i)} weight on every crawled link (see \emph{Guarantees}).
+\eqn{(1 - \lambda_i)} weight on the structural prior (see \emph{Guarantees}).
 }
 
 \subsection{Per-source special cases}{
@@ -170,13 +170,10 @@ results.
 
 \subsection{Guarantees}{
 
-For any \code{k > 0}, every crawled link present in \code{structural_df} receives a
-strictly positive smoothed probability: such an edge has
-\code{prior(i -> j) > 0}, and either \eqn{\lambda_i = 0} (pure prior) or
-\eqn{\lambda_i < 1} (since \code{n_i / (n_i + k) < 1}), so the
-\eqn{(1 - \lambda_i)}
-weight on the prior is positive. Within each source, the returned
-probabilities sum to 1.
+With the default shrinkage rule and \code{k > 0}, links with a positive
+structural weight receive positive probability. A structural weight of
+zero or \code{NA} adds no prior mass. An observed transition may still give
+that link a positive probability. Probabilities sum to one per source.
 }
 }
 \examples{

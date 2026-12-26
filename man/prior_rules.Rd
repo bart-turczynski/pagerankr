@@ -49,9 +49,9 @@ dead pages. \code{FALSE} treats them as any other page, as
 \code{igraph::page_rank()} does, and so does \code{TRUE} when there is no page but
 these.}
 
-\item{verbose}{Whether to say how many pages found their weight, how many
-rows of \code{prior_df} match no page, and how many pages have no start. Default
-\code{TRUE}. A prior that matches no page at all gives a warning either way.}
+\item{verbose}{Whether to report how many pages have a prior weight,
+how many distinct prior URLs match no page and how many pages have no
+starting share. Default \code{TRUE}. A prior with no usable weight still warns.}
 
 \item{weight_col}{Name of the column with the weights in \code{prior_df}. Default
 \code{"weight"}. Use it to compare measures that sit in one table, for example
@@ -78,9 +78,8 @@ entrances from GA4 (see \code{\link[=ga4_entrance_teleport]{ga4_entrance_telepor
 canonical makes two URLs one page, their numbers are summed, before any
 \code{transform}.
 
-Ratings such as Ahrefs UR and DR, or any other score from 0 to 100, don't
-work: they can't be summed, and a rating of a URL is itself computed much
-like PageRank.
+Use additive counts. Ratings on a scale of 0 to 100, such as Ahrefs UR
+and DR, do not add up when several URLs become one page.
 }
 
 \subsection{Without \code{prior_df}}{

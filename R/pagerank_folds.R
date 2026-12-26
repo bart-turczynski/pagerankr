@@ -43,11 +43,6 @@
   out$fold_map <- fold_map
   out$fold <- fold
 
-  if (length(fold$signal) > 0) {
-    out$audit_has_redirects <- any(fold$signal == "redirect")
-    out$audit_has_canonicals <- any(fold$signal == "canonical")
-  }
-
   # Classify out-of-scope folds, detect collisions, and apply the composed map
   # to the edges (see .apply_composed_fold; skipped when the map is empty).
   if (length(fold_map) > 0) {
@@ -62,6 +57,13 @@
     )
     # Folds that `out_of_scope` left undone lead nowhere.
     out$fold$signal <- fold$signal[names(fold_map) %in% names(out$fold_map)]
+    ends <- c(as.character(edge_list_df$from), as.character(edge_list_df$to))
+    # A leak also moves an endpoint, to the sink. Count every signal
+    # followed, including the second signal of a mixed chain.
+    used <- if (length(out$leak_sources)) fold else out$fold
+    moved <- .hops_taken(used, ends)$signal
+    out$audit_has_redirects <- "redirect" %in% moved
+    out$audit_has_canonicals <- "canonical" %in% moved
   }
   out
 }
@@ -224,7 +226,8 @@
   # `last` and `after` cover one hop at first, and twice as many each round.
   last <- ifelse(way$hops$to %in% crawled, way$hops$to, NA_character_)
   after <- way$after
-  while (!all(is.na(after))) {
+  for (round in seq_len(ceiling(log2(length(after) + 1)))) {
+    if (all(is.na(after))) break
     further <- last[after]
     last <- ifelse(is.na(further), last, further)
     after <- after[after]

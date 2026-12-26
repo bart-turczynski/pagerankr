@@ -346,6 +346,9 @@
   if (length(class_urls) == 0) {
     return(list(edge_list_df = edge_list_df, used_sink = FALSE))
   }
+  # Decide isolation after link filtering, before replacing real outlinks.
+  linked <- c(as.character(edge_list_df$from), as.character(edge_list_df$to))
+  members_present <- intersect(class_urls, union(all_vertex_universe, linked))
   # Strip every outgoing edge from a class member.
   if (nrow(edge_list_df) > 0) {
     from_in_class <- edge_list_df[["from"]] %in% class_urls
@@ -354,11 +357,6 @@
     }
   }
   # Exactly one member -> sink edge per class member that is a real node.
-  members_present <- unique(class_urls[
-    class_urls %in% edge_list_df[["from"]] |
-      class_urls %in% edge_list_df[["to"]] |
-      class_urls %in% all_vertex_universe
-  ])
   if (length(members_present) == 0) {
     return(list(edge_list_df = edge_list_df, used_sink = FALSE))
   }

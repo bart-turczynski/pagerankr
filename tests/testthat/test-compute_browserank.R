@@ -111,7 +111,7 @@ test_that("small changes in visits can matter for time shares", {
     capped <- compute_browserank(transient, c(A = 0, B = 0),
       c(A = 1, B = 1e15), prior_df = starts, niter = 1
     ),
-    "did not converge"
+    "BrowseRank did not converge"
   )
   expect_false(attr(capped, "convergence")$tol_met)
   expect_lt(attr(capped, "convergence")$residual, 1e-12)
@@ -186,7 +186,7 @@ test_that("a cycling visit walk returns the last iterate with a warning", {
     out <- compute_browserank(edges, c(A = 0, B = 0), c(B = 3, A = 1),
       prior_df = data.frame(url = "A", weight = 1), niter = 3
     ),
-    "did not converge"
+    "BrowseRank did not converge"
   )
   expect_equal(out$browserank, c(0, 1))
   conv <- attr(out, "convergence")

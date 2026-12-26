@@ -35,7 +35,8 @@
 #'     \item{`damping`}{The damping factor.}
 #'     \item{`spearman_rho`}{Spearman rank correlation of this row's ranking
 #'       against the reference, on their common nodes (`NA` if fewer than 3
-#'       common nodes).}
+#'       common nodes or either score vector is constant). The nonempty
+#'       reference run is always compared with itself as 1.}
 #'     \item{`mean_abs_delta`}{Mean absolute score difference vs the reference
 #'       on common nodes.}
 #'     \item{`top_k_overlap`}{Fraction in `[0, 1]` of the reference's top-`k`
@@ -78,8 +79,9 @@ pagerank_stability <- function(edge_list_df,
   top_k <- as.integer(top_k)
 
   # The reference must be one of the solved values so it can serve as baseline.
-  # `damping` itself is validated inside damping_sensitivity().
-  swept <- sort(unique(c(damping, reference)))
+  .ds_validate(edge_list_df, damping)
+  values <- c(reference, damping)
+  swept <- sort(values[!duplicated(signif(values, 15))])
   sens <- damping_sensitivity(edge_list_df, damping = swept, ...)
   out <- attr(sens, "convergence") # one row per damping factor, ascending
 
@@ -120,7 +122,7 @@ pagerank_stability <- function(edge_list_df,
       call. = FALSE
     )
   }
-  if (!.is_valid_top_k(top_k)) {
+  if (!.is_valid_top_k(top_k) || top_k > .Machine$integer.max) {
     stop("`top_k` must be a single positive integer.", call. = FALSE)
   }
   invisible(NULL)

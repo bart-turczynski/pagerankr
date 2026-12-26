@@ -73,7 +73,7 @@ transform_edge_weights <- function(edge_list_df,
                                    weight_col = "weight",
                                    prob_col = "transition_probability",
                                    ...) {
-  method <- match.arg(method, c(
+  method <- .match_choice(method, c(
     "none", "log", "percentile", "minmax", "zipf", "rank_linear"
   ))
 
@@ -163,7 +163,9 @@ transform_edge_weights <- function(edge_list_df,
   }
 
   # Build a per-row group key from the `by` column(s), preserving order.
-  group_key <- interaction(edge_list_df[by], drop = TRUE, lex.order = TRUE)
+  ids <- lapply(edge_list_df[by], function(x) match(x, x))
+  group_key <- do.call(paste, unname(ids))
+  group_key[!stats::complete.cases(edge_list_df[by])] <- NA_character_
   row_idx <- split(seq_len(n), group_key)
 
   for (idx in row_idx) {

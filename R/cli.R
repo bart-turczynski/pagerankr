@@ -160,7 +160,7 @@ pagerankr_cli <- function(args = commandArgs(trailingOnly = TRUE)) {
 #' @keywords internal
 #' @noRd
 .cli_usage <- function(topic = c("main", "score", "compare")) {
-  topic <- match.arg(topic)
+  topic <- .match_choice(topic)
   score <- c(
     "pagerankr score EDGES [--damping X] [--accepted-placements LIST]",
     "                      [--placement-weights LIST] [--out FILE]",
@@ -482,6 +482,9 @@ pagerankr_cli <- function(args = commandArgs(trailingOnly = TRUE)) {
   scores <- .cli_read_csv(path, what, required = c("node_name", metric))
   out <- data.frame(node_name = scores$node_name)
   out[[metric]] <- .cli_numeric_column(scores[[metric]], metric, what, path)
+  if (any(is.infinite(out[[metric]]))) {
+    stop(what, " '", path, "' needs finite ", metric, " scores.", call. = FALSE)
+  }
   for (column in names(out)) {
     if (anyNA(out[[column]])) {
       stop(

@@ -28,6 +28,21 @@
   FALSE
 }
 
+# Match in the caller's frame so match.arg() can read its formal choices.
+.match_choice <- function(arg, choices, name = deparse(substitute(arg))) {
+  if (missing(choices)) {
+    choices <- eval(formals(sys.function(-1L))[[name]], parent.frame())
+  }
+  tryCatch(
+    match.arg(arg, choices),
+    error = function(e) {
+      e$call <- call("match.arg", as.name(name))
+      e$message <- paste0("`", name, "`: ", conditionMessage(e))
+      stop(e)
+    }
+  )
+}
+
 #' Turn 64-bit integers into ordinary numbers
 #'
 #' `data.table::fread()` and `bigrquery` can return counts of the class
@@ -111,6 +126,10 @@
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
+  cols <- names(edge_list_df)
+  if (anyNA(cols) || !all(nzchar(cols)) || anyDuplicated(cols)) {
+    stop("`edge_list_df` needs unique, nonempty column names.", call. = FALSE)
+  }
   .require_columns(edge_list_df, "edge_list_df", c("from", "to"))
   .require_columns(redirects_df, "redirects_df", c("from", "to"))
   .require_columns(canonicals_df, "canonicals_df", c("from", "to"))
@@ -118,7 +137,7 @@
   if (!is.list(rurl_params)) {
     stop("`rurl_params` must be a list.", call. = FALSE)
   }
-  .assert_flag(drop_isolates_flag, "drop_isolates_flag")
+  .assert_flag(drop_isolates_flag, "drop_isolates_flag", allow_na = FALSE)
   invisible(NULL)
 }
 

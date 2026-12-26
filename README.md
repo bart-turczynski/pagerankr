@@ -82,6 +82,9 @@ holds the function reference and these articles:
 
 - Scoring a crawl from plain CSV files, `vignette("csv-crawl")`: links,
   redirects, regions and backlinks in one call. Start here.
+- Visits and time on a page, `vignette("browserank")`.
+- Checking a link model against held-out clicks,
+  `vignette("link-model-check")`.
 - [Using the pagerankr
   Package](https://bart-turczynski.gitlab.io/pagerankr/articles/pagerankr-usage.html):
   the full pipeline from an edge list to a scored graph.

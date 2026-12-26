@@ -42,9 +42,8 @@
 #'   `seed_weight_col`) for unequal trust. See [seed_prior()].
 #' @param seed_weight Optional numeric trust weight for a character-vector
 #'   `seeds`: either one value per seed or a single value recycled to all seeds.
-#'   Ignored when `seeds` is a data frame. Default `NULL` (every seed weight
-#'   `1`, i.e. a uniform distribution over the trusted set, as in the original
-#'   TrustRank).
+#'   Leave this at `NULL` for a data frame or the call stops. For a vector
+#'   of URLs, `NULL` gives each seed weight 1.
 #' @param ... Additional arguments forwarded to [pagerank()] (e.g.
 #'   `redirects_df`, `rurl_params`, `prior_rules`, `damping`). Passing
 #'   `prior_df` is an error.

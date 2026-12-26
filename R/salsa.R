@@ -59,7 +59,7 @@
 #'
 #' ## Weighting
 #'
-#' v1 is **unweighted**: the closed form assumes uniform edge weights, so scores
+#' SALSA is **unweighted**: the closed form assumes equal weights, so scores
 #' are driven by in-/out-degree. `compute_salsa()` does not deduplicate: a link
 #' repeated in `edge_list_df` counts once per row, as a parallel edge of the
 #' walk. [salsa()] removes duplicates first under its default
@@ -349,7 +349,7 @@ salsa <- function(edge_list_df,
   )
 
   # --- Argument matching and validation ---
-  self_loops <- match.arg(self_loops)
+  self_loops <- .match_choice(self_loops)
   duplicate_edge_policy <- .match_duplicate_edge_policy(
     duplicate_edge_policy, weighted = FALSE
   )

@@ -139,6 +139,5 @@ need:
   the edges before alignment.
 - Because the graph is always reversed, the forward-flow devices `pagerank()`
   rejects under `reverse = TRUE` (`nofollow_action = "evaporate"`,
-  `indexability_df`) are unavailable here too — use `nofollow_action = "drop"`,
-  the correct treatment of a nofollowed link for outflow.
-```
+  `indexability_df` and `status_df`) are unavailable here too. Use
+  `nofollow_action = "drop"` to remove nofollow links.

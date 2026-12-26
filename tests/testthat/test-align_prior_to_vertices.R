@@ -81,7 +81,7 @@ test_that("a fully-unmatched prior falls back to uniform with a warning", {
   prior <- data.frame(url = "zzz", weight = 5)
   expect_warning(
     p <- align_prior_to_vertices(v, prior, verbose = TRUE),
-    "matched no vertices"
+    "prior gives no page a weight"
   )
   expect_equal(p, c(0.5, 0.5))
 })

@@ -29,9 +29,7 @@
 #'   Ahrefs are interchangeable swaps, as are equivalent counts from other
 #'   sources (SEMrush, GA4 entrances, …). Do \strong{not} pass a calculated
 #'   authority \emph{score} (Ahrefs UR / DR, or any 0–100 rating): scores do not
-#'   sum across redirect variants (the correct fold would be \code{max}), and a
-#'   per-URL score such as UR is itself a PageRank-flavored metric, so using it
-#'   as the teleport prior for PageRank is circular.
+#'   add up when several URLs fold onto one page.
 #' @param transform Character, how to shape the raw authority before it becomes
 #'   teleport mass. Passed to [transform_weights()]; one of \code{"none"}
 #'   (default, faithful linear share), \code{"log"}, \code{"percentile"},
@@ -113,7 +111,8 @@ align_prior_to_vertices <- function(vertex_names,
                                     verbose = TRUE,
                                     ...) {
   .check_no_dots(...names(), ...length(), "align_prior_to_vertices")
-  transform <- match.arg(transform)
+  transform <- .match_choice(transform)
+  .assert_flag(verbose, "verbose", allow_na = FALSE)
 
   # --- Validation ---
   vertex_names <- as.character(vertex_names)
@@ -164,6 +163,8 @@ align_prior_to_vertices <- function(vertex_names,
 #' @noRd
 .align_validate <- function(prior_df, prior_url_col, prior_weight_col,
                             uniform_share) {
+  .assert_nonempty_string(prior_url_col, "prior_url_col")
+  .assert_nonempty_string(prior_weight_col, "prior_weight_col")
   if (!is.data.frame(prior_df)) {
     stop("`prior_df` must be a data frame.", call. = FALSE)
   }
@@ -199,6 +200,9 @@ align_prior_to_vertices <- function(vertex_names,
   if (nrow(prior_df) > 0) {
     urls <- as.character(prior_df[[prior_url_col]])
     wts <- suppressWarnings(as.numeric(prior_df[[prior_weight_col]]))
+    if (any(is.infinite(wts))) {
+      stop("`prior_df` weights must be finite.", call. = FALSE)
+    }
     keep <- !is.na(urls) & !is.na(wts)
     urls <- urls[keep]
     wts <- wts[keep]
@@ -258,7 +262,12 @@ align_prior_to_vertices <- function(vertex_names,
   authority <- rep(0, n)
   has_auth <- raw > 0
   if (any(has_auth)) {
-    tw <- transform_weights(raw[has_auth], method = transform)
+    values <- raw[has_auth]
+    if (transform %in% c("minmax", "percentile", "zipf", "rank_linear")) {
+      # Equal sums can differ in their last digits with a different row order.
+      values <- signif(values, 12)
+    }
+    tw <- transform_weights(values, method = transform)
     tw[is.na(tw) | tw < 0] <- 0
     authority[has_auth] <- tw
   }
@@ -282,8 +291,8 @@ align_prior_to_vertices <- function(vertex_names,
     warning(structure(
       class = c("pagerankr_prior_fallback", "warning", "condition"),
       list(message = paste0(
-        "Prior matched no vertices; falling back to uniform teleport ",
-        "over the ", n_real, " non-excluded vertices."
+        "The prior gives no page a weight. Now falling back to uniform ",
+        "teleport over the ", n_real, " non-excluded vertices."
       ), call = NULL)
     ))
     return(uniform)

@@ -33,6 +33,12 @@ frame. URLs are cleaned under pagerankr's explicit canonicalization profile
 (see Details), with any arguments in \code{...} overriding individual knobs.
 }
 \details{
+\code{\link[=pagerank]{pagerank()}} uses cleaned addresses as page names by default. Keep the
+original address for robots.txt checks. Cleaning can change query text,
+such as a comma or the spelling of a percent escape. For a join, use
+\code{keys <- clean_url_columns(crawl, "url")} with the same options, then
+\code{merge(keys, scores, by.x = "url", by.y = "node_name", all.x = TRUE)}.
+
 Cleaning and domain filtering share \code{\link[=canonical_profile]{canonical_profile()}} and its crawl
 input defaults. Bare hosts and scheme-relative links get HTTP by default.
 In particular \code{path_encoding = "keep"} holds that
@@ -43,14 +49,8 @@ NA values in the specified columns are preserved in the output. Downstream
 functions in the pagerankr workflow (such as get_unique_edges and pagerank)
 will automatically drop any edge where either from or to is NA.
 
-Tokens that \code{rurl} cannot parse as a URL (e.g. a dotless bare label such as
-\code{"A"}, which newer \code{rurl} normalizes to NA) are left as their raw input value
-rather than becoming NA. This keeps unparseable but non-missing node
-identities as opaque nodes instead of silently dropping them, so an odd URL
-in a crawl is scored as its own node rather than vanishing. Only genuinely
-missing (NA) inputs stay NA. This raw-fallback is a deliberate, accepted
-divergence from the sibling \code{semantic} project (which drops such inputs); see
-\code{\link[=canonical_profile]{canonical_profile()}} for why it does not desync the cross-repo node join.
+Empty text and missing inputs become \code{NA}. If \code{rurl} cannot parse a
+nonempty label such as \code{"A"}, it keeps its original spelling in the graph.
 }
 \examples{
 df <- data.frame(

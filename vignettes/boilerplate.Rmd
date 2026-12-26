@@ -150,7 +150,7 @@ refers to.
 `0.5` as a threshold is a documented default, not an empirical cut — there is
 no natural break in the ratio distribution to find. It sits where it does
 because a stricter `0.9` misses two whole families of real boilerplate that
-recur across every crawl tested: recurring in-content CTAs (ratios 0.54–0.82)
+recur across our test crawls: recurring in-content CTAs (ratios 0.54–0.82)
 and author byline links (0.53–0.69).
 
 `min_container_pages` is an evidence floor. A container appearing on three
@@ -230,7 +230,7 @@ This is the consequence worth knowing in advance, because it looks like a bug
 the first time you see it.
 
 Byline links are textbook boilerplate: one template decision, replicated across
-every article, pointing at the same author page each time. On one crawl a
+every article, pointing at the same author page each time. In one of our crawls a
 single author page was linked from 4,116 of 7,563 pages by an identical
 element. Under an unweighted PageRank that in-degree makes author pages some of
 the strongest nodes on the site.
@@ -280,7 +280,7 @@ stripped, because the same component lands at `p[5]` on a long post and `p[3]`
 on a short one, so positions are noise for this question. Class predicates
 survive, because a class is exactly the stable component identifier we want.
 
-On real crawls this compresses 22,022 raw paths to 1,630 skeletons. The
+In our measurements this compressed 22,022 raw paths to 1,630 skeletons. The
 normalization is load-bearing: without it the detector under-detects in-content
 components while working fine on navigation, which is precisely backwards —
 navigation is already covered by region weighting.

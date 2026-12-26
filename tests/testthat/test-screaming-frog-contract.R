@@ -207,7 +207,7 @@ describe("Screaming Frog import contract", {
 
     expect_named(
       links,
-      c("source", "destination", "link_position")
+      c("type", "source", "destination", "follow", "link_position")
     )
     expect_false("anchor" %in% names(links))
     expect_equal(nrow(links), 5L)

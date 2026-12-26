@@ -22,10 +22,10 @@
 #'   and without a way to interrupt it, all the more with a damping near 1.
 #'   Only `"arpack"` honors `eps` and `niter`, so naming either one switches to
 #'   it. See [pagerank_convergence] for all three.
-#' @param eps Optional convergence tolerance (L1, the ARPACK `options$tol`).
-#'   When supplied, the solver switches to `"arpack"` and iterates until the
-#'   residual is at or below `eps`. A single finite positive number, or `NULL`
-#'   (default) to use the solver's own default.
+#' @param eps Optional tolerance passed to ARPACK as `options$tol`. Supplying
+#'   a single finite positive number selects ARPACK. Use `NULL` (default)
+#'   for the solver default. Check `attr(result, "convergence")$tol_met` to
+#'   see whether the returned scores meet the residual tolerance.
 #' @param niter Optional maximum iteration count (the ARPACK `options$maxiter`).
 #'   When supplied, the solver switches to `"arpack"`. A single whole number
 #'   from `1` to `.Machine$integer.max`, or `NULL` (default) to use the
@@ -85,11 +85,10 @@
 #'   covers the full vector and the walk set by `directed`, `weights` and
 #'   `personalized`, abbreviated or not. Any other name is an error.
 #'
-#' @return A data frame with two columns: one for node names (named by
-#'   `pr_node_col`)
-#'   and one for their PageRank scores (named by `pr_value_col`), which sum to 1
-#'   for non-empty graphs. Returns an empty data frame with correct column names
-#'   if the graph is empty or has no nodes after processing.
+#' @return A data frame with columns named by `pr_node_col` and `pr_value_col`.
+#'   With `prior_df`, nonempty results also include `prior_weight`. Scores sum
+#'   to one over the whole nonempty graph. A subset selected with `vids`
+#'   keeps its original scores. An empty graph returns zero rows.
 #'
 #'   For non-empty graphs the result carries a `"convergence"` attribute (a
 #'   [pagerank_convergence] object) recording the solver used, iterations (when
@@ -172,8 +171,8 @@ compute_pagerank <- function(edge_list_df,
     ...names(), .igraph_pagerank_free_args,
     suggest = names(formals(compute_pagerank))
   )
-  weight_validation <- match.arg(weight_validation)
-  algo <- match.arg(algo)
+  weight_validation <- .match_choice(weight_validation)
+  algo <- .match_choice(algo)
 
   # --- Convergence-control validation and solver selection ---
   # `eps` / `niter` are friendly aliases for the ARPACK options$tol /
@@ -753,6 +752,8 @@ compute_pagerank <- function(edge_list_df,
 #' @keywords internal
 #' @noRd
 .validate_edge_df <- function(edge_list_df, from_col, to_col) {
+  .assert_nonempty_string(from_col, "from_col")
+  .assert_nonempty_string(to_col, "to_col")
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
@@ -773,6 +774,7 @@ compute_pagerank <- function(edge_list_df,
   if (is.null(vertices_df)) {
     return(invisible(NULL))
   }
+  .assert_nonempty_string(vertex_col_name, "vertex_col_name")
   if (!is.data.frame(vertices_df)) {
     stop("`vertices_df` must be a data frame or NULL.", call. = FALSE)
   }
@@ -789,7 +791,7 @@ compute_pagerank <- function(edge_list_df,
 #' @keywords internal
 #' @noRd
 .assert_nonempty_string <- function(x, name) {
-  if (!is.character(x) || length(x) != 1 || nchar(x) == 0) {
+  if (!is.character(x) || length(x) != 1 || is.na(x) || !nzchar(x)) {
     stop("`", name, "` must be a non-empty character string.", call. = FALSE)
   }
   invisible(NULL)

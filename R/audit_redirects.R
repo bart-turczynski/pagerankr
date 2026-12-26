@@ -1,8 +1,10 @@
 #' @title Audit Redirect Rules
 #' @description Analyzes a redirect data frame and returns a diagnostic report
 #'   covering chain lengths, loops, conflicting sources, self-referencing
-#'   redirects, and terminal destinations. Useful as a pre-flight check before
-#'   running \code{\link{resolve_redirects}} or \code{\link{pagerank}}.
+#'   redirects, and terminal destinations.
+#'   The audit compares URLs as written. [pagerank()] cleans them first by
+#'   default. Use [clean_url_columns()] with the same options before auditing
+#'   raw tables, since cleaning can create or remove a conflict.
 #'
 #' @inheritParams resolve_redirect_urls
 #' @param edge_list_df Optional data frame of edges. If provided, orphaned
@@ -27,12 +29,13 @@
 #'       distinct targets.}
 #'     \item{n_loops}{Number of redirect loops detected.}
 #'     \item{loops}{List of character vectors, each describing a cycle path.}
-#'     \item{chains}{Data frame with columns \code{from}, \code{to_final}, and
-#'       \code{chain_length} showing the terminal destination and hop count
-#'       for every source URL.}
+#'     \item{chains}{One row per source, with \code{from}, \code{to_final},
+#'       \code{chain_length} and \code{in_loop} (whether the source is in a
+#'       loop).}
 #'     \item{max_chain_length}{Maximum chain length found.}
 #'     \item{orphaned_redirects}{Data frame of redirect sources not found in
-#'       the edge list (only when \code{edge_list_df} is provided).}
+#'       the edge list. An empty table leaves all rules orphaned. Omitting
+#'       \code{edge_list_df} gives \code{NULL}.}
 #'   }
 #'
 #' @export
@@ -265,10 +268,10 @@ audit_redirects <- function(redirects_df,
   chain_length <- unname(fold$n_hops)[at]
   chain_length[is.na(at)] <- 0L
   chain_length[is.na(to_final)] <- NA_integer_
-  loops <- unique(stats::na.omit(fold$hops$loop))
+  loops <- as.list(.loop_paths(fold$hops))
   list(
     n_loops = length(loops),
-    loops = lapply(sort(loops), .loop_path, hops = fold$hops),
+    loops = loops,
     chains = data.frame(
       from = pages, to_final = unname(to_final), chain_length = chain_length,
       in_loop = pages %in% fold$hops$from[!is.na(fold$hops$loop)]
@@ -283,9 +286,6 @@ audit_redirects <- function(redirects_df,
 .audit_orphans <- function(clean_sources, clean_targets, edge_list_df,
                            edge_from_col, edge_to_col) {
   if (is.null(edge_list_df)) {
-    return(NULL)
-  }
-  if (nrow(edge_list_df) == 0) {
     return(NULL)
   }
   edge_urls <- unique(c(

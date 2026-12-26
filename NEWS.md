@@ -2,6 +2,8 @@
 
 ## Breaking changes
 
+* Give every column in the link table a distinct, nonempty name, including unused columns, before calling `pagerank()`, `hits()` or `salsa()` (#84).
+
 * pagerankr now requires R >= 4.1.0 (was R >= 4.0.0), as `pslr`, which it needs through `rurl`, does (`SEOR-wurguiqa`).
 * pagerankr now requires rurl >= 3.1.0 (was >= 3.0.1).
 * pagerankr now requires igraph >= 2.1.0. With an older one it didn't load (#84).
@@ -16,6 +18,7 @@
 * Functions that score read tables by fixed column names: `from` and `to`, or `url` with `indexability_status`, `status_code` or `weight`. Arguments such as `edge_from_col` are gone (#54).
 * `clean_urls` replaces `clean_edge_urls`, `clean_redirect_urls` and `clean_canonical_urls`. To clean only some of these tables, see its entry in `?pagerank` (#54).
 * The arguments of `pagerank()`, `hits()` and `salsa()` have a new order, tables first. Name every argument after the links (#54).
+* Name arguments from the fourth in `pagerank_screaming_frog()` and the ninth in `simulate_changes_screaming_frog()`. Their order changed (#54).
 * `fold_rules` replaces the six arguments for redirects and canonicals in 11 functions. It takes `"strict"` (default), `"lenient"` or `fold_rules()`; the old names stop with their new form (#54).
 * Rules for canonicals now follow those for redirects unless `fold_rules()` names them. Add `canonical_duplicates = "strict"` or `canonical_loops = "error"` to keep a different rule (#54).
 * A rule in `fold_rules()` stops with an error when its table is missing or the function can't use it. It was ignored (#54).
@@ -55,6 +58,14 @@
 * `topic_sensitive_pagerank()` counts the seeds of each topic that are not in the link graph, in one message. `prior_rules(verbose = FALSE)` turns it off (#42).
 
 ## Bug fixes
+
+* To join scores to crawl data, clean both sets of addresses with the same options. Use the original addresses for robots.txt checks (#85).
+
+* `drop_isolates_flag = TRUE` also drops isolated noindex and dead pages. Set it to `FALSE` to keep known isolates under host and domain filters (#84).
+* `pagerank_grid()` requires distinct model names. `auto_grid()` keeps an explicit `NULL` as one choice (#84).
+* `smooth_transitions()` requires finite nonnegative counts. The minimum weight for min-max scaling must be between zero and one (#84).
+* `sf_read_input()` includes the required columns when you select additional fields (#84).
+* Mixed redirect and canonical loops show each step. The lenient rule leaves loop members in place, and conflict checks compare final destinations (#84).
 
 * `out_of_scope = "leak"` in `fold_rules()` now leaks each link into a page that redirects out of the crawl, and `"keep"`, as in `preset = "raw"`, follows redirects between crawled pages (#74).
 * With `clean_urls = FALSE`, a blank cell in links, redirects or canonicals is now a missing one. It counted as a page without a name, which took a share of the score (#75).
@@ -97,7 +108,7 @@
 * The Redirect Audit tab of the PageRank Explorer now works when the link columns have other names than `from` and `to` (#59).
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` stop when `edge_list_df` lacks its two link columns. They listed redirects as orphaned that links did use (#59).
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` no longer report one orphaned rule, a row of `NA`, when links use every rule (#61).
-* `audit_fold()` follows the `fold_rules` it is given and names every problem that would stop scoring. It showed the first target of a page and no disagreements then (#43).
+* `audit_fold()` reports every problem that stops scoring. Unresolved chains have `NA` destinations and lengths. With no conflicts, `conflicts` is an empty table (#43).
 * With `protocol_handling` or `www_handling = "strip"`, host and domain filters no longer drop pages when redirects and canonicals meet on the way of a fold (#43).
 * `simulate_changes()` no longer warns of a missing node for a page that is in the graph but hidden by `vids` (#43).
 * When every link is retired, `simulate_changes()` no longer stops on an added link with `position_col` in `link_weights()`, and its audit counts no link that does not exist (#64).

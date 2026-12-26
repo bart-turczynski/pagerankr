@@ -59,9 +59,9 @@ column, so \code{preset = "content"} works there directly.}
 The \link{transition_audit} attached to a \code{\link[=pagerank]{pagerank()}} result records which
 preset produced it, in \code{audit$config$preset}: the preset name for a
 registered preset (whether passed by name or as a \code{pr_preset()} result),
-\code{"custom"} for a hand-rolled bundle, and \code{NULL} when no preset was used. The
-rest of \code{config} records the resulting configuration, so a result can be
-both reconstructed and attributed to the named view it was asked for.
+\code{"custom"} for an edited or hand-written bundle, and \code{NULL} otherwise.
+\code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}} still uses the original view to decide which
+crawl tables to supply. Save the call and input tables to repeat the run.
 }
 
 \section{Precedence}{

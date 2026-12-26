@@ -166,7 +166,7 @@
   )
   answers <- which(codes >= 100L & !(codes %in% 300:399))
   state <- .blank_as_na(indexability_df[["indexability_status"]])
-  is_page <- is.na(state) | grepl("noindex|canonicali", state, TRUE)
+  is_page <- is.na(state) | grepl("noindex|canonicali", .pr_ascii_lower(state))
   c(
     as.character(status_df[["url"]])[answers],
     as.character(indexability_df[["url"]])[is_page]
@@ -263,7 +263,7 @@
   # robots.txt takes priority over noindex.
   severity <- ifelse(
     grepl("Blocked by robots.txt", statuses, fixed = TRUE), 2L,
-    as.integer(grepl("noindex", statuses, ignore.case = TRUE))
+    as.integer(grepl("noindex", .pr_ascii_lower(statuses), fixed = TRUE))
   )
   state <- .worst_row_per_page(
     urls = indexability_df[["url"]],

@@ -50,9 +50,7 @@ attributes \code{"conflicts"} and \code{"ignored_canonicals"} (see
 Composes a single URL fold map from two distinct web signals --
 3xx \strong{redirects} and declared \strong{rel=canonical} links -- and reports, per
 folded URL, which signal caused the fold. This is the source of truth that
-\code{\link[=pagerank]{pagerank()}} uses to fold edge endpoints and TIPR prior URLs, and that the
-downstream \code{semantic} bridge consumes to build its \code{graph_fold} table
-without duplicating the composition logic.
+\code{\link[=pagerank]{pagerank()}} uses to fold edge endpoints and TIPR prior URLs.
 
 The two signals are kept separate internally for auditability and resolved
 with their own duplicate/loop policies, then composed with explicit
@@ -62,17 +60,13 @@ self-canonicals) are dropped as no-ops.
 \details{
 \subsection{Composition semantics}{
 \enumerate{
-\item The redirect rules are resolved to terminal destinations using
-the rules \code{duplicates} and \code{loops} of \code{\link[=fold_rules]{fold_rules()}}; the canonicals are
-resolved \strong{independently} using \code{canonical_duplicates} and
-\code{canonical_loops}. The two terminal maps are kept separate.
-\item They are then composed into one graph and resolved to terminals, so that:
-a \strong{canonical target is itself redirect-resolved} before folding (a
-canonical may point at a URL that 3xx's), and chains spanning both signals
-collapse to a single representative.
-\item For the \strong{same source}, the rule \code{conflicts} decides the winner.
-Under the default \code{"redirect_wins"}, the canonical declared on a
-redirecting source is dropped and recorded in the audit.
+\item Resolve each signal separately, using its own duplicate and loop rules.
+\item For a page with both signals, \code{conflicts} selects which to follow when
+starting there. A chain already following one signal continues to
+its end. For example, with redirect A to B and canonicals X to A and
+A to C, \code{"redirect_wins"} sends A to B but X to C.
+\item At each end follow the other signal if present. Apply \code{loops} to
+mixed loops. With \code{conflicts = "error"}, compare final destinations.
 }
 
 Inputs are expected to be \strong{already canonicalized} to the node namespace

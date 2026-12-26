@@ -46,10 +46,9 @@ never changes orientation.
 }
 \section{Input boundary}{
 
-Future Screaming Frog adapters accept either a file path or a data frame.
-Files are CSV, may contain a UTF-8 byte-order mark, and are read by first
-inspecting the header and then selecting only contract columns. This keeps
-500+ MB link exports bounded to the columns needed by the requested adapter.
+Supply a data frame or a CSV file. Files may have a UTF-8 byte-order mark.
+The reader checks row lengths throughout the file and uses the header to
+select the columns to load.
 Data-frame inputs follow the same alias resolution and column ordering.
 Unknown extra columns are ignored and reported; missing required columns
 fail with their normalized contract names.
@@ -77,8 +76,7 @@ path is an XPath-like source locator, not a URL path.
 
 \section{Stable bundle shape}{
 
-The public \code{screaming_frog_bundle} object introduced by the adapter tickets
-is an S3 list with these stable top-level fields, in order:
+\code{\link[=screaming_frog_bundle]{screaming_frog_bundle()}} returns an S3 list with these fields in order:
 \describe{
 \item{nodes}{Normalized Internal: All node facts.}
 \item{observations}{Lossless normalized link observations.}
@@ -89,9 +87,6 @@ is an S3 list with these stable top-level fields, in order:
 \item{diagnostics}{Counts, omissions, invalid values, and disagreements.}
 \item{provenance}{Input kind, source, schema aliases, and schema clues.}
 }
-
-This topic freezes the contract consumed by the SF1-SF5 implementation
-tickets. The complete object is constructed by \code{\link[=screaming_frog_bundle]{screaming_frog_bundle()}}.
 }
 
 \examples{

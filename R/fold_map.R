@@ -2,9 +2,7 @@
 #' @description Composes a single URL fold map from two distinct web signals --
 #'   3xx **redirects** and declared **rel=canonical** links -- and reports, per
 #'   folded URL, which signal caused the fold. This is the source of truth that
-#'   [pagerank()] uses to fold edge endpoints and TIPR prior URLs, and that the
-#'   downstream `semantic` bridge consumes to build its `graph_fold` table
-#'   without duplicating the composition logic.
+#'   [pagerank()] uses to fold edge endpoints and TIPR prior URLs.
 #'
 #'   The two signals are kept separate internally for auditability and resolved
 #'   with their own duplicate/loop policies, then composed with explicit
@@ -26,17 +24,13 @@
 #' @details
 #' ## Composition semantics
 #'
-#' 1. The redirect rules are resolved to terminal destinations using
-#'    the rules `duplicates` and `loops` of [fold_rules()]; the canonicals are
-#'    resolved **independently** using `canonical_duplicates` and
-#'    `canonical_loops`. The two terminal maps are kept separate.
-#' 2. They are then composed into one graph and resolved to terminals, so that:
-#'    a **canonical target is itself redirect-resolved** before folding (a
-#'    canonical may point at a URL that 3xx's), and chains spanning both signals
-#'    collapse to a single representative.
-#' 3. For the **same source**, the rule `conflicts` decides the winner.
-#'    Under the default `"redirect_wins"`, the canonical declared on a
-#'    redirecting source is dropped and recorded in the audit.
+#' 1. Resolve each signal separately, using its own duplicate and loop rules.
+#' 2. For a page with both signals, `conflicts` selects which to follow when
+#'    starting there. A chain already following one signal continues to
+#'    its end. For example, with redirect A to B and canonicals X to A and
+#'    A to C, `"redirect_wins"` sends A to B but X to C.
+#' 3. At each end follow the other signal if present. Apply `loops` to
+#'    mixed loops. With `conflicts = "error"`, compare final destinations.
 #'
 #' Inputs are expected to be **already canonicalized** to the node namespace
 #' (e.g. via the same `rurl` profile used for edges). [pagerank()] cleans
@@ -123,7 +117,7 @@ build_fold_map <- function(redirects_df = NULL,
 #'     \item{redirects, canonicals}{What `.fold_signal()` made of each. Together
 #'       with `signal` they hold the way of every page, see `.hops_taken()`.}
 #'     \item{joint}{The last pass, as `hops` in `.fold_signal()`: a hop from
-#'       every folded page to its end within one signal. Its loops are those
+#'       each page to the next decision. Its loops are those
 #'       that take both redirects and canonicals.}
 #'   }
 #' @noRd
@@ -143,7 +137,7 @@ build_fold_map <- function(redirects_df = NULL,
     canonicals_df[[canonical_from_col]], canonicals_df[[canonical_to_col]],
     rules$canonical_duplicates, rules$canonical_loops, report
   )
-  cases <- .conflicting_folds(redirects, canonicals, rules$conflicts, report)
+  cases <- .conflicting_folds(redirects, canonicals, rules, report)
   start <- .choose_signals(
     redirects, canonicals, cases$conflicts$source, rules$conflicts
   )
@@ -152,7 +146,7 @@ build_fold_map <- function(redirects_df = NULL,
   # both signals, and the rule for `loops` settles those too.
   open <- unique(c(redirects$open, canonicals$open, cases$open))
   joint <- start[!start$from %in% open, , drop = FALSE]
-  joint <- .settle_loops(joint$from, joint$to, rules$loops, report)
+  joint <- .joint_steps(joint, redirects, canonicals, rules$loops, report)
   if (report && rules$loops == "error") {
     open <- c(open, joint$from[!is.na(joint$loop)])
   }
@@ -172,6 +166,55 @@ build_fold_map <- function(redirects_df = NULL,
   )
 }
 
+
+# Keep the intermediate pages of a mixed loop. A hop through a page whose
+# own choice differs must still follow the original signal to its end.
+.joint_steps <- function(start, redirects, canonicals, loops, report) {
+  paths <- list(redirect = redirects$hops, canonical = canonicals$hops)
+  for (kind in c("redirect", "canonical")) {
+    hops <- paths[[kind]]
+    hops <- hops[hops$kept, , drop = FALSE]
+    take <- start$signal == kind
+    at <- match(start$from[take], hops$from)
+    next_page <- hops$to[at]
+    bypass <- !hops$from %in% start$from[take]
+    if (any(bypass)) {
+      onward <- .follow_hops(hops[bypass, , drop = FALSE])$page
+      next_page <- .apply_fold_map(next_page, onward)
+    }
+    start$to[take] <- next_page
+  }
+  joint <- .settle_loops(start$from, start$to, loops, report = TRUE)
+  joint$signal <- start$signal
+  if (loops == "error" && !all(joint$kept)) {
+    joint$label <- .joint_labels(joint, paths)
+    if (!report) {
+      stop("Redirect cycle detected: ", .loop_paths(joint)[1L], call. = FALSE)
+    }
+  }
+  joint
+}
+
+# Spell out the steps through pages that choose the other signal when they
+# start a chain of their own. Within either signal the path is acyclic.
+.joint_labels <- function(joint, paths) {
+  label <- joint$from
+  for (kind in names(paths)) {
+    at <- which(!joint$kept & joint$signal == kind)
+    hops <- paths[[kind]]
+    next_row <- match(hops$to, hops$from)
+    first <- match(joint$from[at], hops$from)
+    for (i in seq_along(at)) {
+      j <- first[i]
+      row <- at[i]
+      while (hops$to[j] != joint$to[row]) {
+        label[row] <- paste(label[row], hops$to[j], sep = " -> ")
+        j <- next_row[j]
+      }
+    }
+  }
+  label
+}
 
 #' The pages a signal folds, those without a settled target included
 #' @param fold From `.fold_signal()`.
@@ -226,25 +269,35 @@ build_fold_map <- function(redirects_df = NULL,
 
 #' List the pages that both redirect and declare a canonical
 #'
-#' The two disagree when they end at different pages, once redirects have been
-#' followed from where the canonical leads.
+#' Compare both destinations after following both signals to their ends.
 #'
 #' @param redirects,canonicals From `.fold_signal()`.
-#' @param rule The rule for `conflicts`. See [fold_rules()]. `"error"` stops
-#'   when any page disagrees.
+#' @param rules Resolved fold rules, including the policy for mixed loops.
 #' @param report Whether to go on instead. A page whose redirect or canonical is
 #'   open has no known end there, so whether the two agree is `NA`.
 #' @return A list with the data frames `conflicts` and `ignored`, and `open`,
 #'   the pages `"error"` would have stopped at.
 #' @noRd
-.conflicting_folds <- function(redirects, canonicals, rule, report) {
+.conflicting_folds <- function(redirects, canonicals, rules, report) {
+  rule <- rules$conflicts
   source <- intersect(.folding_pages(redirects), .folding_pages(canonicals))
   redirect_map <- .leave_open(redirects$map, redirects$open)
   redirect_to <- .apply_fold_map(source, redirect_map)
   canonical_to <- .apply_fold_map(
     source, .leave_open(canonicals$map, canonicals$open)
   )
-  disagrees <- .apply_fold_map(canonical_to, redirect_map) != redirect_to
+  disagrees <- logical(0)
+  if (length(source)) {
+    open <- union(redirects$open, canonicals$open)
+    destination <- function(winner) {
+      start <- .choose_signals(redirects, canonicals, source, winner)
+      start <- start[!start$from %in% open, , drop = FALSE]
+      joint <- .joint_steps(start, redirects, canonicals, rules$loops, TRUE)
+      ends <- .leave_open(.follow_hops(joint)$page, open)
+      .apply_fold_map(source, ends)
+    }
+    disagrees <- destination("redirect_wins") != destination("canonical_wins")
+  }
   resolution <- switch(rule,
     redirect_wins = rep("redirect", length(source)),
     canonical_wins = rep("canonical", length(source)),
@@ -322,6 +375,13 @@ build_fold_map <- function(redirects_df = NULL,
   )
   ends <- is.na(after)
   after[ends] <- first(hops$to[ends])
+  # A mixed loop can be cut midway through an otherwise intact chain.
+  cut <- fold$joint[!fold$joint$kept, , drop = FALSE]
+  if (nrow(cut)) {
+    at <- match(hops$from, cut$from)
+    stop_at <- which(hops$signal == cut$signal[at])
+    after[after %in% stop_at] <- NA_integer_
+  }
   list(hops = hops, after = after, first = first(pages))
 }
 

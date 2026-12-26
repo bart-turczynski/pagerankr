@@ -25,7 +25,9 @@
       call. = FALSE
     )
   }
-  match.arg(policy, c("collapse", "count_instances"))
+  .match_choice(
+    policy, c("collapse", "count_instances"), "duplicate_edge_policy"
+  )
 }
 
 #' Reduce repeated `from -> to` rows to the edges a policy scores.

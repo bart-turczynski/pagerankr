@@ -166,7 +166,9 @@
 #'     \item{settings}{A list with `lambda`, `cluster_col`, `n_boot` and
 #'       `conf_level`.}
 #'   }
-#'   `n_clusters` is the number of clusters behind the numbers of a row.
+#'   `n_clusters` counts contributing clusters. Zero means no interval.
+#'   Even with a positive count, check `lower` and `upper` for `NA` before
+#'   using the interval.
 #' @seealso [analyze_pagerank_grid()] with `reference` to see how much the
 #'   ranking of pages moves with the model's settings, and
 #'   `vignette("link-model-check")` for both.

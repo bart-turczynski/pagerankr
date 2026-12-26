@@ -34,7 +34,7 @@
 #' own behavior; a barely-sampled source leans on the crawl structure. `k`
 #' must be strictly positive: this is precisely what guarantees
 #' \eqn{\lambda_i < 1} for any sampled source, hence a non-zero
-#' \eqn{(1 - \lambda_i)} weight on every crawled link (see *Guarantees*).
+#' \eqn{(1 - \lambda_i)} weight on the structural prior (see *Guarantees*).
 #'
 #' ## Per-source special cases
 #'
@@ -84,16 +84,13 @@
 #'
 #' ## Guarantees
 #'
-#' For any `k > 0`, every crawled link present in `structural_df` receives a
-#' strictly positive smoothed probability: such an edge has
-#' `prior(i -> j) > 0`, and either \eqn{\lambda_i = 0} (pure prior) or
-#' \eqn{\lambda_i < 1} (since `n_i / (n_i + k) < 1`), so the
-#' \eqn{(1 - \lambda_i)}
-#' weight on the prior is positive. Within each source, the returned
-#' probabilities sum to 1.
+#' With the default shrinkage rule and `k > 0`, links with a positive
+#' structural weight receive positive probability. A structural weight of
+#' zero or `NA` adds no prior mass. An observed transition may still give
+#' that link a positive probability. Probabilities sum to one per source.
 #'
 #' @param empirical_df A data frame of observed transitions: a `from`/`to` edge
-#'   list with a numeric count column. Typically the output of
+#'   list with finite nonnegative counts. Typically the output of
 #'   [ga4_page_transitions()] (or [aggregate_edges()] over behavioral counts).
 #'   Duplicate `from`/`to` rows are summed.
 #' @param structural_df A data frame of crawl-graph links forming the structural
@@ -189,13 +186,15 @@ smooth_transitions <- function(empirical_df,
   )
 
   # --- Normalize both inputs to from/to/value triples (NA-dropped, summed) ---
-  emp <- .collapse_edge_values(
-    empirical_df, from_col, to_col, empirical_df[[count_col]]
-  )
+  counts <- .plain_number(empirical_df[[count_col]])
+  if (any(!is.finite(counts) | counts < 0)) {
+    stop("`count_col` must hold finite non-negative counts.", call. = FALSE)
+  }
+  emp <- .collapse_edge_values(empirical_df, from_col, to_col, counts)
   if (is.null(structural_weight_col)) {
     struct_vals <- rep(1, nrow(structural_df))
   } else {
-    struct_vals <- structural_df[[structural_weight_col]]
+    struct_vals <- .plain_number(structural_df[[structural_weight_col]])
   }
   struct <- .collapse_edge_values(
     structural_df, from_col, to_col, struct_vals
@@ -223,13 +222,41 @@ smooth_transitions <- function(empirical_df,
 #' @noRd
 .smooth_assemble_result <- function(emp, struct, min_support, lambda_fn, k,
                                     from_col, to_col, prob_col) {
-  sources <- unique(c(emp$from, struct$from))
+  edges <- .smooth_edges(emp, struct)
+  sources <- unique(edges$from)
+  # Divide each table by source once: a search for each source would take time
+  # that grows with the square of the site.
+  source_totals <- function(links) {
+    by_source <- split(links$value, factor(links$from, levels = sources))
+    vapply(by_source, sum, numeric(1), USE.NAMES = FALSE)
+  }
+  support <- source_totals(emp)
+  struct_total <- source_totals(struct)
+  lambda <- unlist(Map(
+    .compute_source_lambda, support, support > 0, struct_total > 0,
+    src = sources,
+    MoreArgs = list(min_support = min_support, lambda_fn = lambda_fn, k = k)
+  ), use.names = FALSE)
 
-  pieces <- lapply(
-    sources, .smooth_one_source, emp, struct, min_support, lambda_fn, k
+  # From here on, one value per edge.
+  at <- match(edges$from, sources)
+  support <- support[at]
+  struct_total <- struct_total[at]
+  lambda <- lambda[at]
+  emp_share <- ifelse(support > 0, edges$count / support, 0)
+  prior <- ifelse(struct_total > 0, edges$weight / struct_total, 0)
+
+  out <- data.frame(
+    from = edges$from,
+    to = edges$to,
+    prob = lambda * emp_share + (1 - lambda) * prior,
+    empirical_count = edges$count,
+    empirical_share = emp_share,
+    structural_prior = prior,
+    support = support,
+    lambda = lambda,
+    origin = edges$origin
   )
-
-  out <- do.call(rbind, pieces)
 
   # Drop edges that carry no transition mass (only possible for an
   # empirical_only edge from a below-min_support source).
@@ -244,6 +271,37 @@ smooth_transitions <- function(empirical_df,
     "structural_prior", "support", "lambda", "origin"
   )
   out
+}
+
+#' Bring the edges of both tables together, one row for each.
+#'
+#' @param emp,struct From `.collapse_edge_values()`: no edge twice in a table.
+#' @return A data frame with `from`, `to`, the empirical `count` and the
+#'   structural `weight`, both 0 where the edge is in the other table only, and
+#'   `origin`. The empirical edges are first.
+#' @keywords internal
+#' @noRd
+.smooth_edges <- function(emp, struct) {
+  from <- c(emp$from, struct$from)
+  to <- c(emp$to, struct$to)
+  pages <- unique(c(from, to))
+  # Numbers instead of names, which could hold the separator.
+  edge <- paste(match(from, pages), match(to, pages))
+  is_emp <- seq_along(edge) <= nrow(emp)
+  first <- !duplicated(edge)
+  in_emp <- match(edge[first], edge[is_emp])
+  in_struct <- match(edge[first], edge[!is_emp])
+
+  origin <- rep("both", sum(first))
+  origin[is.na(in_emp)] <- "structural_only"
+  origin[is.na(in_struct)] <- "empirical_only"
+  data.frame(
+    from = from[first],
+    to = to[first],
+    count = ifelse(is.na(in_emp), 0, emp$value[in_emp]),
+    weight = ifelse(is.na(in_struct), 0, struct$value[in_struct]),
+    origin = origin
+  )
 }
 
 #' Validate that both smoothing inputs are data frames.
@@ -300,7 +358,7 @@ smooth_transitions <- function(empirical_df,
   if (bad || is.na(k) || k <= 0) {
     stop(
       "`k` must be a single positive number. A positive `k` is what ",
-      "guarantees every crawled link keeps non-zero probability.",
+      "keeps weight on the structural prior.",
       call. = FALSE
     )
   }
@@ -433,71 +491,6 @@ smooth_transitions <- function(empirical_df,
     return(lambda)
   }
   n_i / (n_i + k)
-}
-
-#' Sum an aligned value vector per requested target.
-#'
-#' Returns a numeric vector aligned to `targets`; a target with no matching
-#' rows contributes 0.
-#' @keywords internal
-#' @noRd
-.sum_by_target <- function(targets, to_vec, value_vec) {
-  vapply(targets, function(t) {
-    v <- value_vec[to_vec == t]
-    if (length(v) == 0) 0 else sum(v)
-  }, numeric(1))
-}
-
-#' Compute the smoothed transition rows for a single source page.
-#' @keywords internal
-#' @noRd
-.smooth_one_source <- function(src, emp, struct, min_support, lambda_fn, k) {
-  e <- emp[emp$from == src, , drop = FALSE]
-  s <- struct[struct$from == src, , drop = FALSE]
-
-  n_i <- sum(e$value)
-  has_emp <- n_i > 0
-  struct_total <- sum(s$value)
-  has_struct <- struct_total > 0
-
-  lambda <- .compute_source_lambda(
-    n_i, has_emp, has_struct, min_support, lambda_fn, k, src
-  )
-
-  # Union of targets for this source.
-  targets <- unique(c(e$to, s$to))
-
-  emp_count <- .sum_by_target(targets, e$to, e$value)
-  emp_share <- if (has_emp) {
-    emp_count / n_i
-  } else {
-    rep(0, length(targets))
-  }
-  prior <- if (has_struct) {
-    .sum_by_target(targets, s$to, s$value) / struct_total
-  } else {
-    rep(0, length(targets))
-  }
-
-  prob <- lambda * emp_share + (1 - lambda) * prior
-
-  in_emp <- targets %in% e$to
-  in_struct <- targets %in% s$to
-  origin <- rep("structural_only", length(in_emp))
-  origin[in_emp] <- "empirical_only"
-  origin[in_emp & in_struct] <- "both"
-
-  data.frame(
-    from = rep(src, length(targets)),
-    to = targets,
-    prob = prob,
-    empirical_count = emp_count,
-    empirical_share = emp_share,
-    structural_prior = prior,
-    support = rep(n_i, length(targets)),
-    lambda = rep(lambda, length(targets)),
-    origin = origin
-  )
 }
 
 #' Collapse a from/to edge list with an aligned value vector to summed triples.

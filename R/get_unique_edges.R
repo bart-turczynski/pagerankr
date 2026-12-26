@@ -29,8 +29,7 @@
 #' )
 #' get_unique_edges(edges_custom, from_col = "source", to_col = "target")
 #'
-#' # With NAs (NAs are preserved as they are,
-#' # duplicates involving NAs are also removed)
+#' # Drop rows with a missing endpoint before removing duplicates.
 #' edges_na <- data.frame(
 #'   from = c("A", NA, "A", "B", NA),
 #'   to = c("B", "C", "B", "D", "C")
@@ -47,7 +46,7 @@ get_unique_edges <- function(edge_list_df,
                              from_col = "from",
                              to_col = "to") {
   # --- Argument Matching and Basic Validation ---
-  self_loops <- match.arg(self_loops)
+  self_loops <- .match_choice(self_loops)
   .gue_validate_input(edge_list_df, from_col, to_col)
 
   # If edge_list_df is empty, return it (reconstructing structure if needed).
@@ -78,6 +77,8 @@ get_unique_edges <- function(edge_list_df,
 #' Validate the edge list input and its required columns
 #' @noRd
 .gue_validate_input <- function(edge_list_df, from_col, to_col) {
+  .assert_nonempty_string(from_col, "from_col")
+  .assert_nonempty_string(to_col, "to_col")
   if (!is.data.frame(edge_list_df)) {
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }

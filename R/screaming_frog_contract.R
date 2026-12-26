@@ -7,10 +7,9 @@
 #' never changes orientation.
 #'
 #' @section Input boundary:
-#' Future Screaming Frog adapters accept either a file path or a data frame.
-#' Files are CSV, may contain a UTF-8 byte-order mark, and are read by first
-#' inspecting the header and then selecting only contract columns. This keeps
-#' 500+ MB link exports bounded to the columns needed by the requested adapter.
+#' Supply a data frame or a CSV file. Files may have a UTF-8 byte-order mark.
+#' The reader checks row lengths throughout the file and uses the header to
+#' select the columns to load.
 #' Data-frame inputs follow the same alias resolution and column ordering.
 #' Unknown extra columns are ignored and reported; missing required columns
 #' fail with their normalized contract names.
@@ -34,8 +33,7 @@
 #' path is an XPath-like source locator, not a URL path.
 #'
 #' @section Stable bundle shape:
-#' The public `screaming_frog_bundle` object introduced by the adapter tickets
-#' is an S3 list with these stable top-level fields, in order:
+#' [screaming_frog_bundle()] returns an S3 list with these fields in order:
 #' \describe{
 #'   \item{nodes}{Normalized Internal: All node facts.}
 #'   \item{observations}{Lossless normalized link observations.}
@@ -46,9 +44,6 @@
 #'   \item{diagnostics}{Counts, omissions, invalid values, and disagreements.}
 #'   \item{provenance}{Input kind, source, schema aliases, and schema clues.}
 #' }
-#'
-#' This topic freezes the contract consumed by the SF1-SF5 implementation
-#' tickets. The complete object is constructed by [screaming_frog_bundle()].
 #'
 #' @name screaming_frog_bundle
 NULL
@@ -185,7 +180,7 @@ sf_contract <- function() {
 }
 
 .sf_schema <- function(export_kind) {
-  export_kind <- match.arg(export_kind, sf_contract()$export_kinds)
+  export_kind <- .match_choice(export_kind, sf_contract()$export_kinds)
   if (identical(export_kind, "internal_all")) {
     sf_contract()$internal
   } else {
@@ -252,7 +247,7 @@ sf_contract <- function() {
       call. = FALSE
     )
   }
-  schema$order[schema$order %in% unique(fields)]
+  schema$order[schema$order %in% c(schema$required, fields)]
 }
 
 #' @noRd
@@ -310,6 +305,10 @@ sf_contract <- function() {
       out[[field]] <- as.character(out[[field]])
     }
     if (is.character(out[[field]])) {
+      text <- out[[field]]
+      if (!all(validEnc(text)) || any(Encoding(text) == "bytes")) {
+        stop("Invalid UTF-8 in column `", field, "`.", call. = FALSE)
+      }
       out[[field]] <- trimws(out[[field]])
       out[[field]][out[[field]] == ""] <- NA_character_
     }
@@ -327,13 +326,13 @@ sf_contract <- function() {
 #' Read a Screaming Frog export into a normalized data frame
 #'
 #' @description Reads a Screaming Frog export -- either an in-memory data frame
-#'   or a path to a CSV/Excel file -- and returns it with canonical snake_case
+#'   or a path to a CSV file -- and returns it with canonical snake_case
 #'   column names, validated against the schema for \code{export_kind}. Header
 #'   aliases are resolved (e.g. \code{"Address"}, \code{"URL"}, and
 #'   \code{"URI"} all map to \code{address}), empty strings become \code{NA},
 #'   and character columns are trimmed.
 #'
-#' @param x A data frame, or a path to a Screaming Frog CSV/Excel export.
+#' @param x A data frame, or a path to a Screaming Frog CSV export.
 #' @param export_kind Character, which export is being read. One of
 #'   \code{sf_contract()$export_kinds}: \code{"internal_all"},
 #'   \code{"all_inlinks"}, or \code{"all_outlinks"}.
@@ -358,7 +357,7 @@ sf_contract <- function() {
 #' names(out)
 #' attr(out, "sf_schema")$export_kind
 sf_read_input <- function(x, export_kind, fields = NULL) {
-  export_kind <- match.arg(export_kind, sf_contract()$export_kinds)
+  export_kind <- .match_choice(export_kind, sf_contract()$export_kinds)
   schema <- .sf_schema(export_kind)
 
   fields <- .sf_validate_fields(fields, schema, export_kind)
@@ -472,9 +471,9 @@ sf_normalise_position <- sf_normalize_position
 #' \code{header}, \code{footer}, or \code{aside} --- and \code{"nav"} applies
 #' only when the link sits in a \code{<nav>} that is not inside one of those.
 #' So a footer nav resolves to \code{"footer"}, a header nav to
-#' \code{"header"}, and a standalone nav to \code{"nav"}. Anything else is
-#' \code{"content"}, which is an acknowledged residual bucket rather than a
-#' positive claim about the markup.
+#' \code{"header"}, and a standalone nav to \code{"nav"}. Other links inside
+#' \code{body} count as \code{"content"}. Without \code{body}, the region
+#' is unknown.
 #'
 #' Why not just read \code{Link Position}? On a site whose footer is marked up
 #' as \code{footer > nav > a}, Screaming Frog reports every footer link as
@@ -493,8 +492,8 @@ sf_normalise_position <- sf_normalize_position
 #'
 #' @return A character vector the same length as \code{x} containing
 #'   \code{"nav"}, \code{"header"}, \code{"footer"}, \code{"aside"}, or
-#'   \code{"content"}. Blank strings and \code{NA} yield \code{NA}, so a caller
-#'   can fall back to \code{\link{sf_normalize_position}()}.
+#'   \code{"content"}. Missing or blank paths and paths without \code{body}
+#'   yield \code{NA}. Fall back to \code{\link{sf_normalize_position}()}.
 #'
 #' @family Screaming Frog toolkit
 #' @seealso [link_weights()], whose `placement_col` reads the result.

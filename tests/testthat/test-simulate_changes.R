@@ -107,7 +107,9 @@ describe("simulate_changes adding links", {
       weight_col = "weight",
       clean_urls = FALSE
     )
-    expect_s3_class(result, "data.frame")
+    at <- match(c("A", "B", "C"), result$node_name)
+    expect_equal(result$pagerank_proposed[at],
+                 c(0.410123555202, 0.166201673974, 0.423674770825))
   })
 })
 
@@ -343,11 +345,12 @@ describe("simulate_changes passthrough args", {
   )
 
   it("passes ... to pagerank()", {
-    result <- simulate_changes(base_edges,
-      clean_urls = FALSE,
-      damping = 0.5
+    result <- simulate_changes(
+      base_edges[1, ], clean_urls = FALSE, damping = 0.5
     )
-    expect_s3_class(result, "data.frame")
+    at <- match(c("A", "B"), result$node_name)
+    expect_equal(result$pagerank_baseline[at], c(0.4, 0.6))
+    expect_equal(result$pagerank_proposed[at], c(0.4, 0.6))
   })
 
   it("uses custom labels", {

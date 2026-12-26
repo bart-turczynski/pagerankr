@@ -56,10 +56,10 @@ and without a way to interrupt it, all the more with a damping near 1.
 Only \code{"arpack"} honors \code{eps} and \code{niter}, so naming either one switches to
 it. See \link{pagerank_convergence} for all three.}
 
-\item{eps}{Optional convergence tolerance (L1, the ARPACK \code{options$tol}).
-When supplied, the solver switches to \code{"arpack"} and iterates until the
-residual is at or below \code{eps}. A single finite positive number, or \code{NULL}
-(default) to use the solver's own default.}
+\item{eps}{Optional tolerance passed to ARPACK as \code{options$tol}. Supplying
+a single finite positive number selects ARPACK. Use \code{NULL} (default)
+for the solver default. Check \code{attr(result, "convergence")$tol_met} to
+see whether the returned scores meet the residual tolerance.}
 
 \item{niter}{Optional maximum iteration count (the ARPACK \code{options$maxiter}).
 When supplied, the solver switches to \code{"arpack"}. A single whole number
@@ -134,11 +134,10 @@ covers the full vector and the walk set by \code{directed}, \code{weights} and
 \code{personalized}, abbreviated or not. Any other name is an error.}
 }
 \value{
-A data frame with two columns: one for node names (named by
-\code{pr_node_col})
-and one for their PageRank scores (named by \code{pr_value_col}), which sum to 1
-for non-empty graphs. Returns an empty data frame with correct column names
-if the graph is empty or has no nodes after processing.
+A data frame with columns named by \code{pr_node_col} and \code{pr_value_col}.
+With \code{prior_df}, nonempty results also include \code{prior_weight}. Scores sum
+to one over the whole nonempty graph. A subset selected with \code{vids}
+keeps its original scores. An empty graph returns zero rows.
 
 For non-empty graphs the result carries a \code{"convergence"} attribute (a
 \link{pagerank_convergence} object) recording the solver used, iterations (when

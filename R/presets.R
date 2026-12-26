@@ -43,9 +43,9 @@
 #' The [transition_audit] attached to a [pagerank()] result records which
 #' preset produced it, in `audit$config$preset`: the preset name for a
 #' registered preset (whether passed by name or as a `pr_preset()` result),
-#' `"custom"` for a hand-rolled bundle, and `NULL` when no preset was used. The
-#' rest of `config` records the resulting configuration, so a result can be
-#' both reconstructed and attributed to the named view it was asked for.
+#' `"custom"` for an edited or hand-written bundle, and `NULL` otherwise.
+#' [pagerank_screaming_frog()] still uses the original view to decide which
+#' crawl tables to supply. Save the call and input tables to repeat the run.
 #'
 #' @section Precedence:
 #'
@@ -232,6 +232,16 @@ pr_preset <- function(name) {
 # by name; a hand-rolled bundle is recorded as "custom" (its expansion is
 # already visible in the rest of the config); no preset is recorded as NULL.
 .pr_preset_label <- function(preset) {
+  name <- .pr_preset_origin(preset)
+  if (!is.null(preset) && is.list(preset) &&
+      name %in% names(.pr_preset_registry()) &&
+      !identical(preset, pr_preset(name))) {
+    return("custom")
+  }
+  name
+}
+
+.pr_preset_origin <- function(preset) {
   if (is.null(preset)) {
     return(NULL)
   }

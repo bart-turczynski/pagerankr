@@ -37,7 +37,7 @@ the exported functions by the same layers.
    sensitivity reports. Use `pagerank_grid()` to compare parameter sets and
    derive cheap metrics from the same scores.
 6. **Export and exploration.** `R/export_graph.R` and the optional Shiny
-   explorer in `inst/shiny/` (`launch_explorer()`).
+   explorer in `inst/shiny/` (`launch_pagerank_explorer()`).
 
 ## Invariants
 
