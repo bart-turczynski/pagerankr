@@ -69,9 +69,15 @@ sf_internal_fixture <- function() {
   )
 }
 
+# The fixture has a cell that can't be read, which test-screaming-frog-unread.R
+# checks.
+read_internal_fixture <- function() {
+  suppressWarnings(screaming_frog_internal(sf_internal_fixture()))
+}
+
 describe("screaming_frog_internal()", {
   it("normalizes node facts while preserving raw URLs and input order", {
-    result <- screaming_frog_internal(sf_internal_fixture())
+    result <- read_internal_fixture()
 
     expect_s3_class(result, "screaming_frog_internal")
     expect_named(
@@ -95,7 +101,7 @@ describe("screaming_frog_internal()", {
   })
 
   it("derives only valid 3xx redirects and independent canonicals", {
-    result <- screaming_frog_internal(sf_internal_fixture())
+    result <- read_internal_fixture()
 
     expect_identical(result$redirects$from, "https://example.com/old")
     expect_identical(result$redirects$to, "https://example.com/new")
@@ -119,7 +125,7 @@ describe("screaming_frog_internal()", {
   })
 
   it("retains indexability and robots facts without inventing policy", {
-    result <- screaming_frog_internal(sf_internal_fixture())
+    result <- read_internal_fixture()
     private <- result$indexability$url == "https://example.com/private"
     blocked <- result$indexability$url == "https://example.com/blocked"
 
@@ -137,7 +143,7 @@ describe("screaming_frog_internal()", {
   })
 
   it("reports missing, duplicate, invalid, and ignored input facts", {
-    result <- screaming_frog_internal(sf_internal_fixture())
+    result <- read_internal_fixture()
     diagnostics <- result$diagnostics
 
     expect_equal(diagnostics$input_rows, 12L)

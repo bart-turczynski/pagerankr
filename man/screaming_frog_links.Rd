@@ -52,7 +52,12 @@ preserved for one downstream canonicalization pass.
 \details{
 Only \code{Type = "Hyperlink"} observations are graph-eligible. \code{Follow} is the
 authoritative field used to derive \code{nofollow}; \code{Rel} is parsed independently
-for disagreement diagnostics. Duplicate observations are not aggregated.
+for disagreement diagnostics, and decides where \code{Follow} is blank or can't be
+read. Duplicate observations are not aggregated.
+
+A warning names the cells of \code{Follow} and \verb{Status Code} that are filled and
+can't be read, such as \code{FALSCH} for \code{false}, and an export without any
+hyperlink.
 }
 \examples{
 links <- data.frame(

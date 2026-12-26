@@ -54,10 +54,16 @@ sf_links_fixture <- function() {
   )
 }
 
+# The fixture has cells that can't be read, which test-screaming-frog-unread.R
+# checks.
+read_links_fixture <- function(...) {
+  suppressWarnings(screaming_frog_links(sf_links_fixture(), ...))
+}
+
 describe("screaming_frog_links()", {
   it("keeps Source -> Destination orientation for both export kinds", {
-    inlinks <- screaming_frog_links(sf_links_fixture(), "all_inlinks")
-    outlinks <- screaming_frog_links(sf_links_fixture(), "all_outlinks")
+    inlinks <- read_links_fixture("all_inlinks")
+    outlinks <- read_links_fixture("all_outlinks")
 
     expect_identical(inlinks$observations, outlinks$observations)
     # The two exports describe the identical graph; only the reading-order
@@ -74,7 +80,7 @@ describe("screaming_frog_links()", {
   })
 
   it("preserves observations and emits only valid Hyperlink edges", {
-    result <- screaming_frog_links(sf_links_fixture(), "all_outlinks")
+    result <- read_links_fixture("all_outlinks")
 
     expect_s3_class(result, "screaming_frog_links")
     expect_named(
@@ -94,7 +100,7 @@ describe("screaming_frog_links()", {
   })
 
   it("retains nofollow, Rel disagreement, placement, and origin", {
-    result <- screaming_frog_links(sf_links_fixture(), "all_inlinks")
+    result <- read_links_fixture("all_inlinks")
 
     expect_identical(
       result$observations$placement,
@@ -113,12 +119,12 @@ describe("screaming_frog_links()", {
   })
 
   it("filters edge origins without changing observations", {
-    all <- screaming_frog_links(sf_links_fixture(), "all_outlinks")
-    html <- screaming_frog_links(
-      sf_links_fixture(), "all_outlinks", origin_policy = "html"
+    all <- read_links_fixture("all_outlinks")
+    html <- read_links_fixture(
+      "all_outlinks", origin_policy = "html"
     )
-    rendered <- screaming_frog_links(
-      sf_links_fixture(), "all_outlinks", origin_policy = "rendered"
+    rendered <- read_links_fixture(
+      "all_outlinks", origin_policy = "rendered"
     )
 
     expect_equal(nrow(all$observations), nrow(html$observations))
@@ -158,7 +164,7 @@ describe("screaming_frog_links()", {
   })
 
   it("preserves exact duplicate graph observations for later aggregation", {
-    result <- screaming_frog_links(sf_links_fixture(), "all_outlinks")
+    result <- read_links_fixture("all_outlinks")
 
     expect_identical(result$edges$input_row[4:5], c(8L, 9L))
     expect_equal(result$diagnostics$duplicate_observation_rows, 2L)

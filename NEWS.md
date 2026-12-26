@@ -63,6 +63,10 @@
 * `export_graph()` stops when `node_attrs` or `edge_attrs` names a column that isn't there. It was left out without a word (#82).
 * `export_graph()` leaves out links with a missing end instead of stopping, and returns the paths of both files for `"edgelist"` (#82).
 * The PageRank Explorer opens its score table with rank 1, keeps your data when an upload can't be read, and applies the Layout choice to the interactive graph (#82).
+* The Screaming Frog import now reads status codes such as `200.0`. It ignored them, so redirects and dead pages were lost (#79).
+* The Screaming Frog import warns about cells of `Status Code` and `Follow` that it can't read, such as `FALSCH`, and `print()` counts them. Such nofollow links counted as followed (#79).
+* Screaming Frog imports hold the text of the Segments columns instead of `NA`, and an export without links or rows no longer stops with an R error (#79).
+* `sf_container_from_path()` and `sf_region_from_path()` now understand a class name with a bracket or a slash, which gave a wrong container or region (#79).
 * `duplicate_edge_policy = "count_instances"` now stops on a missing or negative weight, as `"collapse"` does. It counted a missing one as 0, also for links added in `simulate_changes()` (#76).
 * Weights and counts of the class `integer64`, as from `data.table` or `bigrquery`, now score like other numbers. They gave `NaN`. `aggregate_edges()` keeps dates (#76).
 * Weights are checked per page that the walk leaves, so also in `cheirank()`. `weight_expected_total` no longer stops on the links that `pagerank()` adds for noindex pages (#76).

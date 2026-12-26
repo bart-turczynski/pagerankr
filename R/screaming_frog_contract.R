@@ -509,19 +509,26 @@ sf_normalise_position <- sf_normalize_position
 #' ))
 sf_region_from_path <- function(x) {
   value <- trimws(as.character(x))
+  # A predicate goes first: a class can have a slash in it.
+  steps <- gsub(.sf_path_predicate, "", value, perl = TRUE)
   out <- vapply(
-    value, .sf_region_from_one_path, character(1),
+    steps, .sf_region_from_one_path, character(1),
     USE.NAMES = FALSE
   )
   out[is.na(x) | value == ""] <- NA_character_
   out
 }
 
+# A predicate of a step in a link path, such as `[2]` or `[@class='a']`. A
+# bracket in quotation marks doesn't close it.
+.sf_path_predicate <- "\\[(?:'[^']*'|\"[^\"]*\"|[^]'\"])*\\]"
+
 #' Resolve a single DOM path to a region
 #'
-#' Split into steps, strip predicates, then apply the precedence rule: the
-#' outermost layout container wins, `nav` only counts outside one, and
-#' everything else falls through to the `content` residual.
+#' Split into steps, then apply the precedence rule: the outermost layout
+#' container wins, `nav` only counts outside one, and everything else falls
+#' through to the `content` residual.
+#' @param path A path without predicates.
 #'
 #' @keywords internal
 #' @noRd
@@ -530,7 +537,7 @@ sf_region_from_path <- function(x) {
     return(NA_character_)
   }
   steps <- strsplit(path, "/", fixed = TRUE)[[1]]
-  # Drop predicates -- `div[@class='site-footer']` is a div, not a footer.
+  # What is left of a predicate that never closes goes as well.
   steps <- .pr_ascii_lower(sub("\\[.*$", "", steps))
   # A link outside <body> sits in no page region at all: Screaming Frog emits
   # `//head/link[...]` rows for stylesheets, canonicals, and hreflang. None are
@@ -618,10 +625,15 @@ sf_graph_eligible <- function(type) {
 sf_container_from_path <- function(x) {
   value <- trimws(as.character(x))
   # Numeric predicates only. `[@class='...']` is the component identifier and
-  # must survive; see the note above on why this differs from the region parser.
-  skeleton <- gsub("\\[[0-9]+\\]", "", value)
+  # must survive, with any number in brackets that is part of a class; see the
+  # note above on why this differs from the region parser.
+  skeleton <- gsub(
+    "(?:'[^']*'|\"[^\"]*\")(*SKIP)(*FAIL)|\\[[0-9]+\\]", "", value, perl = TRUE
+  )
   # The trailing <a> is the link itself, not its container.
-  out <- sub("/[aA](\\[[^]]*\\])?$", "", skeleton)
+  out <- sub(
+    paste0("/[aA](?:", .sf_path_predicate, ")?$"), "", skeleton, perl = TRUE
+  )
   out[is.na(x) | value == ""] <- NA_character_
   out
 }
