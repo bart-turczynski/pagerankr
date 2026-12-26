@@ -7,6 +7,12 @@
 #' `vignette("csv-crawl")` walks through a call for a crawl in CSV files, with
 #' redirects, regions and backlinks. For Screaming Frog exports see
 #' [pagerank_screaming_frog()].
+#'
+#' With the default cleaning, `node_name` holds cleaned addresses. To join
+#' scores to a crawl, first use `clean_url_columns(crawl, "url")` with the
+#' same cleaning options, then match `url` to `node_name`. A query such as
+#' `?print` may appear as `?print=`. Check robots.txt against the original
+#' request address, since the spelling can affect the rule that matches.
 #' @name pagerank
 #'
 #' @param edge_list_df A data frame with one row per link, from the page in

@@ -46,6 +46,12 @@
 #' print(cleaned_df_custom)
 #'
 #' @details
+#' [pagerank()] uses cleaned addresses as page names by default. Keep the
+#' original address for robots.txt checks. Cleaning can change query text,
+#' such as a comma or the spelling of a percent escape. For a join, use
+#' `keys <- clean_url_columns(crawl, "url")` with the same options, then
+#' `merge(keys, scores, by.x = "url", by.y = "node_name", all.x = TRUE)`.
+#'
 #' Cleaning and domain filtering share [canonical_profile()] and its crawl
 #' input defaults. Bare hosts and scheme-relative links get HTTP by default.
 #' In particular `path_encoding = "keep"` holds that

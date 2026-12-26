@@ -302,6 +302,12 @@ PageRank computation.
 \code{vignette("csv-crawl")} walks through a call for a crawl in CSV files, with
 redirects, regions and backlinks. For Screaming Frog exports see
 \code{\link[=pagerank_screaming_frog]{pagerank_screaming_frog()}}.
+
+With the default cleaning, \code{node_name} holds cleaned addresses. To join
+scores to a crawl, first use \code{clean_url_columns(crawl, "url")} with the
+same cleaning options, then match \code{url} to \code{node_name}. A query such as
+\code{?print} may appear as \verb{?print=}. Check robots.txt against the original
+request address, since the spelling can affect the rule that matches.
 }
 \details{
 \subsection{Damping factor}{

@@ -56,6 +56,8 @@
 
 ## Bug fixes
 
+* To join scores to crawl data, clean both sets of addresses with the same options. Use the original addresses for robots.txt checks (#85).
+
 * `drop_isolates_flag = TRUE` also drops isolated noindex and dead pages. Set it to `FALSE` to keep known isolates under host and domain filters (#84).
 * `pagerank_grid()` requires distinct model names. `auto_grid()` keeps an explicit `NULL` as one choice (#84).
 * `smooth_transitions()` requires finite nonnegative counts. The minimum weight for min-max scaling must be between zero and one (#84).

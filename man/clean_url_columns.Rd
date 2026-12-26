@@ -33,6 +33,12 @@ frame. URLs are cleaned under pagerankr's explicit canonicalization profile
 (see Details), with any arguments in \code{...} overriding individual knobs.
 }
 \details{
+\code{\link[=pagerank]{pagerank()}} uses cleaned addresses as page names by default. Keep the
+original address for robots.txt checks. Cleaning can change query text,
+such as a comma or the spelling of a percent escape. For a join, use
+\code{keys <- clean_url_columns(crawl, "url")} with the same options, then
+\code{merge(keys, scores, by.x = "url", by.y = "node_name", all.x = TRUE)}.
+
 Cleaning and domain filtering share \code{\link[=canonical_profile]{canonical_profile()}} and its crawl
 input defaults. Bare hosts and scheme-relative links get HTTP by default.
 In particular \code{path_encoding = "keep"} holds that
