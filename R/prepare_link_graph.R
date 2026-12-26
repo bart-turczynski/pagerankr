@@ -1,8 +1,8 @@
 # Shared link-graph preparation spine for the undirected hub/authority scorers
-# (hits(), salsa()). It sequences the genuinely-identical steps both scorers
-# ran in parallel private orchestrators: clean the URL columns -> compose and
-# apply the redirect/canonical fold map -> domain/host filter -> snapshot the
-# vertex universe -> deduplicate -> assemble the vertex set.
+# (hits(), salsa()) and for audit_content_links(). It sequences the steps they
+# have in common: clean the URL columns -> compose and apply the
+# redirect/canonical fold map -> domain/host filter -> snapshot the vertex
+# universe -> deduplicate -> assemble the vertex set.
 #
 # pagerank() deliberately does NOT route through here: its forward-flow devices
 # (out-of-scope-fold policy, leak sink, fold-collision detection, indexability,
@@ -12,9 +12,9 @@
 # here). See the "Relationship to the PageRank pipeline" sections in ?hits and
 # ?salsa.
 
-#' Prepare the shared hub/authority link graph (hits() / salsa()).
+#' Prepare the link graph of hits(), salsa() and audit_content_links().
 #'
-#' Runs the identity-forming pipeline shared by [hits()] and [salsa()]: URL
+#' Runs the identity-forming pipeline that they share: URL
 #' cleaning (one resolved `rurl` profile), composed redirect + canonical
 #' folding, domain/host filtering, vertex-universe capture, deduplication per
 #' `duplicate_edge_policy`, and isolate-aware vertex-set assembly. Returns the
@@ -30,8 +30,10 @@
 #' @param fold_rules Every rule, from `.resolve_fold_rules()`.
 #' @return A list with `edge_list` (prepared edges), `vertices_df` (a
 #'   single-column vertex frame or `NULL`), `weight_col` (the effective weight
-#'   column, possibly the synthetic instance-count column), and `node_col` (the
-#'   vertex-column name).
+#'   column, possibly the synthetic instance-count column), `node_col` (the
+#'   vertex-column name), `links` (the rows of the links that the filters left,
+#'   before deduplication) and `page_of`, a function that gives the page of a
+#'   URL from outside the links.
 #' @keywords internal
 #' @noRd
 .prepare_link_graph <- function(edge_list_df,
@@ -88,6 +90,7 @@
   )))
 
   # --- 3. Duplicate-edge policy (handles self-loops) ---
+  links <- current_edge_list
   effective_weight_col <- weight_col
   current_edge_list <- .apply_duplicate_edge_policy(
     edge_list_df = current_edge_list,
@@ -111,7 +114,9 @@
     edge_list = current_edge_list,
     vertices_df = vertices_df,
     weight_col = effective_weight_col,
-    node_col = node_col
+    node_col = node_col,
+    links = links,
+    page_of = function(urls) .name_pages(urls, naming, folded$fold$map)$page
   )
 }
 
@@ -197,5 +202,5 @@
   if (length(node_set) == 0) {
     return(NULL)
   }
-  stats::setNames(data.frame(sort(node_set)), node_col)
+  stats::setNames(data.frame(.sort_names(node_set)), node_col)
 }

@@ -238,3 +238,19 @@ describe("compare_pagerank keys and missing scores", {
     expect_equal(attr(result, "summary")$nodes_gained, 0L)
   })
 })
+
+describe("compare_pagerank() row order", {
+  it("puts the largest change first, equal ones by name, gaps last", {
+    a <- data.frame(
+      node_name = c("up", "Down", "big", "lost", "none", "Gap"),
+      pagerank = c(0.1, 0.3, 0.2, 0.1, 0.2, NA)
+    )
+    b <- data.frame(
+      node_name = c("up", "Down", "big", "new", "none", "Gap"),
+      pagerank = c(0.2, 0.2, 0.05, 0.1, 0.2, 0.1)
+    )
+    expected <- c("big", "Down", "up", "none", "Gap", "lost", "new")
+    expect_identical(compare_pagerank(a, b)$node_name, expected)
+    expect_identical(compare_pagerank(a[6:1, ], b[6:1, ])$node_name, expected)
+  })
+})

@@ -140,7 +140,11 @@
   if (!is.null(accepted_placements) || !is.null(placement_weights)) {
     .pr_warn_unknown_placements(
       edge_list_df[[placement_col]], placement, placement_col,
-      dropped = !is.null(accepted_placements)
+      if (is.null(accepted_placements)) {
+        "These links keep full weight."
+      } else {
+        "`accepted_placements` drops these links."
+      }
     )
   }
   if (!is.null(accepted_placements)) {
@@ -170,12 +174,11 @@
 #'
 #' A missing or blank label is no label, so it gives no warning.
 #' @param labels The labels as given; `placement` holds them normalized.
-#' @param dropped Whether `accepted_placements` drops these rows; if not, they
-#'   keep full weight.
+#' @param effect A sentence that says what becomes of these links.
 #' @keywords internal
 #' @noRd
 .pr_warn_unknown_placements <- function(labels, placement, placement_col,
-                                        dropped) {
+                                        effect) {
   unknown <- !is.na(placement) & nzchar(placement) &
     !(placement %in% .pr_placement_vocabulary())
   if (!any(unknown)) {
@@ -191,13 +194,8 @@
   }
   warning(
     "`placement_col` '", placement_col, "' has labels that are no known ",
-    "region (rows): ", toString(listed), ". ",
-    if (dropped) {
-      "`accepted_placements` drops these links. "
-    } else {
-      "These links keep full weight. "
-    },
-    "Known regions: ", toString(.pr_placement_vocabulary()), ".",
+    "region (rows): ", toString(listed), ". ", effect,
+    " Known regions: ", toString(.pr_placement_vocabulary()), ".",
     call. = FALSE
   )
 }

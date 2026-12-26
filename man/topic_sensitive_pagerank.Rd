@@ -54,7 +54,8 @@ teleport prior, passing \code{prior_df} here is an error — supply \code{topics
 instead.}
 }
 \value{
-A data frame with one row per node, sorted by \code{blended} descending:
+A data frame with one row per node, sorted by \code{blended} descending
+and then by name:
 \describe{
 \item{node_name}{Node identifier (shared vertex namespace).}
 \item{\if{html}{\out{<one column per topic>}}}{The personalized PageRank score for that

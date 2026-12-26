@@ -23,20 +23,30 @@
 #' than `.score_tolerance`. So a row of close neighbors is one level, however
 #' far apart its ends are. Rounding to some digits instead would split equal
 #' pages wherever their scores fall on both sides of a rounding edge.
-#' @param x Scores, in any order and on any scale.
+#' @param x Scores, in any order and on any scale. Or numbers worked out from
+#'   scores, such as their change between two models.
+#' @param size For each `x`, the size its error is a share of: `.score_size()`
+#'   of the scores behind it. Of two neighbors the larger one counts.
 #' @return Whole numbers, `NA` for a missing score.
 #' @noRd
-.score_level <- function(x) {
+.score_level <- function(x, size = .score_size(x)) {
   known <- which(!is.na(x))
   at <- known[order(x[known])]
-  low <- x[at[-length(at)]]
-  high <- x[at[-1L]]
-  average <- mean(abs(x[is.finite(x)]))
-  size <- pmax(pmin(abs(low), abs(high)), average, na.rm = TRUE)
-  same <- low == high | high - low <= .score_tolerance * size
+  low <- at[-length(at)]
+  high <- at[-1L]
+  gap <- x[high] - x[low]
+  same <- x[low] == x[high] |
+    (is.finite(gap) & gap <= .score_tolerance * pmax(size[low], size[high]))
   level <- rep(NA_integer_, length(x))
   level[at] <- cumsum(c(1L, !same))[seq_along(at)]
   level
+}
+
+#' The size the solver's error in each score is a share of.
+#' @inheritParams .score_level
+#' @noRd
+.score_size <- function(x) {
+  pmax(abs(x), mean(abs(x[is.finite(x)])), na.rm = TRUE)
 }
 
 #' Rank pages by score: 1 is the highest, and equal scores share a rank.

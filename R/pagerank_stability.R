@@ -186,12 +186,19 @@ pagerank_stability <- function(edge_list_df,
   out$nodes_gained[i] <- cmp$nodes_gained
   out$nodes_lost[i] <- cmp$nodes_lost
 
-  if (k_eff > 0) {
-    top_ref <- ref_rows$url[seq_len(k_eff)]
-    top_a <- rows_a$url[seq_len(k_eff)]
-    out$top_k_overlap[i] <- length(intersect(top_ref, top_a)) / k_eff
-  }
+  out$top_k_overlap[i] <- .top_k_overlap(ref_rows$url, rows_a$url, top_k)
   out
+}
+
+#' Share of the first `k` pages of one ranking among the first `k` of another
+#' @param a,b Page names, the highest score first.
+#' @noRd
+.top_k_overlap <- function(a, b, k) {
+  k <- as.integer(min(k, length(a), length(b)))
+  if (k == 0L) {
+    return(NA_real_)
+  }
+  length(intersect(a[seq_len(k)], b[seq_len(k)])) / k
 }
 
 #' Reorder columns and attach the `pagerank_stability()` result attributes.

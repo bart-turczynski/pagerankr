@@ -47,10 +47,7 @@ See \code{\link[=validate_edge_weights]{validate_edge_weights()}}.}
 (default) each score vector is scaled so its maximum entry is \code{1}, the
 conventional HITS reporting convention. When \code{FALSE} the raw principal
 eigenvectors are returned, of unit Euclidean norm for a unique leading
-direction. On a nonunique leading eigenspace igraph returns one vector
-from that space, chosen by its random start: which vertices score, and
-the hub's norm, depend on R's random-number state. Call \code{\link[=set.seed]{set.seed()}}
-first for reproducible scores.}
+direction. See "Scores that can change between calls" for the others.}
 
 \item{pr_node_col}{Name for the node column in the output. Default
 \code{"node_name"} (kept consistent with \code{\link[=compute_pagerank]{compute_pagerank()}}).}
@@ -98,6 +95,19 @@ good hub when it points to good authorities.
 \code{igraph::hits_scores()} solves these eigenproblems directly, so no separate
 direction flip is needed: authority is the inflow-oriented score and hub is
 the outflow-oriented score, both returned from a single call.
+}
+
+\subsection{Scores that can change between calls}{
+
+The leading direction is unique when one group of links is clearly stronger
+than every other. Then the scores are the same in every call, up to rounding.
+Sometimes groups that have no source and no target in common tie, or nearly
+so, such as \code{A -> B} and \code{C -> D}. Any mix of them then solves the problem
+and igraph returns one. Which pages score, and the hub's norm, depend on R's
+random numbers and on a second series of random numbers inside igraph.
+\code{\link[=set.seed]{set.seed()}} sets the first. Nothing sets the second, which goes on from call
+to call, so the same seed can give other scores later in a session. A new R
+session that makes the same calls after the same seed repeats them.
 }
 }
 \examples{

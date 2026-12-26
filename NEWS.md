@@ -3,6 +3,7 @@
 ## Breaking changes
 
 * pagerankr now requires R >= 4.1.0 (was R >= 4.0.0), as `pslr`, which it needs through `rurl`, does (`SEOR-wurguiqa`).
+* pagerankr now requires rurl >= 3.1.0 (was >= 3.0.1).
 * `duplicate_edge_policy = "aggregate"` now stops with an error in `pagerank()`, `hits()` and `salsa()`. Use `"count_instances"` with weights and `"collapse"` without (#50).
 * An argument that no function takes, such as `dampng`, now stops the call and suggests the closest name. It used to give an empty table or a missing grid model (#51).
 * Domain and host filters now stop on a value they can't use, such as `"*.example.com"` or `"co.uk"`, and suggest a fix. The value was dropped, sometimes with the whole filter (#40).
@@ -27,19 +28,25 @@
 * `uniform_share` replaces `alpha` in `align_prior_to_vertices()` and `ga4_entrance_teleport()`, and `prior_uniform_share` replaces `prior_alpha` in `compute_pagerank()`. The old names stop with an error (#55).
 * `exponent` replaces `alpha` in `transform_weights()` and `transform_edge_weights()`. The old name stops with an error (#55).
 * The transition audit renames two fields of `config`: `prior_alpha` to `prior_uniform_share`, and `position_alpha` under `position` to `position_exponent` (#55).
+* With rurl 4.0.0, URLs with a backslash or with `+` in the query get other default names: `?q=a+b` was `?q=a%2Bb`. Compare only scores made with one rurl version (#67).
+* With rurl 4.0.0, `rurl_params` changes more names. `host_encoding = "keep"` gives `münchen.de` in punycode, and `path_encoding = "decode"` leaves `%2F`, `%25` and `%20` escaped (#67).
+* With rurl 4.0.0, `scheme_relative_handling = "keep"` leaves `//example.com/a` and `url_standard = "rfc3986"` leaves URLs outside ASCII as written. `www_handling = "strip"` keeps `www.gov.uk` (#67).
 
 ## New features
 
 * New guide `vignette("csv-crawl")`: score a crawl from plain CSV files with redirects, regions and backlinks (#54).
+* `audit_content_links()` lists the pages that no link in the page content reaches, such as those linked only from a menu. With `start`, it follows content links from there (#18).
 * `auto_grid()` sweeps settings objects such as `fold_rules()` and `link_weights()`. Pass a named list, and its names go into the model IDs (#54).
 * A preset can now set `algo`, `eps` and `niter`, which are named arguments of `pagerank()` (#54).
 * `cheirank()` measures global outflow centrality and returns the same scores as `pagerank(reverse = TRUE)` in the `pagerank` column (#17).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` accept `remove_redirects` to drop baseline redirects by source while keeping the pages and their links (#27).
 * `reasonable_surfer()` fits link choices including exits with configurable ridge regularization. `model_link_weights()` turns the coefficients into outgoing weights for each source (#6).
+* `validate_link_model()` checks such a click model on impressions you hold out, by time or by template: log loss, calibration and features, with bootstrap intervals. See `vignette("link-model-check")` (#12).
+* `analyze_pagerank_grid()` takes a `reference` model and then adds rank correlation, mean score difference and top-page overlap with it for every model (#12).
 * `compute_exit_pagerank()` models the probability of leaving each page and uses entrance counts to distribute new visits (#13).
 * `compute_browserank()` estimates the share of browsing time on each page from weighted transitions, exit probabilities and mean time per visit (#14).
 * `choice_sets()` keeps all displayed links, checks their count per impression and marks the selected link or exit, including impressions without clicks (#5).
-* New `cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
+* New `pagerankr_cli()` and an installed `pagerankr` script score an edge-list CSV (`pagerankr score`) or compare two score files (`pagerankr compare`) without an interactive R session (`PAGE-nsdtszsj`).
 * A message counts the pages that canonicals rename to URLs outside the link graph, such as an uncrawled host. `fold_rules(out_of_scope = "keep")` keeps the crawled URLs (#53).
 * With `prior_df` and no `uniform_share` in `prior_rules()`, a message counts the pages that get no starting share and score only what other pages pass to them (#53).
 * `topic_sensitive_pagerank()` counts the seeds of each topic that are not in the link graph, in one message. `prior_rules(verbose = FALSE)` turns it off (#42).
@@ -68,17 +75,16 @@
 * `simulate_changes()` no longer warns of a missing node for a page that is in the graph but hidden by `vids` (#43).
 * When every link is retired, `simulate_changes()` no longer stops on an added link with `position_col` in `link_weights()`, and its audit counts no link that does not exist (#64).
 * Pages with equal scores now share a rank, and topic, sweep and command-line tables sort them by name. Rounding noise made ranks and `compare_pagerank()`'s `spearman_rho` depend on the processor (#65).
+* Sorting by name gives the same order in any language, capitals first, in every table. `compare_pagerank()` and `simulate_changes()` sort equal changes by name, where rounding noise decided (#70).
 * `topic_sensitive_pagerank()`, and `damping_sensitivity()` with redirects or canonicals, are several times faster: runs with the same graph prepare it once (#45).
 * The transition audit's `n_edges` and `coverage` count only scored links between pages. Noindex, blocked or dead pages no longer lower `coverage`, but `n_edges` can fall and `n_rows_collapsed` rise (#63).
 * `keep_domains` and `exclude_domains` now cover hosts with an underscore, such as `my_site.example.com`. A filter for `example.com` missed them without a word (#58).
 * `algo = "arpack"`, `eps` and `niter` now stop with an error when the ARPACK solver fails, as on some very small graphs. Scores around 1e15 came back without a word (#56).
 * Bare hosts and scheme-relative links retain their HTTP graph keys across rurl versions. Domain and host filters respect the same URL cleaning settings.
-* With rurl versions after 3.1.0, explicit `path_encoding = "decode"` preserves `%25` and `%2F` in node keys. The default keeps these paths distinct on both versions.
 * `pagerank()` now matches HTTP statuses from `status_df` and Screaming Frog using the same URL cleaning settings as the graph edges (#21).
 * `simulate_changes()` and `simulate_changes_screaming_frog()` warn when a removal or redirect source matches no node under the chosen URL cleaning settings (#23).
 * With `out_of_scope = "leak"` in `fold_rules()`, `pagerank()` now routes reverse walks entering an out-of-scope fold to the leak sink and validates outgoing weights in walk direction (#19).
 * `pagerank_grid()` fills absent columns with `NA`, reserves `model_id` for labels and requires a common score column and consistent column types across models (#28).
-* With rurl versions after 3.1.0, `rurl_params = list(host_encoding = "keep")` no longer splits an IDN host from its punycode form (WHATWG URL, host parsing) (`PAGE-ipvachda`).
 * Case-insensitive matching of Screaming Frog headers, XPath regions, placement labels and hosts no longer depends on the locale (`PAGE-vzetnwuu`).
 * Help pages render their Markdown formatting instead of showing it as literal text (`PAGE-iyfuhqyz`).
 * `salsa()` and `compute_salsa()` now weight scores by components of the bipartite hub/authority graph, not weakly connected components, which gave wrong scores when one split (`PAGE-bboqnfll`).

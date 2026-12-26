@@ -147,10 +147,10 @@ cli_read <- function(path) {
   utils::read.csv(path, na.strings = "", stringsAsFactors = FALSE)
 }
 
-# Run cli() with --out pointing at a temp file and read the CSV back.
+# Run pagerankr_cli() with --out pointing at a temp file and read the CSV back.
 cli_run <- function(args) {
   out <- withr::local_tempfile(fileext = ".csv", .local_envir = parent.frame())
-  cli(c(args, "--out", out))
+  pagerankr_cli(c(args, "--out", out))
   out
 }
 
@@ -320,7 +320,7 @@ describe("cli output", {
   edges_csv <- cli_csv(cli_small_edges())
 
   it("writes to standard output without --out", {
-    lines <- capture.output(res <- cli(c("score", edges_csv)))
+    lines <- capture.output(res <- pagerankr_cli(c("score", edges_csv)))
     expect_identical(lines[[1L]], "\"node_name\",\"pagerank\",\"cheirank\"")
     scores <- utils::read.csv(text = lines, stringsAsFactors = FALSE)
     expect_equal(scores, res)
@@ -388,7 +388,7 @@ describe("cli output", {
     expect_true(has_bytes(bytes, utf8_bytes(paste0("\"", sep, "\""))))
     expect_false(has_bytes(bytes, charToRaw("<U+")))
 
-    stdout_lines <- capture.output(cli(c("score", edges_utf8)))
+    stdout_lines <- capture.output(pagerankr_cli(c("score", edges_utf8)))
     stdout_bytes <- charToRaw(paste(stdout_lines, collapse = "\n"))
     expect_true(has_bytes(stdout_bytes, utf8_bytes(cafe)))
     expect_false(has_bytes(stdout_bytes, charToRaw("<U+")))
@@ -417,10 +417,10 @@ describe("cli output", {
   })
 
   it("prints usage for --help", {
-    expect_output(res <- cli("--help"), "pagerankr score EDGES")
+    expect_output(res <- pagerankr_cli("--help"), "pagerankr score EDGES")
     expect_null(res)
-    expect_output(cli(c("score", "--help")), "--damping")
-    expect_output(cli(c("compare", "-h")), "--metric")
+    expect_output(pagerankr_cli(c("score", "--help")), "--damping")
+    expect_output(pagerankr_cli(c("compare", "-h")), "--metric")
   })
 })
 
@@ -458,7 +458,7 @@ describe("cli argument errors", {
   scores_csv <- cli_run(c("score", edges_csv))
 
   expect_usage_error <- function(args, pattern) {
-    expect_error(cli(args), pattern, class = "pagerankr_cli_usage")
+    expect_error(pagerankr_cli(args), pattern, class = "pagerankr_cli_usage")
   }
 
   it("rejects a missing or unknown command", {
@@ -517,20 +517,24 @@ describe("cli argument errors", {
       "not '--help'"
     )
     # Where an option name is expected, -h and --help still print usage.
-    expect_output(res <- cli(c("score", edges_csv, "--help")), "--damping")
+    expect_output(
+      res <- pagerankr_cli(c("score", edges_csv, "--help")), "--damping"
+    )
     expect_null(res)
-    expect_output(cli(c("score", "--damping", "0.5", "-h")), "--damping")
-    expect_output(cli(c("score", "--damping=0.5", "-h")), "--damping")
+    expect_output(
+      pagerankr_cli(c("score", "--damping", "0.5", "-h")), "--damping"
+    )
+    expect_output(pagerankr_cli(c("score", "--damping=0.5", "-h")), "--damping")
   })
 
   it("ends the options at --", {
     withr::local_dir(withr::local_tempdir())
     utils::write.csv(cli_small_edges(), "--edges.csv", row.names = FALSE)
     out <- withr::local_tempfile(fileext = ".csv")
-    cli(c("score", "--out", out, "--", "--edges.csv"))
+    pagerankr_cli(c("score", "--out", out, "--", "--edges.csv"))
     expect_identical(nrow(cli_read(out)), 3L)
     # After --, -h is a file name, not a request for help.
-    err <- expect_error(cli(c("score", "--", "-h")), "no such file")
+    err <- expect_error(pagerankr_cli(c("score", "--", "-h")), "no such file")
     expect_false(inherits(err, "pagerankr_cli_usage"))
     expect_usage_error(c("score", "--", "a.csv", "b.csv"), "got 2")
   })
@@ -575,7 +579,7 @@ describe("cli input errors", {
   no_placement_csv <- cli_csv(cli_small_edges()[c("from", "to")])
 
   expect_input_error <- function(args, pattern, ...) {
-    err <- expect_error(cli(args), pattern, ...)
+    err <- expect_error(pagerankr_cli(args), pattern, ...)
     expect_false(inherits(err, "pagerankr_cli_usage"))
   }
 
@@ -711,11 +715,14 @@ describe("the installed script", {
     )
     probe <- system2(
       rscript,
-      c("-e", shQuote("cat(exists('cli', asNamespace('pagerankr')))")),
+      c("-e", shQuote(
+        "cat(exists('pagerankr_cli', asNamespace('pagerankr')))"
+      )),
       stdout = TRUE, stderr = FALSE
     )
     skip_if_not(
-      identical(probe, "TRUE"), "the installed pagerankr predates cli()"
+      identical(probe, "TRUE"),
+      "the installed pagerankr predates pagerankr_cli()"
     )
 
     edges <- cli_fixture_edges("before")

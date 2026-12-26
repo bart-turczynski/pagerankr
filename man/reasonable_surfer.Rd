@@ -81,3 +81,6 @@ edges$weight <- model_link_weights(edges, coefs)
 compute_pagerank(edges, from_col = "source", to_col = "target",
                  weight_col = "weight", weight_expected_total = 1)
 }
+\seealso{
+\code{\link[=validate_link_model]{validate_link_model()}} to check a fit on clicks it has not seen.
+}

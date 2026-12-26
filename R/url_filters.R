@@ -37,7 +37,9 @@
 
   keys <- lapply(
     stats::setNames(nm = names(given)),
-    function(option) sort(unique(values$key[values$option == option]))
+    function(option) {
+      .sort_names(unique(values$key[values$option == option]))
+    }
   )
   c(keys, list(
     has_keep_list = any(startsWith(values$option, "keep_")),
@@ -102,7 +104,8 @@
   key[unusable] <- NA_character_
   values$key <- key
   values$key_domain <- parsed$domain_ascii
-  # Cleaning can leave no domain, such as `gov.uk` of `www.gov.uk`.
+  # Cleaning can leave no domain: with rurl 3.1, `www.gov.uk` can become
+  # `gov.uk`.
   values$domain_works <- !is.na(
     .parse_for_filter(values$domain, psl_section, rurl_profile)$domain_ascii
   )

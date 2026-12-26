@@ -57,3 +57,72 @@ describe("analyze_pagerank_grid", {
     expect_error(analyze_pagerank_grid(df), "not found")
   })
 })
+
+describe("analyze_pagerank_grid() with a reference", {
+  grid <- data.frame(
+    model_id = rep(c("a", "b", "c"), each = 4),
+    node_name = c("w", "x", "y", "z")[c(1:4, 4:1, 1, 2, 3, 3)],
+    pagerank = c(0.4, 0.3, 0.2, 0.1, 0.4, 0.3, 0.2, 0.1, 0.5, 0.2, 0.2, 0.1)
+  )
+  grid$node_name[12] <- "new"
+
+  it("compares every model's ranking with that one", {
+    out <- analyze_pagerank_grid(grid, reference = "a", top_k = 2)
+    expect_equal(out$spearman_rho[1:2], c(1, -1))
+    expect_equal(out$top_k_overlap, c(1, 0, 1))
+    expect_equal(out$mean_abs_delta[1:2], c(0, 0.2))
+    expect_identical(out[1:7], analyze_pagerank_grid(grid))
+    # More pages asked for than there are: all of them count.
+    wide <- analyze_pagerank_grid(grid, reference = "a", top_k = 10)
+    expect_equal(wide$top_k_overlap, c(1, 1, 0.75))
+  })
+
+  it("agrees with pagerank_stability()", {
+    edges <- data.frame(
+      from = c("A", "B", "C", "A", "D", "E", "E"),
+      to = c("B", "C", "A", "C", "A", "D", "B")
+    )
+    sweep <- list(low = list(damping = 0.5), usual = list(damping = 0.85))
+    grid <- pagerank_grid(edges, sweep, clean_urls = FALSE)
+    out <- analyze_pagerank_grid(grid, reference = "usual", top_k = 2)
+    by_damping <- pagerank_stability(
+      edges, damping = c(0.5, 0.85), top_k = 2, clean_urls = FALSE
+    )
+    same <- c("spearman_rho", "mean_abs_delta", "top_k_overlap")
+    expect_equal(out[same], by_damping[same], ignore_attr = TRUE)
+  })
+
+  it("does not depend on the order of the rows", {
+    out <- analyze_pagerank_grid(grid, reference = "a", top_k = 2)
+    turned <- grid[order(grid$model_id, grid$node_name), ]
+    expect_equal(
+      analyze_pagerank_grid(turned, reference = "a", top_k = 2), out
+    )
+  })
+
+  it("settles ties by name and leaves out pages without a score", {
+    ties <- data.frame(
+      model_id = rep(c("a", "b"), each = 4),
+      node_name = c("w", "x", "y", "z", "z", "y", "x", "w"),
+      # x and y differ only by what the solver can't tell apart.
+      pagerank = c(0.4, 0.2, 0.2 + 1e-12, 0.2, 0.3, 0.2, 0.2, NA)
+    )
+    out <- analyze_pagerank_grid(ties, reference = "a", top_k = 2)
+    expect_equal(out$top_k_overlap, c(1, 0.5)) # w, x against z, x
+    out <- analyze_pagerank_grid(ties, reference = "a", top_k = Inf)
+    expect_equal(out$top_k_overlap, c(1, 2 / 3)) # w, x, y against z, x, y
+  })
+
+  it("needs a known model, a node column and a whole number of pages", {
+    expect_error(analyze_pagerank_grid(grid, reference = "d"), "a, b, c")
+    expect_error(
+      analyze_pagerank_grid(grid, reference = "a", top_k = 0), "top_k"
+    )
+    expect_error(
+      analyze_pagerank_grid(grid, reference = "a", node_col = "url"), "url"
+    )
+    expect_error(
+      analyze_pagerank_grid(grid, reference = "a", node_col = NULL), "node_col"
+    )
+  })
+})

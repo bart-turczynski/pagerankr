@@ -1,9 +1,9 @@
 #' Command-line entry point: score an edge list or compare two score files
 #'
 #' @description
-#' `cli()` is what the `pagerankr` script installed with the package runs, so
-#' an edge list can be scored, and two score files compared, from a shell with
-#' no interactive R session. It has two commands:
+#' `pagerankr_cli()` is what the `pagerankr` script installed with the package
+#' runs, so an edge list can be scored, and two score files compared, from a
+#' shell with no interactive R session. It has two commands:
 #'
 #' * `score` reads an edge-list CSV and writes a scores CSV with the PageRank
 #'   and the CheiRank of every node. CheiRank is [pagerank()] with
@@ -104,8 +104,9 @@
 #' option, a missing or malformed value, a placement outside the vocabulary)
 #' and 1 on any other error, such as an unreadable or malformed input file, a
 #' blank or repeated cell in a scores file, or a score that is not a finite
-#' number. It prints the error to standard error. Called from R, `cli()`
-#' signals the error instead; a usage error has class `pagerankr_cli_usage`.
+#' number. It prints the error to standard error. Called from R,
+#' `pagerankr_cli()` signals the error instead; a usage error has class
+#' `pagerankr_cli_usage`.
 #'
 #' @return Invisibly, the data frame written: the scores for `score`, the
 #'   [compare_pagerank()] result for `compare`, or `NULL` for `--help`.
@@ -121,12 +122,12 @@
 #' )
 #' edges_csv <- tempfile(fileext = ".csv")
 #' utils::write.csv(edges, edges_csv, row.names = FALSE)
-#' cli(c("score", edges_csv))
+#' pagerankr_cli(c("score", edges_csv))
 #'
 #' scores_csv <- tempfile(fileext = ".csv")
-#' cli(c("score", edges_csv, "--damping", "0.7", "--out", scores_csv))
-#' cli(c("compare", scores_csv, scores_csv, "--format", "json"))
-cli <- function(args = commandArgs(trailingOnly = TRUE)) {
+#' pagerankr_cli(c("score", edges_csv, "--damping", "0.7", "--out", scores_csv))
+#' pagerankr_cli(c("compare", scores_csv, scores_csv, "--format", "json"))
+pagerankr_cli <- function(args = commandArgs(trailingOnly = TRUE)) {
   if (!is.character(args) || anyNA(args)) {
     .cli_usage_error("`args` must be a character vector without NA.")
   }
@@ -580,8 +581,8 @@ cli <- function(args = commandArgs(trailingOnly = TRUE)) {
     data.frame(node_name = reverse$node_name, cheirank = reverse$pagerank),
     by = "node_name", all = TRUE
   )
-  highest_first <- order(
-    -.score_level(scores$pagerank), scores$node_name, method = "radix"
+  highest_first <- .name_order(
+    -.score_level(scores$pagerank), scores$node_name
   )
   scores <- scores[highest_first, , drop = FALSE]
   row.names(scores) <- NULL

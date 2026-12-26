@@ -44,8 +44,8 @@ frame. Defaults \code{"url"} / \code{"weight"}. Ignored for a character vector.}
 \value{
 The \code{\link[=pagerank]{pagerank()}} result data frame (\code{node_name}, \code{pagerank}, and the
 \code{prior_weight} column the prior path adds), sorted by \code{pagerank}
-descending, carrying the usual \code{"transition_audit"} attribute. The audit's
-model configuration records \code{reverse = TRUE}.
+descending and then by name, carrying the usual \code{"transition_audit"}
+attribute. The audit's model configuration records \code{reverse = TRUE}.
 }
 \description{
 The reverse-graph sibling of \code{\link[=topic_sensitive_pagerank]{topic_sensitive_pagerank()}}.

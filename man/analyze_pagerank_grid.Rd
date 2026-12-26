@@ -8,13 +8,19 @@
 analyze_pagerank_grid(
   grid_result,
   model_id_col = "model_id",
-  pr_col = "pagerank"
+  pr_col = "pagerank",
+  reference = NULL,
+  top_k = 10,
+  node_col = "node_name"
 )
 
 analyse_pagerank_grid(
   grid_result,
   model_id_col = "model_id",
-  pr_col = "pagerank"
+  pr_col = "pagerank",
+  reference = NULL,
+  top_k = 10,
+  node_col = "node_name"
 )
 }
 \arguments{
@@ -25,6 +31,15 @@ analyse_pagerank_grid(
 \code{"model_id"}.}
 
 \item{pr_col}{Name of the PageRank value column. Default \code{"pagerank"}.}
+
+\item{reference}{Optional identifier of the model to compare the ranking of
+every model with. Default \code{NULL}: no comparison.}
+
+\item{top_k}{How many of the highest-scoring pages \code{top_k_overlap} compares.
+Default \code{10}.}
+
+\item{node_col}{Name of the node column. Used only with \code{reference}. Default
+\code{"node_name"}.}
 }
 \value{
 A data frame with one row per model and the following columns:
@@ -39,12 +54,26 @@ evaporation or vanish is active)}
 \item{pr_top10_share}{Share of total PR held by the top 10 percent of
 nodes (see \code{\link[=pr_top_k_share]{pr_top_k_share()}})}
 }
+With \code{reference}, three more columns compare each model with that one, as
+\code{\link[=pagerank_stability]{pagerank_stability()}} does for damping factors:
+\describe{
+\item{spearman_rho}{Rank correlation of the pages that both models score
+(\code{NA} with fewer than 3 such pages, or when all their scores are equal
+in one model)}
+\item{mean_abs_delta}{Mean absolute difference of their scores}
+\item{top_k_overlap}{Share of the reference's \code{top_k} pages that are
+also among this model's \code{top_k}. With fewer pages than \code{top_k} in one
+of the two, that number of pages counts. Pages with equal scores
+count in order of their names, so a tie at the last place can hide or
+show a difference}
+}
 }
 \description{
 Computes distribution metrics for each model in a \code{\link[=pagerank_grid]{pagerank_grid()}} result,
 producing a one-row-per-model summary. Useful for quickly comparing how
 different parameter configurations affect the shape of the PageRank
-distribution.
+distribution. With \code{reference}, it also says how much the ranking of pages
+moves between the models.
 }
 \examples{
 edges <- data.frame(
@@ -57,4 +86,11 @@ params <- list(
 )
 grid <- pagerank_grid(edges, params, clean_urls = FALSE)
 analyze_pagerank_grid(grid)
+
+# How far does the ranking move from that of the first model?
+analyze_pagerank_grid(grid, reference = "low", top_k = 1)
+}
+\seealso{
+\code{\link[=validate_link_model]{validate_link_model()}} to check the click model behind the weights
+of a grid.
 }

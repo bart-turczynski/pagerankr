@@ -91,8 +91,8 @@
 #'
 #' @return The [pagerank()] result data frame (`node_name`, `pagerank`, and the
 #'   `prior_weight` column the prior path adds), sorted by `pagerank`
-#'   descending, carrying the usual `"transition_audit"` attribute. The audit's
-#'   model configuration records `reverse = TRUE`.
+#'   descending and then by name, carrying the usual `"transition_audit"`
+#'   attribute. The audit's model configuration records `reverse = TRUE`.
 #'
 #' @seealso [seed_prior()], [topic_sensitive_pagerank()], [trustrank()],
 #'   [pagerank()], [align_prior_to_vertices()], [hits()]
@@ -158,7 +158,8 @@ topic_feeder_pagerank <- function(edge_list_df,
     )
   )
   audit <- attr(res, "transition_audit")
-  res <- res[order(-.score_level(res$pagerank), res$node_name), , drop = FALSE]
+  highest_first <- .name_order(-.score_level(res$pagerank), res$node_name)
+  res <- res[highest_first, , drop = FALSE]
   row.names(res) <- NULL
   attr(res, "transition_audit") <- audit
   res

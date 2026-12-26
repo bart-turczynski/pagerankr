@@ -180,7 +180,7 @@ ga4_entrance_teleport <- function(entrances_df,
     urls <- urls[keep]
     ent <- ent[keep]
     if (length(urls) > 0) {
-      agg <- tapply(ent, urls, sum)
+      agg <- tapply(ent, factor(urls, .sort_names(unique(urls))), sum)
       prior_url <- names(agg)
       prior_weight <- as.numeric(agg)
     }

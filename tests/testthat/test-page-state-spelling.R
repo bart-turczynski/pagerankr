@@ -196,6 +196,15 @@ describe("a page with rows under several spellings", {
     expect_identical(others, character(0))
   })
 
+  it("names a page with a plus sign in its query as the installed rurl does", {
+    plus <- "https://example.com/s?q=a+b"
+    expect_identical(name_of(plus), rurl_name_of_plus())
+    # An escaped plus sign is the same character in both versions.
+    expect_identical(
+      name_of("https://example.com/s?q=a%2Bb"), "https://example.com/s?q=a%2Bb"
+    )
+  })
+
   it("applies the worst of several own rows", {
     # Two addresses of a page whose name is a third one: \u00e9 gets encoded.
     query <- paste0("https://example.com/s?", c("", "&"), "q=caf\u00e9")

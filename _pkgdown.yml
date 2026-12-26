@@ -62,7 +62,9 @@ articles:
       - topic_feeder_pagerank
 
   - title: "Browsing behavior"
+    desc: "Weight links by what visitors click, check that model, and score pages by time spent."
     contents:
+      - link-model-check
       - browserank
 
 reference:
@@ -126,6 +128,7 @@ reference:
       - audit_redirects
       - audit_canonicals
       - audit_fold
+      - audit_content_links
       - canonical_profile
       - screaming_frog_internal
       - screaming_frog_links
@@ -149,6 +152,7 @@ reference:
     contents:
       - choice_sets
       - reasonable_surfer
+      - validate_link_model
       - ga4_page_transitions
       - smooth_transitions
       - ga4_entrance_teleport
@@ -166,7 +170,7 @@ reference:
   - title: "Command line"
     desc: "Score an edge list and compare two score files from a shell."
     contents:
-      - cli
+      - pagerankr_cli
 
   - title: "Metrics and diagnostics"
     desc: "Summarize rank distributions and transition behavior."

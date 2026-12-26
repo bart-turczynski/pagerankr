@@ -491,6 +491,9 @@ analysis <- analyze_pagerank_grid(results)
 print(analysis)
 ```
 
+With `reference`, it also says how far each model's ranking is from that of one
+of them.
+
 ### Distribution metrics
 
 Standalone metrics for any PageRank vector:
@@ -910,7 +913,7 @@ values that may contain query strings or fragments.
 | `compare_pagerank()` | Diff two PR results with rank shifts |
 | `pagerank_grid()` | Run PR across parameter combinations |
 | `auto_grid()` | Generate parameter grid |
-| `analyze_pagerank_grid()` | Distribution metrics across a grid |
+| `analyze_pagerank_grid()` | Distribution metrics across a grid, and how far its rankings differ |
 | `filter_links_by_domain()` | Scope edges by domain |
 | `resolve_redirects()` | Apply redirects to an edge list |
 | `clean_url_columns()` | Canonicalize URLs |

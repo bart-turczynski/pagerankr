@@ -54,6 +54,12 @@ such as those of pages far from every seed. \code{algo = "arpack"} with a loose
 \code{eps} leaves larger errors, which still rank pages apart. The score columns
 and \code{delta} keep every digit.
 
+Rows are sorted by the size of \code{delta}, the largest change first, and by
+name where changes are equal. Here too a run of close neighbors counts as
+equal. So on a large site the many pages with the smallest changes, less
+than about a hundred-thousandth of the average score, can form one block
+sorted by name. Nodes that only one model scores come last.
+
 Rows are joined by node, never by position. A node value repeated within
 either input is an error naming the first duplicate.
 
