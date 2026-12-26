@@ -387,7 +387,7 @@ pc_table <- list(
   nofollow_action = list("evaporate", "drop", "keep"),
   robots_blocked_action = list("show", "vanish", "show"),
   damping = list(0.85, 0.5, 0.6),
-  algo = list("prpack", "arpack", "prpack"),
+  algo = list("auto", "arpack", "prpack"),
   eps = list(NULL, 1e-8, 1e-9),
   niter = list(NULL, 500, 600),
   fold_rules.duplicates = list("strict", "first_wins", "last_wins"),

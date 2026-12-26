@@ -28,6 +28,7 @@
 * `uniform_share` replaces `alpha` in `align_prior_to_vertices()` and `ga4_entrance_teleport()`, and `prior_uniform_share` replaces `prior_alpha` in `compute_pagerank()`. The old names stop with an error (#55).
 * `exponent` replaces `alpha` in `transform_weights()` and `transform_edge_weights()`. The old name stops with an error (#55).
 * The transition audit renames two fields of `config`: `prior_alpha` to `prior_uniform_share`, and `position_alpha` under `position` to `position_exponent` (#55).
+* `damping = 1` now stops with an error unless `algo` is `"arpack"`. It gave `NaN` for every page, or never came back (#73).
 * With rurl 4.0.0, URLs with a backslash or with `+` in the query get other default names: `?q=a+b` was `?q=a%2Bb`. Compare only scores made with one rurl version (#67).
 * With rurl 4.0.0, `rurl_params` changes more names. `host_encoding = "keep"` gives `münchen.de` in punycode, and `path_encoding = "decode"` leaves `%2F`, `%25` and `%20` escaped (#67).
 * With rurl 4.0.0, `scheme_relative_handling = "keep"` leaves `//example.com/a` and `url_standard = "rfc3986"` leaves URLs outside ASCII as written. `www_handling = "strip"` keeps `www.gov.uk` (#67).
@@ -53,6 +54,7 @@
 
 ## Bug fixes
 
+* `pagerank()` could run forever on sites from about 160,000 pages, or 1,400 with `damping = 0.99`, ignoring Ctrl-C. The new default `algo = "auto"` never does; `"prpack"` still can (#73).
 * A `redirects_df` without its two named columns now stops `pagerank()`, `hits()`, `salsa()`, `resolve_links()` and `build_fold_map()`, naming the columns found. The redirects were ignored without a word (#52).
 * `pagerank()` now warns, with row counts, about regions in `placement_col` other than the five known ones, when `link_weights()` reads that column (#52).
 * A text `nofollow_col` now stops with an error that asks for TRUE/FALSE or 0/1 (#52).

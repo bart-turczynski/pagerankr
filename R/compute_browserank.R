@@ -13,8 +13,9 @@
 #' unit of time leaves scores unchanged. Equal times recover the discrete
 #' walk. With equal exit probabilities `q` as well, the transition matrix
 #' matches weighted [compute_pagerank()] with damping `1 - q` and the same
-#' entrances. At zero exit probability its default PRPACK solver can
-#' return `NaN` even when the visit walk has a unique stationary solution.
+#' entrances. At zero exit probability that would be a damping of 1, which its
+#' default solver refuses even when the visit walk has a unique stationary
+#' solution.
 #'
 #' Power iteration starts at the entrance distribution. Zero exits can
 #' allow cycles or multiple stationary distributions in the visit walk.

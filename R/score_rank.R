@@ -7,7 +7,7 @@
 #' How far apart two scores have to be to count as different.
 #'
 #' A share of the scores themselves, or of the average score where they are
-#' below it. The default solver, PRPACK, stops when the scores of all pages
+#' below it. The default solvers stop when the scores of all pages
 #' together are within 1e-10, which is a share of 1e-10 for a page of average
 #' score if the error is spread evenly. It does not shrink with the score, so a
 #' small score is known less well than its own size says: hence the average as

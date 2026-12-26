@@ -29,7 +29,7 @@ pagerank(
   robots_blocked_action = c("show", "vanish"),
   prior_rules = NULL,
   damping = 0.85,
-  algo = c("prpack", "arpack"),
+  algo = c("auto", "prpack", "arpack"),
   eps = NULL,
   niter = NULL,
   ...,
@@ -211,7 +211,8 @@ otherwise.}
 \item{damping}{The PageRank damping factor \eqn{\alpha} (the random surfer's
 continue probability; the teleport probability is \eqn{1 - \alpha}). A
 single number in \verb{[0, 1]}, default \code{0.85} — the field convention from Brin
-& Page. Forwarded to \code{\link[=compute_pagerank]{compute_pagerank()}} and on to \code{igraph::page_rank()}.
+& Page. \code{1} needs \code{algo = "arpack"}. Forwarded to \code{\link[=compute_pagerank]{compute_pagerank()}} and
+on to \code{igraph::page_rank()}.
 Higher values weight the link structure more heavily but converge more
 slowly: a power-iteration solve needs roughly
 \eqn{\log_{10}(\tau) / \log_{10}(\alpha)} iterations to reach residual
@@ -220,8 +221,10 @@ count (raise \code{niter} accordingly when using the ARPACK solver). See the
 "Damping factor" section in Details for guidance on choosing it, and
 \code{\link[=damping_sensitivity]{damping_sensitivity()}} to sweep a range of values.}
 
-\item{algo}{The solver: \code{"prpack"} (default) is exact and fast, \code{"arpack"}
-iterates. See the "Convergence controls" section below.}
+\item{algo}{The solver. \code{"auto"} (default) takes the one that suits the size
+of the graph and the damping. Naming \code{"prpack"} is a risk on a large
+graph: it can run forever, and you can't interrupt it. See the "Convergence
+controls" section below.}
 
 \item{eps, niter}{Tolerance and largest number of iterations of the ARPACK
 solver. Naming either one, here or in a preset, switches to that solver
@@ -333,22 +336,31 @@ how much the ranking on \emph{your} graph actually moves.
 
 \subsection{Convergence controls}{
 
-\code{igraph::page_rank()} is called through one of two solver back-ends, selected
-with \code{algo}:
+\code{algo} selects the solver:
 \describe{
-\item{\code{"prpack"}}{(default) A fast, exact direct solver. It has \strong{no}
-tunable tolerance or iteration cap, and reports no iteration count.}
+\item{\code{"auto"}}{(default) \code{"prpack"} where it is sure to finish, and
+\code{"arpack"} on larger graphs: above 9,000 pages at a damping of 0.85,
+1,000 at 0.95 and 160 at 0.98. Each answer of \code{"arpack"} is checked.
+Where it is not close enough, pagerankr goes on from there step by
+step, and the solver is reported as \code{"power"}. All scores together are
+off by 1e-10 at most, as with \code{"prpack"}. A graph that needs more than
+10,000 steps stops with an error.}
+\item{\code{"prpack"}}{igraph's fast solver. It has \strong{no} tolerance or
+iteration cap to set, and reports no iteration count. \strong{On a large graph
+it can run forever}, without a message, and Ctrl-C does not stop it.
+That was seen from 162,000 pages at a damping of 0.85, and from 1,400
+at 0.99.}
 \item{\code{"arpack"}}{An iterative eigensolver that honors \code{eps} (the L1
 tolerance) and \code{niter} (the maximum iterations), and reports how many
-iterations it used. When it finds no valid scores, which happens on some
-very small graphs and long chains of pages, the call stops with an
-error.}
+iterations it used. When you name it and it finds no valid scores, which
+happens on some very small graphs and long chains of pages, the call
+stops with an error.}
 }
 
 Modern \code{igraph} (2.x) removed the legacy \code{page_rank()} \code{eps} / \code{niter}
 arguments; this package re-exposes them as friendly aliases for the ARPACK
-\code{options$tol} / \code{options$maxiter} controls. Because PRPACK ignores them,
-supplying either \code{eps} or \code{niter} transparently switches \code{algo} to
+\code{options$tol} / \code{options$maxiter} controls. Because the other solvers ignore
+them, supplying either \code{eps} or \code{niter} transparently switches \code{algo} to
 \code{"arpack"}. As a rule of thumb a power-iteration solve needs about
 \code{log10(eps) / log10(damping)} iterations, so raise \code{niter} when you push
 \code{damping} toward 1.

@@ -604,10 +604,13 @@ be passed through `simulate_changes()` via `...`.
 
 ### pagerank() convergence controls
 
-`pagerank()` delegates to igraph's PageRank implementation. Two solvers are
-available via the `algo` argument:
+`pagerank()` delegates to igraph's PageRank implementation. The `algo` argument
+selects the solver:
 
-- `"prpack"` (default) — exact solver; ignores `eps` and `niter`.
+- `"auto"` (default) — PRPACK on small sites and ARPACK on large ones, with a
+  check of the answer.
+- `"prpack"` — ignores `eps` and `niter`. On a large site it can run forever,
+  and you can't interrupt it, so name it only for a small one.
 - `"arpack"` — iterative Arnoldi solver; required whenever you supply `eps` or
   `niter`. Passing either argument automatically switches the solver.
 
@@ -615,7 +618,7 @@ Key arguments:
 
 | Argument | Meaning |
 |---|---|
-| `algo` | `"prpack"` (default) or `"arpack"` |
+| `algo` | `"auto"` (default), `"prpack"` or `"arpack"` |
 | `eps` | L1 convergence tolerance (maps to ARPACK `options$tol`) |
 | `niter` | Max iterations (maps to ARPACK `options$maxiter`) |
 

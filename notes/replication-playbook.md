@@ -53,16 +53,16 @@ they can be stated explicitly in a writeup rather than left implicit.
 | Setting | Value | Note |
 | --- | --- | --- |
 | `damping` | `0.85` | the standard value; report it |
-| solver | `prpack` | exact direct solver, no tunable convergence |
+| solver | `auto` | `prpack` on small sites, `arpack` on large ones; the `"convergence"` attribute says which |
 | `self_loops` | `"drop"` | a page voting for itself is noise |
 | `duplicate_edge_policy` | `"collapse"` | five links A→B are one editorial decision |
 | `drop_isolates_flag` | `TRUE` | unlinked nodes distort teleport mass |
 | `nofollow_action` | `"evaporate"` | see gotcha 4 |
 | `out_of_scope` in `fold_rules()` | `"relabel"` | see gotcha 1 — **check this one** |
 
-Setting `eps` or `niter` silently switches the solver to `arpack`, because
-`prpack` has no convergence knobs. If you did not mean to change solver, do not
-set them.
+Setting `eps` or `niter` switches the solver to `arpack`, because the others
+have no convergence knobs. If you did not mean to change solver, do not set
+them.
 
 Restrict to internal links and followed links before scoring. External edges
 belong in the graph only if you are deliberately measuring outbound leakage.

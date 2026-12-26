@@ -86,8 +86,9 @@ proportional to the stationary visit shares times \code{t}. Changing the
 unit of time leaves scores unchanged. Equal times recover the discrete
 walk. With equal exit probabilities \code{q} as well, the transition matrix
 matches weighted \code{\link[=compute_pagerank]{compute_pagerank()}} with damping \code{1 - q} and the same
-entrances. At zero exit probability its default PRPACK solver can
-return \code{NaN} even when the visit walk has a unique stationary solution.
+entrances. At zero exit probability that would be a damping of 1, which its
+default solver refuses even when the visit walk has a unique stationary
+solution.
 
 Power iteration starts at the entrance distribution. Zero exits can
 allow cycles or multiple stationary distributions in the visit walk.

@@ -89,8 +89,8 @@ stopifnot(
 Changing seconds to minutes cancels in the ratio. Equal mean times
 recover F1. With equal exit probabilities as well, the same entrances and
 links give the weighted PageRank walk. At zero exit probability the
-damping factor is one. The default PRPACK solver in `compute_pagerank()`
-can return `NaN` at this boundary even for a unique stationary solution.
+damping factor is one. By default `compute_pagerank()` refuses that, even
+where there is a unique stationary solution.
 
 ## Preparing inputs and checking the fit
 

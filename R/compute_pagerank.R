@@ -14,16 +14,14 @@
 #'   present in `edge_list_df` (after NA removal from edges) are used.
 #'   The column name is specified by `vertex_col_name`.
 #' @param damping The damping factor for PageRank. A single number in `[0, 1]`,
-#'   default `0.85`. `NA`, `NaN` and the infinities are rejected.
-#' @param algo Solver back-end passed to `igraph::page_rank()`. Either
-#'   `"prpack"` (default; a fast, exact direct solver with no tunable
-#'   convergence controls) or `"arpack"` (an iterative eigensolver that honors
-#'   `eps` / `niter` and reports its iteration count). Supplying `eps` or
-#'   `niter` while leaving `algo` at its default transparently switches to
-#'   `"arpack"`, since PRPACK ignores those controls. See [pagerank_convergence]
-#'   for the trade-offs. When ARPACK finds no valid scores, which happens on
-#'   some very small graphs and long chains of pages, the call stops with an
-#'   error.
+#'   default `0.85`. `NA`, `NaN` and the infinities are rejected, and so is `1`
+#'   unless `algo` is `"arpack"`.
+#' @param algo The solver. `"auto"` (default) takes the one that suits the size
+#'   of the graph and the damping. `"prpack"` and `"arpack"` name one of
+#'   igraph's. On a large graph `"prpack"` can run forever, without a message
+#'   and without a way to interrupt it, all the more with a damping near 1.
+#'   Only `"arpack"` honors `eps` and `niter`, so naming either one switches to
+#'   it. See [pagerank_convergence] for all three.
 #' @param eps Optional convergence tolerance (L1, the ARPACK `options$tol`).
 #'   When supplied, the solver switches to `"arpack"` and iterates until the
 #'   residual is at or below `eps`. A single finite positive number, or `NULL`
@@ -146,7 +144,7 @@
 compute_pagerank <- function(edge_list_df,
                              vertices_df = NULL,
                              damping = 0.85,
-                             algo = c("prpack", "arpack"),
+                             algo = c("auto", "prpack", "arpack"),
                              eps = NULL,
                              niter = NULL,
                              from_col = "from",
@@ -188,6 +186,7 @@ compute_pagerank <- function(edge_list_df,
     edge_list_df, vertices_df, damping, reverse, pr_node_col,
     pr_value_col, weight_col, from_col, to_col, vertex_col_name
   )
+  .refuse_damping_of_one(damping, algo)
 
   empty_pr_result <- .empty_pagerank_result(pr_node_col, pr_value_col)
 
@@ -330,13 +329,23 @@ compute_pagerank <- function(edge_list_df,
     forwarded[walk$empty] <- list(quote(expr = ))
     names(forwarded) <- walk$names
   }
-  pr_igraph_output <- eval(as.call(c(
-    list(quote(.run_page_rank)), forwarded,
-    alist(
-      graph = graph, algo = algo, damping = damping,
-      personalized_vec = personalized_vec, eps = eps, niter = niter
-    )
-  )))
+  solve <- function(algo, restarts = niter) {
+    eval(as.call(c(
+      list(quote(.run_page_rank)), forwarded,
+      alist(
+        graph = graph, algo = algo, damping = damping,
+        personalized_vec = personalized_vec, eps = eps, niter = restarts
+      )
+    )))
+  }
+  teleport <- personalized_vec
+  if (walk$has_personalized) teleport <- walk$personalized
+  solution <- if (algo == "auto") {
+    .solve_by_default(solve, graph, walk, teleport, damping)
+  } else {
+    list(output = solve(algo), algo = algo)
+  }
+  pr_igraph_output <- solution$output
   full_vector <- pr_igraph_output$vector
 
   # Project only a solved vector: a failed solve has warned already.
@@ -355,12 +364,10 @@ compute_pagerank <- function(edge_list_df,
 
   # Diagnose the full solution on the walk igraph scored, then format the
   # requested vertices: the residual never sees the `vids` projection.
-  teleport <- personalized_vec
-  if (walk$has_personalized) teleport <- walk$personalized
   convergence <- .build_convergence_attr(
-    graph, full_vector, algo, damping, teleport,
+    graph, full_vector, solution$algo, damping, teleport,
     eps, niter, pr_igraph_output$options,
-    directed = walk$directed, weights = walk$weights
+    directed = walk$directed, weights = walk$weights, rounds = solution$iters
   )
   .stop_on_wrong_arpack(full_vector, convergence, damping)
 
@@ -594,31 +601,8 @@ compute_pagerank <- function(edge_list_df,
   if (n == 0 || length(x) != n) {
     return(NA_real_)
   }
-  w <- .effective_pagerank_weights(graph, weights)
-  el <- igraph::as_edgelist(graph, names = FALSE)
-  if (isFALSE(as.logical(directed))) {
-    el <- rbind(el, el[, c(2, 1), drop = FALSE])
-    w <- c(w, w)
-  }
-  out_strength <- numeric(n)
-  agg <- rowsum(w, el[, 1])
-  out_strength[as.integer(rownames(agg))] <- agg[, 1]
-  teleport_vec <- if (is.null(teleport)) {
-    rep(1 / n, n)
-  } else {
-    teleport <- as.numeric(teleport)
-    teleport / sum(teleport)
-  }
-  dangling <- out_strength == 0
-  dangling_mass <- sum(x[dangling])
-  # Per-source outgoing share; dangling sources contribute via teleport only.
-  share <- ifelse(dangling, 0, x / out_strength)
-  inflow <- numeric(n)
-  agg <- rowsum(share[el[, 1]] * w, el[, 2])
-  inflow[as.integer(rownames(agg))] <- agg[, 1]
-  x_new <- damping * inflow +
-    (damping * dangling_mass + (1 - damping)) * teleport_vec
-  sum(abs(x_new - x))
+  step <- .pagerank_step(graph, damping, teleport, directed, weights)
+  sum(abs(step(x) - x))
 }
 
 #' Edge weights `igraph::page_rank()` uses for a given `weights` argument.
@@ -636,9 +620,9 @@ compute_pagerank <- function(edge_list_df,
 #' Validate the convergence controls and pick the solver back-end.
 #'
 #' `eps` / `niter` are friendly aliases for the ARPACK `options$tol` /
-#' `options$maxiter`; PRPACK ignores them, so supplying either transparently
-#' switches `algo` to `"arpack"` (with an informational message). `niter` is
-#' coerced to integer.
+#' `options$maxiter`; the other solvers ignore them, so supplying either
+#' transparently switches `algo` to `"arpack"` (with an informational message).
+#' `niter` is coerced to integer.
 #' @return A list with the validated `eps`, `niter`, and (possibly switched)
 #'   `algo`.
 #' @keywords internal
@@ -646,7 +630,7 @@ compute_pagerank <- function(edge_list_df,
 .validate_and_select_solver <- function(eps, niter, algo) {
   .assert_positive_number_or_null(eps)
   niter <- .coerce_niter_or_null(niter)
-  if ((!is.null(eps) || !is.null(niter)) && algo == "prpack") {
+  if ((!is.null(eps) || !is.null(niter)) && algo != "arpack") {
     message(
       "`eps`/`niter` are only honored by the ARPACK solver; switching ",
       "`algo` to \"arpack\". Pass `algo = \"arpack\"` explicitly to silence ",
@@ -655,6 +639,25 @@ compute_pagerank <- function(edge_list_df,
     algo <- "arpack"
   }
   list(eps = eps, niter = niter, algo = algo)
+}
+
+#' Refuse a damping of 1, unless the caller has named ARPACK.
+#'
+#' Without a jump to other pages, a site with two groups of pages that lead
+#' nowhere else has no single answer. PRPACK then gives `NaN` for every page of
+#' a small site, and never comes back on a larger one.
+#' @keywords internal
+#' @noRd
+.refuse_damping_of_one <- function(damping, algo) {
+  if (damping == 1 && algo != "arpack") {
+    stop(
+      "`damping` must be below 1, such as 0.99: at 1 the walk never starts ",
+      "again, so a site can have more than one answer. If yours has one, ",
+      "`algo = \"arpack\"` can find it.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
 }
 
 #' Error unless `eps` is NULL or a single finite positive number.
@@ -1055,6 +1058,7 @@ compute_pagerank <- function(edge_list_df,
 #' and is solver-independent (PRPACK exposes no iteration count, but its
 #' direct solution still has a measurable residual). ARPACK iterations / info
 #' are read from `arpack_options` when available.
+#' @param rounds How many rounds the package's own iteration took, if it did.
 #' @return A `pagerank_convergence` object.
 #' @keywords internal
 #' @noRd
@@ -1067,7 +1071,8 @@ compute_pagerank <- function(edge_list_df,
                                     niter,
                                     arpack_options,
                                     directed = TRUE,
-                                    weights = NULL) {
+                                    weights = NULL,
+                                    rounds = NULL) {
   residual <- .pagerank_l1_residual(
     graph = graph,
     x = x,
@@ -1077,17 +1082,18 @@ compute_pagerank <- function(edge_list_df,
     weights = weights
   )
   tol <- if (!is.null(eps)) eps else 1e-3
-  arpack_iters <- NA_integer_
+  iters <- NA_integer_
   arpack_info <- NA_integer_
   if (algo == "arpack" && !is.null(arpack_options)) {
-    arpack_iters <- as.integer(arpack_options$iter)
+    iters <- as.integer(arpack_options$iter)
     arpack_info <- as.integer(arpack_options$info)
   }
+  if (!is.null(rounds)) iters <- rounds
   tol_met <- is.finite(residual) && residual <= tol &&
     (algo != "arpack" || (!is.na(arpack_info) && arpack_info == 0L))
   new_pagerank_convergence(
     algo = algo,
-    iters = arpack_iters,
+    iters = iters,
     residual = residual,
     tol = tol,
     tol_met = tol_met,
