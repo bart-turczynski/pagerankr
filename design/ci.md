@@ -193,7 +193,7 @@ These live in GitLab's project settings, so a clone does not carry them:
   the site documents the release CRAN serves.
 - **The floor leg is unproven.** `t2-floor` installs every dependency,
   `Suggests` included, from one dated snapshot (`FLEET_FLOOR_SNAPSHOT`), and
-  `rurl (>= 3.0.1)` puts that snapshot in late 2026, after R 4.6.0. The former
+  `rurl (>= 3.1.0)` puts that snapshot in late 2026, after R 4.6.0. The former
   `floor-check` took a 2025 snapshot for igraph, the test and vignette tools
   and rcmdcheck, and installed rurl, punycoder and pslr from CRAN source;
   the template has no such mix. If the first T2 run shows a dependency that
