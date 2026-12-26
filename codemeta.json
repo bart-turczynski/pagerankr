@@ -215,6 +215,7 @@
       "@type": "SoftwareApplication",
       "identifier": "igraph",
       "name": "igraph",
+      "version": ">= 2.1.0",
       "provider": {
         "@id": "https://cran.r-project.org",
         "@type": "Organization",
