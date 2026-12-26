@@ -229,11 +229,12 @@ simulate_changes <- function(edge_list_df,
     # `fold_rules`, which need a table.
     baseline_redirects <- .no_folds
   }
+  baseline_canonicals <- keys$setting("canonicals_df")
+  .require_columns(baseline_canonicals, "canonicals_df", c("from", "to"))
   # A change can take what shows how a page answers, so the rules that count
   # for it are settled before.
   drop <- keys$other_spelling_rules(baseline_redirects)
   baseline_redirects <- baseline_redirects[!drop[[1L]], , drop = FALSE]
-  baseline_canonicals <- keys$setting("canonicals_df")
   baseline_canonicals <- baseline_canonicals[!drop[[2L]], , drop = FALSE]
   baseline$frame$redirects_df <- baseline_redirects
   baseline$frame$canonicals_df <- baseline_canonicals

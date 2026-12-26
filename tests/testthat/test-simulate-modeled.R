@@ -250,3 +250,15 @@ test_that("the names that pagerank() gives its columns are kept", {
   expect_equal(result$score_proposed, plain$pagerank_proposed)
   expect_identical(result$node_status, plain$node_status)
 })
+
+test_that("canonicals that can't be read stop, as in pagerank()", {
+  for (table in list(data.frame(source = u("a"), to = u("b")), u("a"))) {
+    message <- tryCatch(
+      pagerank(links, canonicals_df = table), error = conditionMessage
+    )
+    expect_error(
+      simulate_changes(links, canonicals_df = table, remove_urls = u("c")),
+      message, fixed = TRUE
+    )
+  }
+})
