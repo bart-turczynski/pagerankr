@@ -14,19 +14,25 @@ attached to the result of \code{\link[=compute_pagerank]{compute_pagerank()}} / 
 \details{
 \subsection{Why the solver matters}{
 
-\code{igraph::page_rank()} offers two back-ends:
+\code{algo} in the object is one of three. By default the first scores small
+graphs and the second large ones, where the first can run forever:
 \describe{
-\item{\code{"prpack"}}{(default) A direct/sparse solver (the PRPACK library).
-It is fast and exact to machine precision, but it is \strong{not} iterative in
-any way it exposes: there is no iteration count and no tolerance knob, so
-\code{iters} is reported as \code{NA} and \code{eps} / \code{niter} have no effect.}
+\item{\code{"prpack"}}{igraph's PRPACK. It stops when all scores together are
+within 1e-10. It exposes no iteration count and no tolerance, so \code{iters}
+is \code{NA} and \code{eps} / \code{niter} have no effect. On a large graph rounding can
+keep it from getting there. It then never comes back, and Ctrl-C does not
+stop it. So name it only for a small graph. The "Convergence controls" in
+\code{\link[=pagerank]{pagerank()}} say what the default takes for small.}
 \item{\code{"arpack"}}{An iterative eigensolver. It honors a tolerance and a
 maximum iteration count and reports the iterations it actually used and
 whether it converged. This is the only back-end on which \code{eps} and
 \code{niter} take effect; supplying either to \code{\link[=compute_pagerank]{compute_pagerank()}} /
 \code{\link[=pagerank]{pagerank()}} therefore transparently selects it. On some very small
-graphs and long chains of pages ARPACK finds a wrong solution; the call
-then stops with an error, and \code{"prpack"} gives the scores.}
+graphs and long chains of pages ARPACK finds a wrong solution. If you
+selected it, the call then stops with an error.}
+\item{\code{"power"}}{Plain power iteration, by pagerankr itself. The default
+falls back on it when the answer of ARPACK is wrong or too rough, and
+starts from that answer. \code{iters} counts its steps.}
 }
 
 The old \code{igraph} \code{eps} / \code{niter} arguments to \code{page_rank()} were removed in
@@ -45,7 +51,7 @@ teleport vector (uniform, the supplied TIPR prior, or \code{personalized}).
 With \code{vids}, the residual covers every vertex, not
 only the selected ones. This is the standard Kamvar, Haveliwala & Golub
 (2004) stopping criterion, evaluated \emph{post hoc} so it is a genuine,
-comparable quality check across both solvers (a converged solution sits
+comparable quality check across all solvers (a converged solution sits
 near machine precision). \code{tol_met} reports whether \code{residual} is at or
 below \code{tol} (the supplied \code{eps}, or the conventional default of \code{1e-3} when
 \code{eps} is \code{NULL}), additionally requiring \code{info == 0} for the ARPACK back-end.
@@ -70,7 +76,7 @@ edges <- data.frame(
   to = c("B", "C", "A", "C")
 )
 
-# The default PRPACK back-end is direct, so it reports no iteration count.
+# A small graph is scored by PRPACK, which reports no iteration count.
 # The residual is still computed post hoc, so it stays comparable.
 conv <- attr(compute_pagerank(edges), "convergence")
 conv

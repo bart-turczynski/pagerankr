@@ -131,6 +131,47 @@ ui <- fluidPage(
   )
 )
 
+# Reads an uploaded CSV file whole, or stops with the reason why it can't.
+read_table <- function(upload, needs, numbers) {
+  df <- pagerankr:::.read_csv_file(
+    upload$datapath, "the file",
+    pages = function(header) c("from", "to", "node_name"), name = upload$name
+  )$table
+  df <- utils::type.convert(df, na.strings = c("NA", ""), as.is = TRUE)
+  absent <- setdiff(needs, names(df))
+  if (length(absent) > 0) {
+    stop(
+      "it needs the columns ", toString(sQuote(needs, FALSE)), ". It has ",
+      toString(sQuote(utils::head(names(df), 10), FALSE)), "."
+    )
+  }
+  for (column in numbers) {
+    if (!is.numeric(df[[column]])) {
+      stop("its column ", sQuote(column, FALSE), " must hold numbers.")
+    }
+  }
+  df
+}
+
+# The table in an upload. When it can't be read, the user gets a message and
+# the caller NULL, so that what was loaded before stays.
+read_upload <- function(upload, needs = NULL, numbers = NULL) {
+  tryCatch(
+    read_table(upload, needs, numbers),
+    error = function(e) {
+      reader <- paste0("cannot read the file '", upload$name, "': ")
+      showNotification(
+        paste0(
+          "Couldn't load ", upload$name, ", so nothing has changed: ",
+          sub(reader, "", conditionMessage(e), fixed = TRUE)
+        ),
+        type = "error", duration = NULL
+      )
+      NULL
+    }
+  )
+}
+
 # --- Server ---
 server <- function(input, output, session) {
 
@@ -216,30 +257,27 @@ server <- function(input, output, session) {
 
   # Load edges CSV
   observeEvent(input$edges_file, {
-    df <- utils::read.csv(input$edges_file$datapath)
+    df <- read_upload(input$edges_file)
+    req(df)
     edges_data(df)
     drop_computed_scores()
   })
 
   # Load redirects CSV
   observeEvent(input$redirects_file, {
-    df <- utils::read.csv(
-      input$redirects_file$datapath
-    )
+    df <- read_upload(input$redirects_file, needs = c("from", "to"))
+    req(df)
     redirects_data(df)
     drop_computed_scores()
   })
 
   # Load pre-computed PR CSV
   observeEvent(input$pr_file, {
-    df <- utils::read.csv(input$pr_file$datapath)
-    if (!all(c("node_name", "pagerank") %in% names(df))) {
-      showNotification(
-        "Error: the scores need the columns `node_name` and `pagerank`.",
-        type = "error"
-      )
-      return()
-    }
+    df <- read_upload(
+      input$pr_file,
+      needs = c("node_name", "pagerank"), numbers = "pagerank"
+    )
+    req(df)
     pr_data(df[!is.na(df$node_name) & !duplicated(df$node_name), ])
     scored_links(NULL)
   })
@@ -316,6 +354,17 @@ server <- function(input, output, session) {
     igraph::V(g)$name[sort(utils::head(best_first, input$max_nodes))]
   }
 
+  # Where the Layout choice puts each page.
+  page_positions <- function(g) {
+    layout <- switch(input$layout_algo,
+      "layout_with_kk" = igraph::layout_with_kk,
+      "layout_in_circle" = igraph::layout_in_circle,
+      "layout_as_tree" = igraph::layout_as_tree,
+      igraph::layout_with_fr
+    )
+    layout(g)
+  }
+
   output$vis_graph <- if (requireNamespace("visNetwork", quietly = TRUE)) {
     visNetwork::renderVisNetwork({
       g <- graph_obj()
@@ -341,6 +390,19 @@ server <- function(input, output, session) {
         )(100)[pmax(1, pmin(100, ceiling(sub_pr / sub_max * 100)))]
       )
 
+      # The browser places the pages itself for the force-directed layout, and
+      # keeps them moving. For the others it gets their places, on an area that
+      # grows with their number, and with y pointing down.
+      moving <- identical(input$layout_algo, "layout_with_fr")
+      if (!moving) {
+        half <- 100 * sqrt(nrow(nodes))
+        places <- igraph::norm_coords(
+          page_positions(sub_g), -half, half, -half, half
+        )
+        nodes$x <- places[, 1]
+        nodes$y <- -places[, 2]
+      }
+
       el <- igraph::as_edgelist(sub_g)
       edges_vis <- data.frame(
         from = el[, 1], to = el[, 2],
@@ -354,6 +416,7 @@ server <- function(input, output, session) {
           nodesIdSelection = TRUE
         ) |>
         visNetwork::visPhysics(
+          enabled = moving,
           solver = "forceAtlas2Based",
           forceAtlas2Based = list(gravitationalConstant = -50)
         ) |>
@@ -374,15 +437,7 @@ server <- function(input, output, session) {
     sub_g <- igraph::induced_subgraph(g, pages_to_show(g))
     sub_pr <- igraph::V(sub_g)$pagerank
 
-    layout_fn <- switch(input$layout_algo,
-      "layout_with_fr" = igraph::layout_with_fr,
-      "layout_with_kk" = igraph::layout_with_kk,
-      "layout_in_circle" = igraph::layout_in_circle,
-      "layout_as_tree" = igraph::layout_as_tree,
-      igraph::layout_with_fr
-    )
-
-    lo <- layout_fn(sub_g)
+    lo <- page_positions(sub_g)
     node_size <- 5 + 20 * (sub_pr / max(sub_pr, na.rm = TRUE))
 
     igraph::plot.igraph(
@@ -404,9 +459,12 @@ server <- function(input, output, session) {
     pr$rank <- pagerankr:::.score_rank(pr$pagerank)
     pr$pagerank <- round(pr$pagerank, 8)
     pr <- pr[order(pr$rank), ]
+    # DT counts columns from 0, and the row names would be the first.
+    by_rank <- match("rank", names(pr)) - 1
     DT::datatable(
       pr,
-      options = list(pageLength = 25, order = list(list(2, "asc")))
+      rownames = FALSE,
+      options = list(pageLength = 25, order = list(list(by_rank, "asc")))
     )
   })
 
@@ -492,7 +550,7 @@ server <- function(input, output, session) {
     content = function(file) {
       download_or_notify({
         req(pr_data())
-        utils::write.csv(graph_links(), file, row.names = FALSE)
+        pagerankr:::.write_csv_utf8(graph_links(), file)
       })
     }
   )
@@ -502,7 +560,7 @@ server <- function(input, output, session) {
     content = function(file) {
       pr <- pr_data()
       req(pr)
-      utils::write.csv(pr, file, row.names = FALSE)
+      pagerankr:::.write_csv_utf8(pr, file)
     }
   )
 }

@@ -34,7 +34,8 @@ one with the most links.
 Default \code{NULL}.}
 
 \item{remove_links_df}{Optional data frame of links to remove. Matching is
-by \code{from} and \code{to}, its two columns. Default \code{NULL}.
+by \code{from} and \code{to}, its two columns, with the address that is
+in the link, not the page that it redirects to. Default \code{NULL}.
 
 Every changeset URL (link endpoints, redirect sources and targets,
 \code{remove_urls}) is matched on the node identity \code{pagerank()}
@@ -45,7 +46,9 @@ scores: cleaned through the same \code{rurl_params} profile when
 
 A warning lists unmatched \code{remove_urls} entries and
 \code{redirect_urls_df} sources once per node, using the first spelling.
-This warning is independent of \code{on_unknown_target}. The manifest
+Others name links in \code{remove_links_df} that no link matches, and
+links in \code{add_links_df} that the proposed model leaves out, and why.
+These warnings are independent of \code{on_unknown_target}. The manifest
 still records the requested changes.}
 
 \item{redirect_urls_df}{Optional two-column \code{from}/\code{to} data frame
@@ -68,7 +71,8 @@ Default \code{NULL}.}
 pages still point at it -- but now they flow into a dead page: authority
 arrives and \strong{evaporates} to the shared waste sink rather than
 redistributing across the site (dangle) or self-amplifying (self-loop). The
-page's own outbound links are dropped. The node stays in the output holding
+page's own outbound links are dropped, and so are a redirect and a
+canonical of it. The node stays in the output holding
 the mass it absorbed once, flagged \code{"removed-dead"} in
 \code{node_status} so its residual score is never misread as earned
 authority. Under the hood this forces a \code{status_df} entry (HTTP
@@ -104,8 +108,7 @@ Default \code{"proposed"}.}
 sources. The proposed model drops all redirects from each matching
 source, using \code{clean_urls} and \code{rurl_params} for
 matching. Links and HTTP status stay unchanged. To replace a redirect
-with a 404, also pass the source to \code{remove_urls}. This fails if
-a canonical would send that page to another URL. To repoint a redirect,
+with a 404, pass the source to \code{remove_urls}. To repoint a redirect,
 use \code{redirect_urls_df} alone. Asking to remove and set a redirect
 for the same node is an error. Missing values are ignored. A warning
 lists sources with no baseline redirect, even for known pages.}
@@ -115,10 +118,11 @@ The output of \code{\link{compare_pagerank}} (per-node deltas,
 percentage changes, and rank changes between baseline and proposed) with an
 added \code{node_status} column: \code{"normal"} for a node present and
 live in both models, \code{"new-target"} for a node introduced by the
-changeset (present in the proposed model, absent from the baseline), or
-\code{"removed-dead"} for a node retired via \code{remove_urls} (its
-proposed score is residual absorbed mass on the way to the waste sink, not
-earned authority).
+changeset (present in the proposed model, absent from the baseline),
+\code{"gone"} for a node that only the baseline has, as when it redirects
+now or no link touches it any more, or \code{"removed-dead"} for a node
+retired via \code{remove_urls} (its proposed score is residual absorbed
+mass on the way to the waste sink, not earned authority).
 
 \code{node_status} describes a node's \emph{role in this before/after
 comparison}, which is a different axis from the \code{page_state} column

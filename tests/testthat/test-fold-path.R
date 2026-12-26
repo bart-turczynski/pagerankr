@@ -211,9 +211,9 @@ describe("audit_fold() where scoring would stop (#43)", {
 })
 
 describe("the fold map", {
-  it("folds a page whose name is empty like any other", {
+  it("has no page without a name", {
     redirects <- data.frame(from = c("", "x"), to = c("q", "z"))
-    expected <- cbind(redirects, signal = "redirect")
+    expected <- data.frame(from = "x", to = "z", signal = "redirect")
     expect_equal(build_fold_map(redirects), expected, ignore_attr = TRUE)
     expect_identical(audit_fold(redirects)$fold_map, expected)
   })
@@ -324,7 +324,8 @@ describe("those who read the way of a fold (#43)", {
 
   it("a host filter reads no host from a fold that wasn't applied", {
     # Without its scheme, the link to y is a token. The redirect from x to y
-    # would give it a host, but `"keep"` leaves x alone.
+    # gives it a host. The one from y to w is left undone under `"keep"`, so
+    # y keeps that host.
     links <- data.frame(
       from = url("a"), to = c(url("x"), "example.com/y", url("b"))
     )
@@ -333,7 +334,7 @@ describe("those who read the way of a fold (#43)", {
     )
     kept <- function(...) {
       result <- pagerank(
-        links, ..., keep_hosts = "https://example.com",
+        ..., keep_hosts = "https://example.com",
         rurl_params = list(
           scheme_policy = "require", protocol_handling = "strip"
         )
@@ -341,7 +342,8 @@ describe("those who read the way of a fold (#43)", {
       result[order(result$node_name), ]
     }
     expect_equal(
-      kept(redirects, fold_rules = fold_rules(out_of_scope = "keep")), kept(),
+      kept(links, redirects, fold_rules = fold_rules(out_of_scope = "keep")),
+      kept(data.frame(from = url("a"), to = url(c("y", "b")))),
       ignore_attr = TRUE
     )
   })
@@ -375,7 +377,11 @@ describe("those who read the way of a fold (#43)", {
       )
     }
     missing <- "Found no matching node for `remove_urls`: https://example.com/y"
-    expect_warning(run(), missing, fixed = TRUE)
+    # Without its redirect, y is where the links to x end.
+    expect_no_warning(result <- run())
+    expect_identical(
+      result$node_status[result$node_name == url("y")], "removed-dead"
+    )
     expect_warning(run(redirect_urls_df = urls("x>p")), missing, fixed = TRUE)
     expect_warning(run(remove_redirects = url("x")), missing, fixed = TRUE)
   })
@@ -410,11 +416,12 @@ describe("those who read the way of a fold (#43)", {
         remove_redirects = url("x"), remove_urls = url("x")
       )
     }
-    result <- run(urls("q>x", "x>q"))
-    expect_identical(
-      result$node_status[result$node_name == url("x")], "removed-dead"
-    )
-    expect_error(run(urls("x>q")), "Remove the conflicting canonical")
+    for (canonicals in list(urls("q>x", "x>q"), urls("x>q"))) {
+      result <- run(canonicals)
+      expect_identical(
+        result$node_status[result$node_name == url("x")], "removed-dead"
+      )
+    }
   })
 
   it("simulate_changes() knows a page that only the old graph has", {

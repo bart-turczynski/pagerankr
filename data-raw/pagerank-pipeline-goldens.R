@@ -15,7 +15,10 @@
 # pr_dots_bad, cp_reserved_dot and the *_dot_stage_formal* cases) and #53 (a
 # message on pages without a starting share: trustrank, topic_feeder) and #63
 # (the counts of the transition audit in ten cases with noindex, blocked or
-# dead pages, nofollow links or leaked folds).
+# dead pages, nofollow links or leaked folds) and #73 (pr_damping_1 and
+# cp_damping_1 are errors, and `algo` has a new default) and #81 (a site that
+# is all noindex starts on its pages, and the masses of the audit don't depend
+# on `vids`).
 #
 # Usage:
 #   Rscript --vanilla data-raw/pagerank-pipeline-goldens.R <root> [--write]

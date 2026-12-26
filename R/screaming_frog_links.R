@@ -7,7 +7,12 @@
 #'
 #' Only `Type = "Hyperlink"` observations are graph-eligible. `Follow` is the
 #' authoritative field used to derive `nofollow`; `Rel` is parsed independently
-#' for disagreement diagnostics. Duplicate observations are not aggregated.
+#' for disagreement diagnostics, and decides where `Follow` is blank or can't be
+#' read. Duplicate observations are not aggregated.
+#'
+#' A warning names the cells of `Follow` and `Status Code` that are filled and
+#' can't be read, such as `FALSCH` for `false`, and an export without any
+#' hyperlink.
 #'
 #' @param x A path to an All Inlinks/All Outlinks CSV file or an equivalent
 #'   data frame.
@@ -79,6 +84,7 @@ screaming_frog_links <- function(x,
       call. = FALSE
     )
   }
+  .sf_warn_links(raw, d, origin_policy, schema)
 
   observations <- .sf_links_observations(raw, input_row, d)
   edges <- .sf_links_edges(raw, input_row, d, export_kind)
@@ -133,10 +139,11 @@ screaming_frog_links <- function(x,
   follow_rel_disagreement <- !is.na(follow) & !is.na(rel_nofollow) &
     ((!follow) != rel_nofollow)
   unmapped_position <- !is.na(raw$link_position) & is.na(position_placement)
-  invalid_status <- !is.na(raw$status_code) & is.na(status_code)
+  invalid_status <- .sf_is_unread_status(raw$status_code, status_code)
 
   list(
     follow = follow,
+    nofollow = ifelse(is.na(follow), rel_nofollow, !follow),
     rel_nofollow = rel_nofollow,
     placement = placement,
     container = container,
@@ -156,6 +163,37 @@ screaming_frog_links <- function(x,
   )
 }
 
+#' Warn about links that don't count as the export says
+#' @param d From `.sf_links_classify()`.
+#' @keywords internal
+#' @noRd
+.sf_warn_links <- function(raw, d, origin_policy, schema) {
+  .sf_warn_unread(
+    raw$follow[d$invalid_follow], schema$columns[["follow"]],
+    "Those links count as followed unless `Rel` says nofollow."
+  )
+  .sf_warn_unread_status(raw$status_code[d$invalid_status], schema)
+  if (nrow(raw) > 0L && !any(d$graph_type)) {
+    warning(
+      "The Screaming Frog link export has no row of the type ",
+      toString(sQuote(sf_contract()$graph_eligible_types, FALSE)),
+      ", so no link counts. Its types are: ",
+      toString(sQuote(utils::head(unique(raw$type), 5L), FALSE)), ".",
+      call. = FALSE
+    )
+  }
+  if (any(d$graph_type) && origin_policy != "all" &&
+    all(is.na(raw$link_origin))) {
+    warning(
+      "The Screaming Frog link export doesn't say where its links come from ",
+      "(`Link Origin`), so `origin_policy = \"", origin_policy,
+      "\"` leaves out every link.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
 #' Build the lossless normalized link observation table
 #'
 #' @keywords internal
@@ -165,9 +203,9 @@ screaming_frog_links <- function(x,
     input_row = input_row,
     type = raw$type,
     source = raw$source,
-    source_segments = .sf_parse_integer(raw$source_segments),
+    source_segments = as.character(raw$source_segments),
     destination = raw$destination,
-    destination_segments = .sf_parse_integer(raw$destination_segments),
+    destination_segments = as.character(raw$destination_segments),
     size_bytes = .sf_parse_number(raw$size_bytes),
     alt_text = raw$alt_text,
     anchor = raw$anchor,
@@ -198,7 +236,7 @@ screaming_frog_links <- function(x,
     input_row = input_row[edge_rows],
     from = raw$source[edge_rows],
     to = raw$destination[edge_rows],
-    nofollow = !follow[edge_rows],
+    nofollow = d$nofollow[edge_rows],
     follow = follow[edge_rows],
     rel = raw$rel[edge_rows],
     rel_nofollow = d$rel_nofollow[edge_rows],

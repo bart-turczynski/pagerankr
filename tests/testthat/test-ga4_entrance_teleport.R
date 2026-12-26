@@ -149,3 +149,71 @@ test_that("validation rejects non-data-frame and missing columns", {
     "must have"
   )
 })
+
+describe("ga4_entrance_teleport: counts that aren't stored as numbers", {
+  pages <- paste0("https://s.test/", c("", "a", "b"))
+  report <- function(entrances) data.frame(url = pages, entrances = entrances)
+
+  it("stops at a filled count that can't be read, and names it", {
+    # One comma among readable counts, and nothing but commas.
+    for (counts in list(
+      c("950", "12,400", "1,100"), c("12,400", "1,950", "1,120")
+    )) {
+      expect_error(
+        ga4_entrance_teleport(report(counts)),
+        "column 'entrances' has \"12,400\", which is not a number",
+        fixed = TRUE
+      )
+    }
+    expect_error(
+      ga4_entrance_teleport(report(factor(c("950", "12,400", "120")))),
+      "\"12,400\"",
+      fixed = TRUE
+    )
+    expect_error(
+      ga4_entrance_teleport(
+        data.frame(page = pages, sessions = c("950", "(other)", "120")),
+        url_col = "page", entrances_col = "sessions"
+      ),
+      "column 'sessions' has \"(other)\"",
+      fixed = TRUE
+    )
+    # A no-break space between thousands, from a file in Latin-1.
+    expect_error(
+      ga4_entrance_teleport(report(c("950", "12\xa0400", "120"))),
+      "column 'entrances' has \"12<a0>400\"",
+      fixed = TRUE
+    )
+  })
+
+  it("reads text, and a factor by its labels", {
+    counts <- c("500", " 20 ", "3")
+    # The codes of this factor are 3, 1 and 2.
+    for (entrances in list(counts, factor(counts, c(" 20 ", "3", "500")))) {
+      out <- ga4_entrance_teleport(report(entrances))
+      expect_identical(out$url, pages)
+      expect_identical(out$weight, c(500, 20, 3))
+    }
+  })
+
+  it("still drops missing, blank and negative counts given as text", {
+    out <- ga4_entrance_teleport(data.frame(
+      url = paste0("/", 1:7),
+      entrances = c("8", NA, "", " ", "NA", "NaN", "-5")
+    ))
+    expect_identical(out, data.frame(url = "/1", weight = 8))
+  })
+
+  it("reads 64-bit counts, also when bit64 is not loaded", {
+    # bit64 keeps the integer n in the bytes of the double n * 2^-1074, and a
+    # missing one in those of -0.
+    entrances <- report(0)
+    entrances$entrances <- structure(
+      c(12400 * 2^-1074, -0, 120 * 2^-1074), class = "integer64"
+    )
+    expect_identical(
+      ga4_entrance_teleport(entrances),
+      data.frame(url = pages[c(1, 3)], weight = c(12400, 120))
+    )
+  })
+})

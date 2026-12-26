@@ -741,7 +741,7 @@ describe("seeds that do not count (#42)", {
     expect_identical(got$messages, "Seeds not found: t 1 of 2.\n")
   })
 
-  it("warns for every topic when no page can be a start", {
+  it("starts on the seeds when every page is noindex", {
     noindex <- data.frame(
       url = c("/a", "/b", "/c", "/d"), indexability_status = "noindex"
     )
@@ -750,9 +750,7 @@ describe("seeds that do not count (#42)", {
         list(one = "/a", two = "/b"), indexability_df = noindex,
         prior_rules = prior_rules(uniform_share = share)
       )
-      expect_identical(
-        got$warnings, c(fallback_warning("one"), fallback_warning("two"))
-      )
+      expect_identical(got$warnings, character(0))
     }
   })
 

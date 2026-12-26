@@ -35,22 +35,3 @@
   }
   list(remaining = baseline, removed = sources[matched])
 }
-
-# Dropping a redirect can expose a canonical previously hidden by it.
-.check_redirect_removal_404 <- function(removed, remove_keys, keys) {
-  dead <- intersect(keys$page(removed), remove_keys)
-  if (!length(dead)) return(invisible(NULL))
-  canonicals <- keys$pairs(keys$setting("canonicals_df"))
-  rules <- keys$fold_rules()
-  fold <- .fold_signal(
-    canonicals$from, canonicals$to,
-    rules$canonical_duplicates, rules$canonical_loops
-  )
-  conflict <- intersect(dead, fold$hops$from[fold$hops$kept])
-  if (length(conflict)) {
-    stop("Remove the conflicting canonical before modeling a 404 for ",
-      toString(conflict), ".", call. = FALSE
-    )
-  }
-  invisible(NULL)
-}

@@ -367,21 +367,6 @@ describe("pagerank internal defensive helpers", {
     )
     expect_null(res)
   })
-
-  it(".prepare_prior relabels leaked prior URLs onto the leak sink", {
-    out <- .prepare_prior(
-      prior_df = data.frame(url = "A", weight = 1),
-      prior_weight_col = "weight",
-      folding = list(
-        naming = .page_naming(FALSE),
-        fold_map = character(0),
-        used_leak_sink = TRUE,
-        leak_sources = "A",
-        leak_sink_name = "__sink__"
-      )
-    )
-    expect_equal(out$url, "__sink__")
-  })
 })
 
 # ---------------------------------------------------------------------------
@@ -431,13 +416,6 @@ describe("export_graph validation and node-attr handling", {
       "single file path string",
       fixed = TRUE
     )
-  })
-
-  it("ignores non-list node_attrs", {
-    tmp <- tempfile(fileext = ".graphml")
-    on.exit(unlink(tmp), add = TRUE)
-    out <- export_graph(pr, edges, file = tmp, node_attrs = "x")
-    expect_true(file.exists(out))
   })
 })
 

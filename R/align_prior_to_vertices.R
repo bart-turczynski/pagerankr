@@ -146,7 +146,7 @@ align_prior_to_vertices <- function(vertex_names,
 
   # --- Mixture + normalization (with uniform fallback) ---
   p <- .align_mix_normalize(
-    auth$auth_share, uniform, n_real, n, uniform_share, verbose
+    auth$auth_share, uniform, n_real, n, uniform_share
   )
 
   # --- Diagnostics ---
@@ -269,8 +269,8 @@ align_prior_to_vertices <- function(vertex_names,
 
 #' Mix uniform + authority teleport and normalize to sum 1
 #' @noRd
-.align_mix_normalize <- function(auth_share, uniform, n_real, n, uniform_share,
-                                 verbose) {
+.align_mix_normalize <- function(auth_share, uniform, n_real, n,
+                                 uniform_share) {
   p <- uniform_share * uniform + (1 - uniform_share) * auth_share
   s <- sum(p)
   if (s > 0) {
@@ -278,16 +278,14 @@ align_prior_to_vertices <- function(vertex_names,
   }
   # No uniform share and nothing matched: uniform over real vertices.
   if (n_real > 0) {
-    if (verbose) {
-      # The class lets a function with a better message drop this one.
-      warning(structure(
-        class = c("pagerankr_prior_fallback", "warning", "condition"),
-        list(message = paste0(
-          "Prior matched no vertices; falling back to uniform teleport ",
-          "over the ", n_real, " non-excluded vertices."
-        ), call = NULL)
-      ))
-    }
+    # The class lets a function with a better message drop this one.
+    warning(structure(
+      class = c("pagerankr_prior_fallback", "warning", "condition"),
+      list(message = paste0(
+        "Prior matched no vertices; falling back to uniform teleport ",
+        "over the ", n_real, " non-excluded vertices."
+      ), call = NULL)
+    ))
     return(uniform)
   }
   rep(1 / n, n) # degenerate: everything excluded

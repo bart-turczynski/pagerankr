@@ -2,9 +2,9 @@
 #'
 #' Applies domain/host filtering (which runs AFTER the fold, and warns when an
 #' out-of-scope fold rewrote a crawled filter value away), snapshots the full
-#' vertex universe before NA rows are stripped, routes out-of-scope-folded
-#' sources onto the leak sink (retargeting their inbound equity and dropping
-#' their outbound edges). Returns the scoped edge list and vertex universe.
+#' vertex universe before NA rows are stripped, and drops the pages that leave
+#' under `out_of_scope = "leak"` with their own links. Returns the scoped edge
+#' list and vertex universe.
 #' @keywords internal
 #' @noRd
 .pagerank_scope <- function(
@@ -14,9 +14,7 @@
   readable_urls,
   reverse,
   naming,
-  used_leak_sink,
-  leak_sources,
-  leak_sink_name
+  leak_sources
 ) {
   edge_list_df <- .apply_domain_host_filter(
     edge_list_df = edge_list_df,
@@ -29,16 +27,7 @@
     as.character(edge_list_df[["from"]]),
     as.character(edge_list_df[["to"]])
   )))
-  # Route in walk direction. The solver transposes the stored edges
-  # later, so a reverse walk enters the sink via the from column.
-  .route_leak_sources(
-    edge_list_df = edge_list_df,
-    all_vertex_universe = all_vertex_universe,
-    used_leak_sink = used_leak_sink,
-    leak_sources = leak_sources,
-    leak_sink_name = leak_sink_name,
-    reverse = reverse
-  )
+  .drop_leak_sources(edge_list_df, all_vertex_universe, leak_sources, reverse)
 }
 
 #' Detect keep/exclude filter values folded out of scope.
@@ -153,7 +142,8 @@
   all_vertex_universe,
   drop_isolates_flag,
   inject_pages,
-  node_col_name
+  node_col_name,
+  sinks = character(0)
 ) {
   current_edge_nodes <- unique(c(
     as.character(edge_list_df[["from"]]),
@@ -191,6 +181,14 @@
         node_col_name
       )
     }
+  }
+  # The sinks go last, so that numbers in `vids` count the pages.
+  is_sink <- vertices_for_pagerank_df[[node_col_name]] %in% sinks
+  if (any(is_sink)) {
+    vertices_for_pagerank_df <- vertices_for_pagerank_df[
+      order(is_sink), , drop = FALSE
+    ]
+    row.names(vertices_for_pagerank_df) <- NULL
   }
   vertices_for_pagerank_df
 }

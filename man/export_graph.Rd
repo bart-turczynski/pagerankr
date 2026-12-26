@@ -18,57 +18,77 @@ export_graph(
 )
 }
 \arguments{
-\item{pagerank_df}{A data frame with at least \code{node_name} and
-\code{pagerank} columns, as returned by \code{\link{pagerank}}.}
+\item{pagerank_df}{A data frame with at least \code{node_name} and \code{pagerank}
+columns, as returned by \code{\link[=pagerank]{pagerank()}}.}
 
-\item{edge_list_df}{A data frame of edges with from/to columns, naming the
+\item{edge_list_df}{A data frame of links with from/to columns, naming the
 pages as \code{pagerank_df} does. See Details.}
 
-\item{file}{Character, path to the output file.}
+\item{file}{Path of the file to write. \code{"edgelist"} writes two files instead,
+named after it: \code{links.csv} gives \code{links_edges.csv} and \code{links_nodes.csv}.
+A file that is there already is replaced.}
 
-\item{format}{Character, output format. One of \code{"graphml"},
-\code{"dot"}, \code{"edgelist"}, or \code{"pajek"}.}
+\item{format}{Output format: \code{"graphml"}, \code{"dot"}, \code{"edgelist"} or
+\code{"pajek"}. See the section on what each one holds.}
 
 \item{edge_from_col, edge_to_col}{Names of from/to columns in
 \code{edge_list_df}. Default \code{"from"} and \code{"to"}.}
 
 \item{pr_url_col}{Name of the URL column in \code{pagerank_df}. Default
-\code{"node_name"} (matching \code{\link{pagerank}} output).}
+\code{"node_name"} (matching \code{\link[=pagerank]{pagerank()}} output).}
 
-\item{pr_score_col}{Name of the PageRank score column. Default
-\code{"pagerank"}.}
+\item{pr_score_col}{Name of the PageRank score column. Default \code{"pagerank"}.}
 
-\item{node_attrs}{Optional named list of additional vertex attribute columns
-from \code{pagerank_df} to include (e.g., \code{list(rank = "rank")}).}
-
-\item{edge_attrs}{Optional character vector of additional columns from
-\code{edge_list_df} to include as edge attributes (e.g., \code{"weight"}).}
+\item{node_attrs, edge_attrs}{Optional names of more columns to write, from
+\code{pagerank_df} for the pages and from \code{edge_list_df} for the links, as a
+character vector or a list. An element's name is the column's name in the
+file: \code{list(place = "rank")} writes \code{rank} as \code{place}. A column that isn't
+there stops with an error.}
 }
 \value{
-The file path (invisibly). Called for its side effect of writing a
-file.
+The path of the file written, invisibly. For \code{"edgelist"}, the paths
+of both files, named \code{edges} and \code{nodes}.
 }
 \description{
-Exports a PageRank result and its edge list as a graph file
-suitable for visualization in external tools (Gephi, yEd, Graphviz, etc.).
-Supports GraphML, GEXF (via GraphML with attributes), DOT, and edge list
-CSV formats.
+Writes a PageRank result and its links to a file for tools such
+as Gephi, yEd, Graphviz and Pajek: GraphML, DOT, Pajek, or two CSV files.
 }
 \details{
-\code{\link{pagerank}} scores pages under their cleaned URLs, after
-redirects, so the links as crawled can name pages that have no score. Pass
-them through \code{\link{resolve_links}} with the same cleaning and redirect
-settings first, as in the last example. A linked URL without a score is
-exported with a score of 0 and a warning.
+\code{\link[=pagerank]{pagerank()}} scores pages under their cleaned URLs, after redirects, so the
+links as crawled can name pages that have no score. Pass them through
+\code{\link[=resolve_links]{resolve_links()}} with the same cleaning and redirect settings first, as in
+the last example. If you export weights, sort the links before that, as
+\code{?resolve_links} shows. Otherwise a link can get a weight that the scores
+don't use. A linked URL without a score is exported with a score of 0
+and a warning. A link with a missing end is left out, as \code{pagerank()} does.
 
 If you scored with canonicals, clean the links, redirects and canonicals with
-\code{\link{clean_url_columns}} and the same settings. Combine the redirects
-and canonicals with \code{\link{build_fold_map}}, and pass the result as
-\code{redirects_df} of \code{resolve_links()}, with
-\code{clean_urls = FALSE}. If you scored with domain or
-host filters, pass the resolved links through
-\code{\link{filter_links_by_domain}} with the same values.
+\code{\link[=clean_url_columns]{clean_url_columns()}} and the same settings. Combine the redirects and
+canonicals with \code{\link[=build_fold_map]{build_fold_map()}}, and pass the result as \code{redirects_df} of
+\code{resolve_links()}, with \code{clean_urls = FALSE}. If you scored with domain or
+host filters, pass the resolved links through \code{\link[=filter_links_by_domain]{filter_links_by_domain()}} with
+the same values.
 }
+\section{What each format holds}{
+
+All files are written as UTF-8.
+\itemize{
+\item \code{"graphml"}: page names, scores and all the columns you name. A missing
+value is left out of its page or link. \code{TRUE} and \code{FALSE} become 1 and 0 in
+a column with missing values, because some readers, igraph among them, take
+a missing one for \code{FALSE}.
+\item \code{"dot"}: the same, as attributes. A page's label shows its rounded score,
+and its width grows with it. A column written as \code{label} or \code{width} takes
+the place of these.
+\item \code{"edgelist"}: the same, with the links in one CSV file and the pages in the
+other. A missing value is \code{NA}.
+\item \code{"pajek"}: page names and links, but no scores or other page columns. A
+link can have one number, its weight: \code{edge_attrs = "weight"}, or
+\code{c(weight = "clicks")} for a column with another name. Other columns are
+left out with a warning. A double quote in a name is written as \verb{&#34;}.
+}
+}
+
 \examples{
 edges <- data.frame(
   from = c("A", "B", "C"),

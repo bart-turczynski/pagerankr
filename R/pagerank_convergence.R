@@ -10,19 +10,25 @@
 #' @details
 #' ## Why the solver matters
 #'
-#' `igraph::page_rank()` offers two back-ends:
+#' `algo` in the object is one of three. By default the first scores small
+#' graphs and the second large ones, where the first can run forever:
 #' \describe{
-#'   \item{`"prpack"`}{(default) A direct/sparse solver (the PRPACK library).
-#'     It is fast and exact to machine precision, but it is **not** iterative in
-#'     any way it exposes: there is no iteration count and no tolerance knob, so
-#'     `iters` is reported as `NA` and `eps` / `niter` have no effect.}
+#'   \item{`"prpack"`}{igraph's PRPACK. It stops when all scores together are
+#'     within 1e-10. It exposes no iteration count and no tolerance, so `iters`
+#'     is `NA` and `eps` / `niter` have no effect. On a large graph rounding can
+#'     keep it from getting there. It then never comes back, and Ctrl-C does not
+#'     stop it. So name it only for a small graph. The "Convergence controls" in
+#'     [pagerank()] say what the default takes for small.}
 #'   \item{`"arpack"`}{An iterative eigensolver. It honors a tolerance and a
 #'     maximum iteration count and reports the iterations it actually used and
 #'     whether it converged. This is the only back-end on which `eps` and
 #'     `niter` take effect; supplying either to [compute_pagerank()] /
 #'     [pagerank()] therefore transparently selects it. On some very small
-#'     graphs and long chains of pages ARPACK finds a wrong solution; the call
-#'     then stops with an error, and `"prpack"` gives the scores.}
+#'     graphs and long chains of pages ARPACK finds a wrong solution. If you
+#'     selected it, the call then stops with an error.}
+#'   \item{`"power"`}{Plain power iteration, by pagerankr itself. The default
+#'     falls back on it when the answer of ARPACK is wrong or too rough, and
+#'     starts from that answer. `iters` counts its steps.}
 #' }
 #'
 #' The old `igraph` `eps` / `niter` arguments to `page_rank()` were removed in
@@ -40,7 +46,7 @@
 #' With `vids`, the residual covers every vertex, not
 #' only the selected ones. This is the standard Kamvar, Haveliwala & Golub
 #' (2004) stopping criterion, evaluated *post hoc* so it is a genuine,
-#' comparable quality check across both solvers (a converged solution sits
+#' comparable quality check across all solvers (a converged solution sits
 #' near machine precision). `tol_met` reports whether `residual` is at or
 #' below `tol` (the supplied `eps`, or the conventional default of `1e-3` when
 #' `eps` is `NULL`), additionally requiring `info == 0` for the ARPACK back-end.
@@ -64,7 +70,7 @@
 #'   to = c("B", "C", "A", "C")
 #' )
 #'
-#' # The default PRPACK back-end is direct, so it reports no iteration count.
+#' # A small graph is scored by PRPACK, which reports no iteration count.
 #' # The residual is still computed post hoc, so it stays comparable.
 #' conv <- attr(compute_pagerank(edges), "convergence")
 #' conv
@@ -87,8 +93,9 @@ NULL
 #'
 #' Internal constructor used by [compute_pagerank()].
 #'
-#' @param algo Character, the solver used: `"prpack"` or `"arpack"`.
-#' @param iters Integer or `NA_integer_`, iterations used (ARPACK only).
+#' @param algo Character, the solver used: `"prpack"`, `"arpack"` or
+#'   `"power"`.
+#' @param iters Integer or `NA_integer_`, iterations used (`NA` for PRPACK).
 #' @param residual Numeric, the L1 residual \eqn{\|G x - x\|_1} of the returned
 #'   vector.
 #' @param tol Numeric, the tolerance against which `tol_met` is judged.
@@ -138,7 +145,7 @@ new_pagerank_convergence <- function(algo = "prpack",
 print.pagerank_convergence <- function(x, ...) {
   cat("=== PageRank Convergence ===\n\n")
   cat("  Solver:    ", x$algo,
-    if (identical(x$algo, "prpack")) "(direct; no iteration count)" else "",
+    if (identical(x$algo, "power")) "(by pagerankr itself)" else "",
     "\n"
   )
   cat(

@@ -160,8 +160,12 @@ summary.screaming_frog_bundle <- function(object, ...) {
       canonicals_off_domain =
         object$diagnostics$counts$canonicals_off_domain,
       excluded_type_rows = object$diagnostics$links$excluded_type_rows,
+      excluded_origin_rows = object$diagnostics$links$excluded_origin_rows,
       dropped_invalid_endpoints =
         object$diagnostics$links$dropped_invalid_endpoints,
+      invalid_follow_values = object$diagnostics$links$invalid_follow_values,
+      invalid_status_codes = object$diagnostics$internal$invalid_status_codes +
+        object$diagnostics$links$invalid_status_codes,
       absent_internal_edge_endpoints =
         nrow(object$diagnostics$cross_table$edge_endpoints_absent),
       nodes_absent_from_graph =
@@ -205,7 +209,10 @@ print.screaming_frog_bundle <- function(x, ...) {
   cat("\nLosses / reconciliation\n")
   cat("  Canonicals off domain:  ", s$canonicals_off_domain, "\n")
   cat("  Excluded by type:       ", s$excluded_type_rows, "\n")
+  cat("  Excluded by origin:     ", s$excluded_origin_rows, "\n")
   cat("  Invalid graph endpoints:", s$dropped_invalid_endpoints, "\n")
+  cat("  Unreadable Follow cells:", s$invalid_follow_values, "\n")
+  cat("  Unreadable status codes:", s$invalid_status_codes, "\n")
   cat("  Edge endpoints absent:  ", s$absent_internal_edge_endpoints, "\n")
   cat("  Nodes absent from graph:", s$nodes_absent_from_graph, "\n")
   invisible(x)
@@ -410,12 +417,12 @@ print.screaming_frog_bundle <- function(x, ...) {
   endpoints <- rbind(
     data.frame(
       input_row = edges$input_row,
-      side = "from",
+      side = rep("from", nrow(edges)),
       url = edges$from
     ),
     data.frame(
       input_row = edges$input_row,
-      side = "to",
+      side = rep("to", nrow(edges)),
       url = edges$to
     )
   )

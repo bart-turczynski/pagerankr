@@ -56,7 +56,7 @@
 #' @param entrances_df A data frame with one row per (landing page, entrance
 #'   count) observation, e.g. a GA4 "Landing page" report. Multiple rows for the
 #'   same URL are summed (entrances are additive raw counts). Rows with a
-#'   missing URL or a missing / negative count are dropped.
+#'   missing URL or a missing, blank or negative count are dropped.
 #' @param url_col Name of the landing-page URL column in \code{entrances_df}.
 #'   Default \code{"url"}.
 #' @param entrances_col Name of the numeric entrance-count column in
@@ -64,7 +64,9 @@
 #'   must be an additive raw count} (session starts / entrances), never a rate,
 #'   share, or computed score — folding two URLs onto one representative is a
 #'   meaningful sum. This mirrors the TIPR additive-count contract in
-#'   [align_prior_to_vertices()].
+#'   [align_prior_to_vertices()]. Counts stored as text or as a factor are read
+#'   as numbers. One that can't be, such as `"12,400"`, stops with an error,
+#'   because a comma can mark thousands or decimals.
 #' @param vertex_names Optional character vector of the graph's vertex names, in
 #'   graph order (e.g. \code{igraph::V(graph)$name}). When supplied, the adapter
 #'   returns the \strong{aligned teleport vector} directly by delegating to
@@ -167,14 +169,17 @@ ga4_entrance_teleport <- function(entrances_df,
 #' Normalize GA4 entrances to the additive-count prior contract (sum per URL).
 #'
 #' Drops rows with missing or negative counts, then sums counts per URL.
-#' Returns a `data.frame(url, weight)` (empty when no rows survive).
+#' Returns a `data.frame(url, weight)` (empty when no rows survive). Stops at a
+#' count that can't be read: without it, a big page would lose its share.
 #' @noRd
 .ga4_entrance_prior_df <- function(entrances_df, url_col, entrances_col) {
   prior_url <- character(0)
   prior_weight <- numeric(0)
   if (nrow(entrances_df) > 0) {
     urls <- as.character(entrances_df[[url_col]])
-    ent <- suppressWarnings(as.numeric(entrances_df[[entrances_col]]))
+    ent <- .read_numbers(
+      entrances_df[[entrances_col]], "`entrances_df`", entrances_col
+    )
     # Entrances are non-negative additive counts: drop missing / negative rows.
     keep <- !is.na(urls) & !is.na(ent) & ent >= 0
     urls <- urls[keep]
@@ -190,4 +195,49 @@ ga4_entrance_teleport <- function(entrances_df,
     url = prior_url,
     weight = prior_weight
   )
+}
+
+#' Read a column of numbers, and stop at a filled value that isn't one.
+#'
+#' For the GA4 functions and `.read_seeds()`. A factor is read by its labels,
+#' and a date-time as its number of seconds. A missing or blank value, and the
+#' text "NA", become `NA`.
+#' @param x The column.
+#' @param table,column Where it comes from, for the message.
+#' @param advice How to repair the column, for the message.
+#' @return A plain numeric vector.
+#' @keywords internal
+#' @noRd
+.read_numbers <- function(x, table, column,
+                          advice = paste(
+                            "Turn the column into numbers first, without",
+                            "separators or units."
+                          )) {
+  x <- .plain_number(x)
+  if (is.factor(x)) x <- as.character(x)
+  if (!is.character(x)) {
+    return(as.numeric(x))
+  }
+  # as.numeric() stops at bytes that aren't UTF-8 without naming the column.
+  broken <- !validUTF8(x)
+  x[broken] <- iconv(x[broken], "UTF-8", "UTF-8", sub = "byte")
+  number <- suppressWarnings(as.numeric(x))
+  unread <- x[is.na(number) & !is.nan(number) & !.is_blank(x)]
+  unread <- unread[!grepl("^[ \t\r\n]*NA[ \t\r\n]*$", unread, useBytes = TRUE)]
+  if (length(unread) > 0L) {
+    stop(table, ": column '", column, "' has \"", unread[1L],
+      "\", which is not a number. ", advice,
+      call. = FALSE
+    )
+  }
+  number
+}
+
+#' Which texts are missing or hold nothing but white space.
+#'
+#' Byte by byte, so that text in a broken encoding can't stop it.
+#' @keywords internal
+#' @noRd
+.is_blank <- function(x) {
+  !grepl("[^ \t\r\n]", x, useBytes = TRUE)
 }

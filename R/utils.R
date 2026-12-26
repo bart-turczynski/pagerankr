@@ -28,6 +28,59 @@
   FALSE
 }
 
+#' Turn 64-bit integers into ordinary numbers
+#'
+#' `data.table::fread()` and `bigrquery` can return counts of the class
+#' `integer64`. It keeps the bits of an integer in a double, and unless the
+#' package bit64 is loaded, R takes them for tiny numbers.
+#' @param x Any column.
+#' @return `x`, or its values as doubles, which are exact up to 2^53.
+#' @keywords internal
+#' @noRd
+.plain_number <- function(x) {
+  if (!inherits(x, "integer64")) {
+    return(x)
+  }
+  half <- .int64_halves(x)
+  half[2L, ] * 2^32 + half[1L, ]
+}
+
+#' The lower and upper 32 bits of the numbers in an `integer64` column.
+#'
+#' Such a column, from bit64, keeps 64-bit integers in the bytes of doubles.
+#' Where bit64 isn't loaded, as with a table read back from a file, R takes them
+#' for tiny numbers and a missing one for zero. So this reads the bytes.
+#' @return A matrix with a column per value: the lower half, from 0 up, and the
+#'   upper half, with the sign. The number is `upper * 2^32 + lower`, as a
+#'   double exact up to 2^53. The microseconds of `event_timestamp` reach that
+#'   in the year 2255.
+#' @keywords internal
+#' @noRd
+.int64_halves <- function(x) {
+  bytes <- writeBin(as.vector(unclass(x)), raw(), endian = "little")
+  half <- matrix(
+    as.numeric(readBin(bytes, "integer", 2L * length(x), endian = "little")),
+    nrow = 2L
+  )
+  # What R shows as a missing integer is -2^31 among the halves.
+  half[is.na(half)] <- -2^31
+  half[1L, ] <- half[1L, ] %% 2^32
+  half[, half[1L, ] == 0 & half[2L, ] == -2^31] <- NA
+  half
+}
+
+#' Decode the 64-bit integers of a table with `.plain_number()`
+#'
+#' Do it before a step that picks rows: without the bit64 package, `[` drops
+#' the class and leaves numbers near zero.
+#' @keywords internal
+#' @noRd
+.plain_columns <- function(df) {
+  wide <- vapply(df, inherits, logical(1), what = "integer64")
+  if (any(wide)) df[wide] <- lapply(df[wide], .plain_number)
+  df
+}
+
 #' Validate an optional `weight_col` argument
 #'
 #' Error unless `weight_col` is NULL or a single string naming a numeric column

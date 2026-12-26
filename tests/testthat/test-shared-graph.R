@@ -135,7 +135,10 @@ describe("a graph shared by several runs", {
     known <- c(names(sg_graph_changes()), names(sg_run_changes()), "...")
     expect_setequal(names(formals(pagerank)), known)
     solver <- c("algo", "eps", "niter")
-    of_the_graph <- setdiff(names(formals(.prepare_graph)), "inject_urls")
+    of_the_graph <- setdiff(
+      names(formals(.prepare_graph)),
+      c("inject_urls", "also_crawled", "every_rule")
+    )
     expect_setequal(of_the_graph, names(sg_graph_changes()))
     expect_setequal(
       names(.settle_pagerank(.bind_pagerank(sg_args()[[1L]])$frame)$inputs),

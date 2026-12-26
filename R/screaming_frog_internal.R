@@ -17,7 +17,9 @@
 #'       `indexability`, `indexability_status`, `canonical`, `redirect_to`,
 #'       `redirect_type`, `crawl_allowed`, `indexing_allowed`, robots fields,
 #'       language/timestamps, and selected crawl metrics. Optional absent
-#'       fields are typed `NA` columns.}
+#'       fields are typed `NA` columns. `http_status` is `NA` for a page that
+#'       gave no answer, for which Screaming Frog writes `0`. Other text in
+#'       that column gives a warning.}
 #'     \item{redirects}{Raw `from` / `to` redirect pairs from valid 3xx rows.}
 #'     \item{canonicals}{Raw `from` / `to` canonical pairs, including
 #'       self-canonicals.}
@@ -54,6 +56,7 @@ screaming_frog_internal <- function(x) {
   raw <- .sf_add_missing_columns(raw, fields)
 
   d <- .sf_internal_classify(raw)
+  .sf_warn_unread_status(raw$status_code[d$invalid_status], schema)
 
   nodes <- .sf_internal_nodes(raw, d)
   redirects <- .sf_internal_redirects(raw, d)
@@ -93,7 +96,7 @@ screaming_frog_internal <- function(x) {
     status_code >= 300L & status_code <= 399L
   redirect_rows <- valid_address & is_redirect_status & redirect_destination
   canonical_rows <- valid_address & canonical_destination
-  invalid_status <- !is.na(raw$status_code) & !valid_status
+  invalid_status <- .sf_is_unread_status(raw$status_code, status_code)
 
   list(
     status_code = status_code,
@@ -116,7 +119,7 @@ screaming_frog_internal <- function(x) {
   valid_address <- d$valid_address
   data.frame(
     url = raw$address[valid_address],
-    segments = .sf_parse_integer(raw$segments[valid_address]),
+    segments = as.character(raw$segments[valid_address]),
     content_type = raw$content_type[valid_address],
     http_status = d$status_code[valid_address],
     status = raw$status[valid_address],
@@ -138,7 +141,7 @@ screaming_frog_internal <- function(x) {
     unique_inlinks = .sf_parse_integer(raw$unique_inlinks[valid_address]),
     outlinks = .sf_parse_integer(raw$outlinks[valid_address]),
     unique_outlinks = .sf_parse_integer(raw$unique_outlinks[valid_address]),
-    response_time_seconds = .sf_parse_number(
+    response_time_seconds = .sf_parse_seconds(
       raw$response_time_seconds[valid_address]
     )
   )
@@ -287,19 +290,62 @@ screaming_frog_internal <- function(x) {
 
 .sf_add_missing_columns <- function(x, fields) {
   for (field in setdiff(fields, names(x))) {
-    x[[field]] <- NA_character_
+    x[[field]] <- rep(NA_character_, nrow(x))
   }
   x[, fields, drop = FALSE]
 }
 
+#' Read HTTP status codes, `NA` for anything else
+#'
+#' Other programs write `200.0` when they save a column that has a blank cell.
+#' @keywords internal
+#' @noRd
 .sf_parse_status_code <- function(x) {
-  value <- trimws(as.character(x))
+  value <- sub("[.]0+$", "", trimws(as.character(x)))
   valid <- !is.na(x) & grepl("^[0-9]{3}$", value)
   out <- rep(NA_integer_, length(value))
   parsed <- suppressWarnings(as.integer(value[valid]))
   parsed[parsed < 100L | parsed > 599L] <- NA_integer_
   out[valid] <- parsed
   out
+}
+
+# Screaming Frog writes 0 for a page that gave no answer. That is no fault.
+.sf_is_unread_status <- function(x, parsed) {
+  !is.na(x) & is.na(parsed) & !grepl("^0([.]0+)?$", trimws(as.character(x)))
+}
+
+.sf_warn_unread_status <- function(values, schema) {
+  .sf_warn_unread(
+    values, schema$columns[["status_code"]],
+    "Those rows count as if they had no status code."
+  )
+}
+
+#' Warn about the filled cells of a column that can't be read
+#' @param values The cells, as given.
+#' @param column The name of the column in the export.
+#' @param effect A sentence on what happens to those rows.
+#' @keywords internal
+#' @noRd
+.sf_warn_unread <- function(values, column, effect) {
+  if (length(values) == 0L) {
+    return(invisible(NULL))
+  }
+  kinds <- unique(as.character(values))
+  warning(
+    "The column `", column, "` of the Screaming Frog export has ",
+    length(values), if (length(values) == 1L) " cell" else " cells",
+    " that can't be read: ",
+    toString(sQuote(utils::head(kinds, 5L), FALSE)),
+    if (length(kinds) > 5L) ", ...", ". ", effect,
+    call. = FALSE
+  )
+}
+
+# A comma is a decimal mark here: no page takes a thousand seconds.
+.sf_parse_seconds <- function(x) {
+  .sf_parse_number(sub("^([0-9]+),([0-9]+)$", "\\1.\\2", trimws(x)))
 }
 
 .sf_parse_number <- function(x) {

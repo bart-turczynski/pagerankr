@@ -592,6 +592,35 @@ describe("cli input errors", {
     expect_input_error(c("compare", missing_file, missing_file), "no such")
   })
 
+  it("stops at a file it can't read whole", {
+    raw_file <- function(text, env = parent.frame()) {
+      path <- withr::local_tempfile(fileext = ".csv", .local_envir = env)
+      writeBin(charToRaw(text), path)
+      path
+    }
+    lone_mark <- raw_file("from,to\na?size=5\",b\nb,c\nc?size=5\",a\n")
+    expect_input_error(c("score", lone_mark), "quotation marks on line 2")
+    comma <- raw_file("from,to\na,b\nb,c?x=1,2\n")
+    expect_input_error(c("score", comma), "line 3 has 3 cells")
+    trailing <- raw_file("from,to\na,b,\nb,a,\n")
+    expect_input_error(c("score", trailing), "line 2 has 3 cells")
+    line_break <- raw_file("from,to\na,\"b\nc\"\n")
+    expect_input_error(
+      c("score", line_break), "the to cell in the row on line 2"
+    )
+  })
+
+  it("reads a file with a byte-order mark whatever the locale", {
+    path <- withr::local_tempfile(fileext = ".csv")
+    writeBin(
+      c(as.raw(c(0xef, 0xbb, 0xbf)), charToRaw("from,to\na,b\nb,a\n")), path
+    )
+    withr::local_locale(c(LC_CTYPE = "C"))
+    out <- withr::local_tempfile()
+    pagerankr_cli(c("score", path, "--out", out))
+    expect_length(readLines(out), 3L)
+  })
+
   it("reports missing and non-numeric columns", {
     expect_input_error(
       c("score", cli_csv(data.frame(source = "a", to = "b"))),

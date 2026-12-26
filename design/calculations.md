@@ -45,9 +45,9 @@ Implemented for `compute_pagerank()` by PAGE-toknegdm: the oracle is
 tests/testthat/helper-pagerank-oracle.R, with its fixture tolerances.
 Under `directed = FALSE` igraph walks each edge both ways, so an
 undirected loop adds its weight twice to its row (pinned against igraph).
-At d = 1, PRPACK on a strongly connected graph returns NaN scores and the
-diagnostic reports a missing residual and no convergence; ARPACK returns
-the stationary distribution. The full-pipeline checks (synthetic nodes,
+d = 1 is refused unless ARPACK is named: PRPACK returns NaN scores there
+or never comes back, while ARPACK returns the stationary distribution of a
+strongly connected graph. The full-pipeline checks (synthetic nodes,
 `.strip_internal_nodes()`) are in tests/testthat/test-pagerank-pipeline.R
 (PAGE-yicxwcaq). They cover the prepared graph `.pagerank_prepare()`
 returns and the full solution `.pagerank_solve()` returns.

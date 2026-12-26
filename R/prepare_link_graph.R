@@ -51,6 +51,9 @@
                                 drop_isolates_flag,
                                 weight_col = NULL) {
   node_col <- "node_name"
+  if (!is.null(weight_col)) {
+    edge_list_df[[weight_col]] <- .plain_number(edge_list_df[[weight_col]])
+  }
 
   # --- 1. URL cleaning (shared resolved rurl profile) ---
   naming <- .page_naming(clean_urls, rurl_params)

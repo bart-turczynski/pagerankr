@@ -96,7 +96,8 @@ logical flags \code{has_redirects} / \code{has_canonicals} (whether that signal
 reads \code{FALSE}), \code{has_indexability}, and \code{has_prior}.}
 \item{mass}{A list decomposing the internal stationary vector (which
 always sums to 1) into its accounted-for components: \code{reported} (the
-mass on returned, visible pages — equals the summed result scores),
+mass on visible pages — the sum of the scores, with those of the pages
+that \code{vids} leaves out),
 \code{sink} (the \strong{evaporated mass}: authority routed to the shared waste
 sink — what the whole waste class (noindex / robots-blocked / 4xx-5xx)
 and every real nofollowed link under \code{nofollow_action = "evaporate"}

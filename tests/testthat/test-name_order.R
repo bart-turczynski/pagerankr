@@ -87,7 +87,7 @@ describe("tables in another language", {
       ),
       events = ga4_page_transitions(data.frame(
         user_pseudo_id = "u", ga_session_id = 1, event_timestamp = 1,
-        batch_page_id = c("a", "B", "c", "_", "a-b", "Z"), page_location = pages
+        batch_page_id = 1:6, page_location = pages
       )),
       absent = .sf_classify_absent_urls(
         data.frame(url = paste0("https://x.test", pages), input_row = 1:6),

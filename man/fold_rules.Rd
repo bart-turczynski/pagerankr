@@ -62,11 +62,15 @@ count, not the URLs of \code{indexability_df}.
 \describe{
 \item{\code{"relabel"}}{(default) Give the page that URL as its name. A
 message counts the pages that a canonical renames this way.}
-\item{\code{"keep"}}{Ignore the redirect or canonical, so the page keeps its
-crawled URL, in the links and in the prior.}
+\item{\code{"keep"}}{Ignore the step that leads out, so the page keeps its
+crawled URL, in the links and in the prior. A redirect or canonical
+from one crawled page to another still counts, also when the page it
+leads to names a URL outside.}
 \item{\code{"leak"}}{Treat the page as gone from the site: what links pass to
-it, and its own starting share, leave the graph. The amount is the
-leaked mass in the \link{transition_audit}.}
+it leaves the graph. The amount is the leaked mass in the
+\link{transition_audit}. No walk starts on such a page. Its weight in
+\code{prior_df} is dropped, with a message, and the other pages share the
+starts.}
 }
 The audit lists these pages under each of the three.}
 

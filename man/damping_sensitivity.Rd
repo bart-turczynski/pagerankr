@@ -25,8 +25,7 @@ columns:
 \item{\code{url}}{Node / page identifier.}
 \item{\code{damping}}{The damping factor used for this solve.}
 \item{\code{score}}{The page's PageRank score at this damping factor.}
-\item{\code{iters}}{Iterations the solver used (ARPACK only; \code{NA} under
-PRPACK).}
+\item{\code{iters}}{Iterations the solver used (\code{NA} under PRPACK).}
 \item{\code{iters_estimate}}{Power-iteration iteration-count estimate at the
 convergence tolerance (solver-independent).}
 \item{\code{residual}}{Post-hoc L1 residual \eqn{\|G x - x\|_1} of the solve.}
@@ -55,8 +54,8 @@ moves. Pair it with \code{\link[=compare_pagerank]{compare_pagerank()}} to quant
 any two values.
 
 Each row also carries the convergence metadata for its solve.
-The empirical \code{iters} count is only reported by the ARPACK solver; under the
-default PRPACK direct solver it is \code{NA} (PRPACK exposes no iteration count).
+The empirical \code{iters} count is \code{NA} where PRPACK was the solver, which by
+default is the case for small graphs (see \link{pagerank_convergence}).
 To populate it, forward \code{algo = "arpack"} (or an \code{eps} / \code{niter} control)
 through \code{...}. The solver-independent \code{iters_estimate} column is always
 populated: it is the power-iteration rule of thumb
@@ -74,7 +73,7 @@ sens <- damping_sensitivity(edges, clean_urls = FALSE)
 print(sens)
 attr(sens, "convergence")
 
-# Populate the empirical iteration count by using the ARPACK solver.
+# ARPACK reports how many iterations it took.
 sens_ar <- suppressMessages(
   damping_sensitivity(edges, algo = "arpack", clean_urls = FALSE)
 )

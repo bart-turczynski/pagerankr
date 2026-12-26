@@ -5,6 +5,11 @@ links <- data.frame(
   from = url(c("a", "a", "b", "c", "d", "old")),
   to = url(c("b", "c", "c", "a", "a", "d")), w = 1:6
 )
+# The same without a link from /old, so that nothing shows how /old answers. A
+# redirect or canonical of it counts then, however it spells /old (#80).
+unseen <- replace(links, c("from", "to"), list(
+  replace(links$from, 6L, url("d")), replace(links$to, 6L, url("old"))
+))
 # Other ways to write the address of a page. None is its own address.
 spellings <- c(
   host = "HTTPS://Example.COM/%s", port = "https://example.com:443/%s",
@@ -34,13 +39,13 @@ tables <- list(
     score(replace(links, "to", replace(links$to, 1L, s("b"))))
   },
   "redirects, source" = function(s) {
-    score(redirects_df = data.frame(from = s("old"), to = url("b")))
+    score(unseen, redirects_df = data.frame(from = s("old"), to = url("b")))
   },
   "redirects, target" = function(s) {
     score(redirects_df = data.frame(from = url("old"), to = s("b")))
   },
   "canonicals, source" = function(s) {
-    score(canonicals_df = data.frame(from = s("old"), to = url("b")))
+    score(unseen, canonicals_df = data.frame(from = s("old"), to = url("b")))
   },
   "canonicals, target" = function(s) {
     score(canonicals_df = data.frame(from = url("old"), to = s("b")))
@@ -122,7 +127,8 @@ tables <- list(
   "redirect_urls_df, over a redirect of the crawl" = function(s) {
     change(
       redirects_df = data.frame(from = s("old"), to = url("b")),
-      redirect_urls_df = data.frame(from = s("old"), to = url("c"))
+      redirect_urls_df = data.frame(from = s("old"), to = url("c")),
+      edges = unseen
     )
   },
   "redirect_urls_df, target" = function(s) {
@@ -143,7 +149,7 @@ tables <- list(
   "resolve_links()" = function(s) {
     list(resolve = function() {
       resolve_links(
-        replace(links, "from", replace(links$from, 3L, s("b"))),
+        replace(unseen, "from", replace(unseen$from, 3L, s("b"))),
         data.frame(from = s("old"), to = s("b")), rurl_params = profile
       )
     })
@@ -179,7 +185,9 @@ describe("a URL in any table names its page however it is spelled (#44)", {
       }
       # The table does something: its row isn't simply ignored.
       without <- untouched[[names(own)[1L]]]
-      if (name == "filters") {
+      if (name %in% c("redirects, source", "canonicals, source")) {
+        expect_false(url("old") %in% own$pagerank$node_name)
+      } else if (name == "filters") {
         expect_false("https://other.org/x" %in% own$pagerank$node_name)
       } else if (!startsWith(name, "links") && !is.null(without)) {
         expect_false(identical(own[[1L]], plain(without())))

@@ -17,7 +17,9 @@ An object of class \code{screaming_frog_internal} with components:
 \code{indexability}, \code{indexability_status}, \code{canonical}, \code{redirect_to},
 \code{redirect_type}, \code{crawl_allowed}, \code{indexing_allowed}, robots fields,
 language/timestamps, and selected crawl metrics. Optional absent
-fields are typed \code{NA} columns.}
+fields are typed \code{NA} columns. \code{http_status} is \code{NA} for a page that
+gave no answer, for which Screaming Frog writes \code{0}. Other text in
+that column gives a warning.}
 \item{redirects}{Raw \code{from} / \code{to} redirect pairs from valid 3xx rows.}
 \item{canonicals}{Raw \code{from} / \code{to} canonical pairs, including
 self-canonicals.}

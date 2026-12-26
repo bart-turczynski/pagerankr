@@ -323,3 +323,251 @@ describe("ga4_page_transitions: validation", {
     )
   })
 })
+
+
+# One session whose views are /first, /second and /third, in rows that are not
+# in that order.
+ordered_views <- function(...) {
+  data.frame(
+    user_pseudo_id = "u", ga_session_id = 1,
+    page_location = c("/third", "/first", "/second"), ...
+  )
+}
+in_order <- data.frame(
+  from = c("/first", "/second"), to = c("/second", "/third"), n = c(1L, 1L)
+)
+
+# A 64-bit integer column. bit64 keeps the integer n in the bytes of the double
+# n * 2^-1074, and a missing one in those of -0.
+as_int64 <- function(x) {
+  structure(ifelse(is.na(x), -0, x * 2^-1074), class = "integer64")
+}
+
+describe("ga4_page_transitions: order columns that aren't stored as numbers", {
+  it("reads text and factors as numbers", {
+    # As text, "10000" comes first and "999" last.
+    times <- c("20000", "999", "10000")
+    for (time in list(times, factor(times))) {
+      expect_identical(
+        ga4_page_transitions(ordered_views(event_timestamp = time)), in_order
+      )
+    }
+    for (column in c(
+      "batch_page_id", "batch_ordering_id", "batch_event_index"
+    )) {
+      events <- ordered_views(event_timestamp = 5)
+      for (index in list(c("100", "9", "10"), factor(c("100", "9", "10")))) {
+        events[[column]] <- index
+        expect_identical(ga4_page_transitions(events), in_order)
+      }
+    }
+  })
+
+  it("stops at other text, and names the column and the value", {
+    events <- ordered_views(
+      event_timestamp = c("300", "2026-12-26 10:00:00", "soon")
+    )
+    expect_error(
+      ga4_page_transitions(events),
+      paste0(
+        "column 'event_timestamp' has \"2026-12-26 10:00:00\", ",
+        "which is not a number"
+      ),
+      fixed = TRUE
+    )
+    events <- ordered_views(event_timestamp = 5, page_no = c("1", "2", "p3"))
+    expect_error(
+      ga4_page_transitions(events, batch_page_id_col = "page_no"),
+      "column 'page_no' has \"p3\"",
+      fixed = TRUE
+    )
+  })
+
+  it("keeps the order of 64-bit integers, also when bit64 is not loaded", {
+    # Microseconds that differ in the last digit.
+    events <- ordered_views(event_timestamp = 0)
+    events$event_timestamp <- as_int64(1.7e15 + c(3, 1, 2))
+    expect_identical(ga4_page_transitions(events), in_order)
+
+    events$event_timestamp <- as_int64(c(5, 5, 5))
+    events$batch_event_index <- as_int64(c(10, 0, 9))
+    events$ga_session_id <- as_int64(c(7, 7, 7))
+    expect_identical(ga4_page_transitions(events), in_order)
+
+    events$event_timestamp <- as_int64(c(3, NA, 2))
+    expect_error(ga4_page_transitions(events), "'event_timestamp' is missing")
+  })
+
+  it("takes date-times", {
+    time <- as.POSIXct("2026-12-26 10:00:00", tz = "UTC") + c(60, 0, 30)
+    expect_identical(
+      ga4_page_transitions(ordered_views(event_timestamp = time)), in_order
+    )
+  })
+})
+
+
+describe("ga4_page_transitions: missing order values", {
+  it("stops when the order of a session's views is unknown", {
+    # What bigrquery makes of microseconds by default: R integers end at
+    # 2147483647, and larger numbers become NA.
+    for (time in list(NA_integer_, NA, "", c("3", "1", ""))) {
+      expect_error(
+        ga4_page_transitions(ordered_views(event_timestamp = time)),
+        "column 'event_timestamp' is missing for [13] of the 3 page views"
+      )
+    }
+    expect_error(
+      ga4_page_transitions(ordered_views(event_timestamp = NA_integer_)),
+      "`bigint = \"integer64\"`",
+      fixed = TRUE
+    )
+    expect_error(
+      ga4_page_transitions(
+        ordered_views(event_timestamp = 1, ts = c(3, NA, 2)),
+        timestamp_col = "ts"
+      ),
+      "column 'ts' is missing for 1 of the 3 page views",
+      fixed = TRUE
+    )
+  })
+
+  it("needs no time for a view that is alone in its session", {
+    events <- rbind(
+      ordered_views(event_timestamp = c(3, 1, 2)),
+      data.frame(
+        user_pseudo_id = c("u", "v"), ga_session_id = c(2, 1),
+        page_location = "/alone", event_timestamp = NA
+      )
+    )
+    expect_silent(res <- ga4_page_transitions(events))
+    expect_identical(res, in_order)
+  })
+
+  it("puts a missing batch value after the others at the same time", {
+    for (index in list(c(NA, 0, 1), c("", "9", "10"))) {
+      events <- ordered_views(event_timestamp = 5, batch_event_index = index)
+      expect_identical(ga4_page_transitions(events), in_order)
+    }
+  })
+})
+
+
+describe("ga4_page_transitions: views without a user or session ID", {
+  it("leaves them out and gives one warning with their number", {
+    views <- ordered_views(event_timestamp = c(3, 1, 2))
+    no_user <- transform(views, user_pseudo_id = NA)
+    no_session <- transform(views, ga_session_id = NA)
+    warned <- capture_warnings(
+      res <- ga4_page_transitions(rbind(no_user, views, no_session))
+    )
+    expect_length(warned, 1L)
+    expect_match(
+      warned,
+      "6 of 9 page views have no `user_pseudo_id` or no `ga_session_id`",
+      fixed = TRUE
+    )
+    expect_identical(res, in_order)
+  })
+
+  it("takes a blank ID for a missing one", {
+    # Two visitors, who would otherwise look like one session of /a, then /b.
+    events <- data.frame(
+      user_pseudo_id = c("", " "), ga_session_id = 1,
+      page_location = c("/a", "/b"), event_timestamp = 1:2
+    )
+    expect_warning(
+      res <- ga4_page_transitions(events), "2 of 2 page views",
+      fixed = TRUE
+    )
+    expect_identical(nrow(res), 0L)
+    events$user_pseudo_id <- factor(c("", "u"))
+    expect_warning(ga4_page_transitions(events), "1 of 2 page views")
+  })
+
+  it("finds a missing 64-bit ID, also when bit64 is not loaded", {
+    events <- ordered_views(event_timestamp = c(3, 1, 2))
+    events$ga_session_id <- as_int64(c(NA, NA, 7))
+    expect_warning(
+      res <- ga4_page_transitions(events), "2 of 3 page views",
+      fixed = TRUE
+    )
+    expect_identical(nrow(res), 0L)
+  })
+
+  it("writes large numbers in full", {
+    events <- data.frame(
+      user_pseudo_id = rep(c(NA, "u"), c(600, 400)), ga_session_id = 1,
+      page_location = "/a", event_timestamp = 1:1000
+    )
+    expect_warning(
+      ga4_page_transitions(events), "600 of 1,000 page views",
+      fixed = TRUE
+    )
+  })
+
+  it("asks nothing of the times of the views it leaves out", {
+    events <- rbind(
+      ordered_views(event_timestamp = c(3, 1, 2)),
+      transform(ordered_views(event_timestamp = NA), ga_session_id = NA)
+    )
+    expect_warning(res <- ga4_page_transitions(events), "3 of 6 page views")
+    expect_identical(res, in_order)
+  })
+})
+
+
+describe("ga4_page_transitions: the way to pagerank()", {
+  # Twelve sessions of two views: ten go from the home page to /b, each with an
+  # address of its own for the home page, and two go to /c.
+  visits <- data.frame(
+    user_pseudo_id = rep(sprintf("u%d", 1:12), each = 2), ga_session_id = 1,
+    page_location = paste0("https://s.test/", rbind(
+      c(sprintf("?gclid=%d", 1:10), "", ""), rep(c("b", "c"), c(10, 2))
+    )),
+    event_timestamp = 1:2
+  )
+  # /b and /c link nowhere, so each page starts with 1 / (3 + 0.85), and the
+  # home page passes 0.85 of it on.
+  expect_scores <- function(res, share_b) {
+    score <- stats::setNames(res$pagerank, res$node_name)
+    pages <- paste0("https://s.test/", c("", "b", "c"))
+    expect_setequal(names(score), pages)
+    expect_equal(
+      unname(score[pages]),
+      c(1, 1 + 0.85 * share_b, 1 + 0.85 * (1 - share_b)) / 3.85
+    )
+  }
+
+  it("keeps every visit with count_instances", {
+    res <- ga4_page_transitions(visits)
+    expect_identical(nrow(res), 11L)
+    expect_identical(sum(res$n), 12L)
+    expect_scores(
+      pagerank(
+        res, weight_col = "n", duplicate_edge_policy = "count_instances"
+      ),
+      10 / 12
+    )
+  })
+
+  it("keeps every visit through smooth_transitions() after cleaning", {
+    links <- data.frame(
+      from = "https://s.test/", to = c("https://s.test/b", "https://s.test/c")
+    )
+    counted <- ga4_page_transitions(clean_url_columns(visits, "page_location"))
+    expect_identical(counted$n, c(10L, 2L))
+    # With k = 12 the twelve visits and the two links weigh the same.
+    smooth <- smooth_transitions(counted, clean_url_columns(links), k = 12)
+    share <- (10 / 12 + 1 / 2) / 2
+    expect_equal(smooth$transition_probability, c(share, 1 - share))
+    expect_scores(
+      pagerank(
+        smooth,
+        weight_col = "transition_probability",
+        duplicate_edge_policy = "count_instances"
+      ),
+      share
+    )
+  })
+})

@@ -20,7 +20,10 @@
   keep_domains,
   exclude_domains,
   keep_hosts,
-  exclude_hosts
+  exclude_hosts,
+  status_df,
+  indexability_df,
+  every_rule
 ) {
   n_input_rows <- nrow(edge_list_df)
   naming <- .page_naming(clean_urls, rurl_params)
@@ -32,7 +35,10 @@
     edge_list_df = edge_list_df,
     redirects_df = redirects_df,
     canonicals_df = canonicals_df,
-    naming = naming
+    naming = naming,
+    status_df = status_df,
+    indexability_df = indexability_df,
+    every_rule = every_rule
   )
   edge_list_df <- cleaned$edge_list_df
   sf_prefold_nodes <- unique(stats::na.omit(c(
@@ -59,7 +65,12 @@
 #' `warn_uncleaned_edges` is `TRUE` (pagerank()); hits()/salsa() share this
 #' spine and have never emitted it.
 #'
+#' Redirects and canonicals that count only for another spelling of a page are
+#' left out, see `.other_spelling_rules()`.
+#'
 #' @param naming From `.page_naming()`.
+#' @param status_df,indexability_df What else shows how a page answers.
+#' @param every_rule Leave none out.
 #' @return A list with `edge_list_df`, `redirects_df` and `canonicals_df`, their
 #'   URLs replaced by page names, and `urls`: for the three tables, as `links`,
 #'   `redirects` and `canonicals`, what `.name_pages()` gave for `from` and
@@ -71,8 +82,19 @@
   redirects_df,
   canonicals_df,
   naming,
-  warn_uncleaned_edges = TRUE
+  warn_uncleaned_edges = TRUE,
+  status_df = NULL,
+  indexability_df = NULL,
+  every_rule = FALSE
 ) {
+  if (naming$clean && !every_rule) {
+    drop <- .other_spelling_rules(
+      list(redirects_df[["from"]], canonicals_df[["from"]]),
+      edge_list_df[["from"]], status_df, indexability_df, naming
+    )
+    redirects_df <- redirects_df[!drop[[1L]], , drop = FALSE]
+    canonicals_df <- canonicals_df[!drop[[2L]], , drop = FALSE]
+  }
   links <- .name_table(edge_list_df, naming)
   redirects <- .name_table(redirects_df, naming)
   canonicals <- .name_table(canonicals_df, naming)

@@ -77,12 +77,11 @@ describe("pagerank canonical folding integration", {
     # A canonical carrying only tracking params must land on the same node
     # identity as the cleaned edges. (A CONTENTFUL param would not, and must
     # not: under the profile it names a different page.)
-    can <- data.frame(
-      from = "http://a/?utm_source=1", to = "http://c/?fbclid=x"
-    )
+    can <- data.frame(from = "HTTP://A:80/", to = "http://c/?fbclid=x")
     pr <- pagerank(edges, canonicals_df = can, drop_isolates_flag = FALSE)
     nodes <- pr[[1]]
     expect_true("http://c/" %in% nodes)
+    expect_false("http://a/" %in% nodes)
     expect_false(any(grepl("?", nodes, fixed = TRUE)))
   })
 })

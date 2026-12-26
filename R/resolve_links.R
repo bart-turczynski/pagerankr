@@ -26,7 +26,11 @@
 #'
 #' @return A data frame with the same columns as `edge_list_df`, but with
 #'   URLs replaced by their final redirect destinations, duplicate edges
-#'   removed, and self-loops handled according to `self_loops`.
+#'   removed, and self-loops handled according to `self_loops`. Of several links
+#'   between the same two pages the first row stays, with its own weight and
+#'   other columns. [pagerank()] takes a followed link first, then the highest
+#'   weight. For the same choice here, sort the links before, as in the last
+#'   example.
 #'
 #' @family edge-list resolvers
 #' @export
@@ -50,6 +54,13 @@
 #'   from = "D", to = "B_final"
 #' )
 #' after <- resolve_links(edges, new_redirects, clean_urls = FALSE)
+#'
+#' # Keep the link that pagerank() counts: followed, then the highest weight
+#' twice <- data.frame(
+#'   from = "A", to = c("B", "B"), nofollow = c(TRUE, FALSE), weight = c(1, 9)
+#' )
+#' twice <- twice[order(twice$nofollow, -twice$weight), ]
+#' resolve_links(twice, clean_urls = FALSE)
 resolve_links <- function(edge_list_df,
                           redirects_df = NULL,
                           clean_urls = TRUE,
@@ -125,12 +136,17 @@ resolve_links <- function(edge_list_df,
                                       rurl_params) {
   if (clean_urls) {
     naming <- .page_naming(TRUE, as.list(rurl_params))
+    linking <- edge_list_df[[edge_from_col]]
     edge_list_df <- .name_table(
       edge_list_df, naming, c(edge_from_col, edge_to_col)
     )$table
     if (.df_has_rows(redirects_df)) {
+      drop <- .other_spelling_rules(
+        list(redirects_df[[redirect_from_col]]), linking, naming = naming
+      )[[1L]]
       redirects_df <- .name_table(
-        redirects_df, naming, c(redirect_from_col, redirect_to_col)
+        redirects_df[!drop, , drop = FALSE], naming,
+        c(redirect_from_col, redirect_to_col)
       )$table
     }
   }

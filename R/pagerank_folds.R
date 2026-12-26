@@ -3,13 +3,13 @@
 #' Composes the single fold map from both signals (empty when neither is
 #' supplied; the plain redirect map when canonicals are absent), records which
 #' signal materially folded an edge, classifies out-of-scope folds (targets that
-#' are not crawled nodes) and applies the `out_of_scope` policy (`relabel`
-#' keeps the full map; `keep` and `leak` drop the out-of-scope entries, and
-#' `leak` records the sources so the caller can route them onto the leak sink),
-#' runs fold-target collision detection, then applies the map to the edge
-#' endpoints. `fold_map` (after any keep/leak dropping) remains the source of
-#' truth for TIPR prior folding.
+#' are not crawled nodes) and applies the `out_of_scope` policy (see
+#' `.classify_oos_folds()`), runs fold-target collision detection, then applies
+#' the map to the edge endpoints. `fold_map` (after any keep/leak dropping)
+#' remains the source of truth for TIPR prior folding.
 #'
+#' @param also_crawled Pages that count as crawled although no link of
+#'   `edge_list_df` touches them. See `.prepare_graph()`.
 #' @return A list with the folded `edge_list_df`, the applied `fold_map`, the
 #'   `fold` it comes from (see `.compose_fold_map()`; its `signal` has only the
 #'   applied folds), the `audit_has_redirects` / `audit_has_canonicals` flags,
@@ -23,7 +23,8 @@
   canonicals_df,
   fold_rules,
   indexability_df,
-  naming
+  naming,
+  also_crawled = character(0)
 ) {
   has_redirects <- .df_has_rows(redirects_df)
   has_canonicals <- .df_has_rows(canonicals_df)
@@ -52,12 +53,12 @@
   if (length(fold_map) > 0) {
     out <- .apply_composed_fold(
       out = out,
-      fold_map = fold_map,
-      fold_signal = fold$signal,
+      fold = fold,
       edge_list_df = edge_list_df,
-      out_of_scope = fold_rules$out_of_scope,
+      fold_rules = fold_rules,
       indexability_df = indexability_df,
-      naming = naming
+      naming = naming,
+      also_crawled = also_crawled
     )
     # Folds that `out_of_scope` left undone lead nowhere.
     out$fold$signal <- fold$signal[names(fold_map) %in% names(out$fold_map)]
@@ -98,12 +99,12 @@
 #' @noRd
 .apply_composed_fold <- function(
   out,
-  fold_map,
-  fold_signal,
+  fold,
   edge_list_df,
-  out_of_scope,
+  fold_rules,
   indexability_df,
-  naming
+  naming,
+  also_crawled = character(0)
 ) {
   # Pre-fold crawled node set: unique, non-NA edge endpoints captured
   # IMMEDIATELY BEFORE the fold is applied. Indexability URLs are NOT part of
@@ -115,19 +116,15 @@
 
   # Classify out-of-scope entries (fold targets that are not crawled nodes)
   # and apply the out_of_scope policy. See .classify_oos_folds.
-  .oos <- .classify_oos_folds(
-    fold_map = fold_map,
-    fold_signal = fold_signal,
-    prefold_nodes = prefold_nodes,
-    out_of_scope = out_of_scope
-  )
+  crawled <- union(prefold_nodes, also_crawled)
+  .oos <- .classify_oos_folds(fold, crawled, fold_rules)
   fold_map <- .oos$fold_map
   out$audit_oos_sources <- .oos$oos_sources
   out$audit_oos_targets <- .oos$oos_targets
   out$audit_oos_signals <- .oos$oos_signals
   out$leak_sources <- .oos$leak_sources
   out$used_leak_sink <- .oos$used_leak_sink
-  if (identical(out_of_scope, "relabel")) {
+  if (identical(fold_rules$out_of_scope, "relabel")) {
     .note_uncrawled_canonicals(.oos, prefold_nodes)
   }
 
@@ -151,46 +148,89 @@
 #' Classify out-of-scope fold entries and apply the out_of_scope policy.
 #'
 #' An out-of-scope entry is a fold-map `source -> target` whose target is not a
-#' crawled node (folding it invents a phantom vertex). `relabel` (default) keeps
-#' the full map; `keep` drops the out-of-scope entries so crawled sources retain
-#' their as-crawled identity; `leak` drops them too but records the sources so
-#' the caller can route them onto the leak sink.
+#' crawled page (folding it invents a phantom vertex). `relabel` (default) keeps
+#' the full map. `keep` undoes the step that leaves the crawl: the source folds
+#' onto the last crawled page on its way, see `.last_crawled()`, or stays as
+#' crawled. `leak` drops the entries and records the sources, so the caller can
+#' route them onto the leak sink.
 #'
+#' @param fold From `.compose_fold_map()`.
+#' @param crawled The pages that count as crawled.
+#' @param rules Every rule, from `.resolve_fold_rules()`.
 #' @return A list with the (possibly trimmed) `fold_map`, the out-of-scope
 #'   `oos_sources` / `oos_targets` / `oos_signals`, and `leak_sources` /
-#'   `used_leak_sink`.
+#'   `used_leak_sink`. Under `keep`, the sources are the pages that stay.
 #' @keywords internal
 #' @noRd
-.classify_oos_folds <- function(
-  fold_map,
-  fold_signal,
-  prefold_nodes,
-  out_of_scope
-) {
+.classify_oos_folds <- function(fold, crawled, rules) {
+  oos_mask <- !(unname(fold$map) %in% crawled)
   out <- list(
-    fold_map = fold_map,
+    fold_map = fold$map,
     oos_sources = character(0),
     oos_targets = character(0),
     oos_signals = character(0),
     leak_sources = character(0),
     used_leak_sink = FALSE
   )
-  oos_mask <- !(unname(fold_map) %in% prefold_nodes)
   if (!any(oos_mask)) {
     return(out)
   }
-  out$oos_sources <- names(fold_map)[oos_mask]
-  out$oos_targets <- unname(fold_map)[oos_mask]
-  out$oos_signals <- unname(fold_signal)[oos_mask]
-
-  if (identical(out_of_scope, "keep")) {
-    out$fold_map <- fold_map[!oos_mask]
-  } else if (identical(out_of_scope, "leak")) {
-    out$fold_map <- fold_map[!oos_mask]
+  if (rules$out_of_scope == "keep") {
+    out$fold_map <- .keep_in_crawl(fold, crawled, rules$loops)
+    oos_mask <- oos_mask & !(names(fold$map) %in% names(out$fold_map))
+  }
+  out$oos_sources <- names(fold$map)[oos_mask]
+  out$oos_targets <- unname(fold$map)[oos_mask]
+  out$oos_signals <- unname(fold$signal)[oos_mask]
+  if (rules$out_of_scope == "leak") {
+    out$fold_map <- fold$map[!oos_mask]
     out$leak_sources <- out$oos_sources
     out$used_leak_sink <- TRUE
   }
   out
+}
+
+#' The fold map without the steps that leave the crawl.
+#'
+#' A page whose way ends outside folds onto the last crawled page on it. That
+#' page can have a signal of its own that the way passed by, such as a redirect
+#' on a page in the middle of a chain of canonicals. Then the fold goes on
+#' there.
+#' @inheritParams .classify_oos_folds
+#' @param loops The rule for a loop that this closes.
+#' @return A map as in `.compose_fold_map()`, in the same order.
+#' @keywords internal
+#' @noRd
+.keep_in_crawl <- function(fold, crawled, loops) {
+  leaves <- !(unname(fold$map) %in% crawled)
+  end <- unname(fold$map)
+  end[leaves] <- .last_crawled(fold, names(fold$map)[leaves], crawled)
+  moves <- end != names(fold$map)
+  hops <- .settle_loops(names(fold$map)[moves], end[moves], loops)
+  end <- .follow_hops(hops)$page
+  end <- end[intersect(names(fold$map), names(end))]
+  end[end != names(end)]
+}
+
+#' The last crawled page on the way of each page.
+#' @param fold From `.compose_fold_map()`.
+#' @param pages The pages that set out.
+#' @return For each page, the last page of `crawled` that its way leads to, or
+#'   the page itself when it leads to none.
+#' @keywords internal
+#' @noRd
+.last_crawled <- function(fold, pages, crawled) {
+  way <- .way_of(fold, pages)
+  # `last` and `after` cover one hop at first, and twice as many each round.
+  last <- ifelse(way$hops$to %in% crawled, way$hops$to, NA_character_)
+  after <- way$after
+  while (!all(is.na(after))) {
+    further <- last[after]
+    last <- ifelse(is.na(further), last, further)
+    after <- after[after]
+  }
+  found <- last[way$first]
+  ifelse(is.na(found), pages, found)
 }
 
 #' Detect fold-target collisions and warn (SF-scope / PAGE-rjrduvmy).
@@ -322,44 +362,59 @@
   )
 }
 
-#' Route out-of-scope-folded sources onto the leak sink.
+#' Take out-of-scope-folded sources out of the graph.
 #'
 #' Under `out_of_scope = "leak"`, a crawled page whose canonical/redirect
-#' folds OUT of scope is treated like an external redirect: inbound edges are
-#' retargeted onto the leak sink (so their equity reaches the sink and later
-#' evaporates), and the source's outbound edges are dropped. The leaked source
-#' is removed from the vertex universe (it must not linger as an isolate).
+#' folds OUT of scope is treated like an external redirect. The walk still
+#' enters it, but its own links are dropped, and it leaves the vertex universe
+#' (it must not linger as an isolate). The links into it keep its name for now:
+#' `.route_leak_links()` turns them to the leak sink once repeated links are
+#' merged, so that links to two leaving pages stay two links.
 #'
-#' No-op unless `used_leak_sink` and at least one leak source.
-#' @param reverse The walk follows links backward: it enters a page through
-#'   the `from` column.
+#' @param leak_sources The leaving pages. Without any, nothing changes.
+#' @param reverse The walk follows links backward: it leaves a page through
+#'   the `to` column.
 #' @return A list with the mutated `edge_list_df` and `all_vertex_universe`.
 #' @keywords internal
 #' @noRd
-.route_leak_sources <- function(
+.drop_leak_sources <- function(
   edge_list_df,
   all_vertex_universe,
-  used_leak_sink,
+  leak_sources,
+  reverse
+) {
+  out_of <- if (reverse) "to" else "from"
+  if (length(leak_sources) > 0 && nrow(edge_list_df) > 0) {
+    leaving <- edge_list_df[[out_of]] %in% leak_sources
+    edge_list_df <- edge_list_df[!leaving, , drop = FALSE]
+  }
+  list(
+    edge_list_df = edge_list_df,
+    all_vertex_universe = setdiff(all_vertex_universe, leak_sources)
+  )
+}
+
+#' Turn the links into leaving pages to the leak sink.
+#'
+#' What such a link passes on reaches the sink and is counted as leaked mass.
+#' @inheritParams .drop_leak_sources
+#' @param reverse The walk enters a page through the `from` column.
+#' @return The mutated `edge_list_df`.
+#' @keywords internal
+#' @noRd
+.route_leak_links <- function(
+  edge_list_df,
   leak_sources,
   leak_sink_name,
   reverse
 ) {
-  if (!used_leak_sink || length(leak_sources) == 0) {
-    return(list(
-      edge_list_df = edge_list_df,
-      all_vertex_universe = all_vertex_universe
-    ))
+  if (length(leak_sources) == 0 || nrow(edge_list_df) == 0) {
+    return(edge_list_df)
   }
   into <- if (reverse) "from" else "to"
-  out_of <- if (reverse) "to" else "from"
-  if (nrow(edge_list_df) > 0) {
-    # With URL cleaning off, a factor may lack the synthetic sink level.
-    destinations <- as.character(edge_list_df[[into]])
-    destinations[destinations %in% leak_sources] <- leak_sink_name
-    edge_list_df[[into]] <- destinations
-    leaving <- edge_list_df[[out_of]] %in% leak_sources
-    edge_list_df <- edge_list_df[!leaving, , drop = FALSE]
-  }
-  all_vertex_universe <- setdiff(all_vertex_universe, leak_sources)
-  list(edge_list_df = edge_list_df, all_vertex_universe = all_vertex_universe)
+  # With URL cleaning off, a factor may lack the synthetic sink level.
+  destinations <- as.character(edge_list_df[[into]])
+  destinations[destinations %in% leak_sources] <- leak_sink_name
+  edge_list_df[[into]] <- destinations
+  edge_list_df
 }

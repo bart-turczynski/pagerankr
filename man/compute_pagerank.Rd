@@ -8,7 +8,7 @@ compute_pagerank(
   edge_list_df,
   vertices_df = NULL,
   damping = 0.85,
-  algo = c("prpack", "arpack"),
+  algo = c("auto", "prpack", "arpack"),
   eps = NULL,
   niter = NULL,
   from_col = "from",
@@ -46,17 +46,15 @@ present in \code{edge_list_df} (after NA removal from edges) are used.
 The column name is specified by \code{vertex_col_name}.}
 
 \item{damping}{The damping factor for PageRank. A single number in \verb{[0, 1]},
-default \code{0.85}. \code{NA}, \code{NaN} and the infinities are rejected.}
+default \code{0.85}. \code{NA}, \code{NaN} and the infinities are rejected, and so is \code{1}
+unless \code{algo} is \code{"arpack"}.}
 
-\item{algo}{Solver back-end passed to \code{igraph::page_rank()}. Either
-\code{"prpack"} (default; a fast, exact direct solver with no tunable
-convergence controls) or \code{"arpack"} (an iterative eigensolver that honors
-\code{eps} / \code{niter} and reports its iteration count). Supplying \code{eps} or
-\code{niter} while leaving \code{algo} at its default transparently switches to
-\code{"arpack"}, since PRPACK ignores those controls. See \link{pagerank_convergence}
-for the trade-offs. When ARPACK finds no valid scores, which happens on
-some very small graphs and long chains of pages, the call stops with an
-error.}
+\item{algo}{The solver. \code{"auto"} (default) takes the one that suits the size
+of the graph and the damping. \code{"prpack"} and \code{"arpack"} name one of
+igraph's. On a large graph \code{"prpack"} can run forever, without a message
+and without a way to interrupt it, all the more with a damping near 1.
+Only \code{"arpack"} honors \code{eps} and \code{niter}, so naming either one switches to
+it. See \link{pagerank_convergence} for all three.}
 
 \item{eps}{Optional convergence tolerance (L1, the ARPACK \code{options$tol}).
 When supplied, the solver switches to \code{"arpack"} and iterates until the
@@ -95,7 +93,10 @@ random surfer model. If \code{NULL} (default), all edges have equal weight
 \item{weight_validation}{How invalid edge weights are handled when
 \code{weight_col} is supplied: \code{"error"} (default), \code{"warning"}, or \code{"none"}.
 Validation covers negative and non-finite values plus sources whose
-outgoing weights are all zero. See \code{\link[=validate_edge_weights]{validate_edge_weights()}}.}
+outgoing weights are all zero. With \code{reverse = TRUE}, the source of a link
+is the page in its \code{to} column. \code{\link[=pagerank]{pagerank()}} checks each link it scores
+before it combines repeated ones, and none of the links it adds itself.
+See \code{\link[=validate_edge_weights]{validate_edge_weights()}}.}
 
 \item{weight_expected_total}{Optional expected per-source weight total.
 Leave \code{NULL} (default) for ordinary raw edge weights. Set to \code{1} when

@@ -50,7 +50,11 @@ its new form.}
 \value{
 A data frame with the same columns as \code{edge_list_df}, but with
 URLs replaced by their final redirect destinations, duplicate edges
-removed, and self-loops handled according to \code{self_loops}.
+removed, and self-loops handled according to \code{self_loops}. Of several links
+between the same two pages the first row stays, with its own weight and
+other columns. \code{\link[=pagerank]{pagerank()}} takes a followed link first, then the highest
+weight. For the same choice here, sort the links before, as in the last
+example.
 }
 \description{
 Applies redirect rules to an edge list and returns the resolved
@@ -78,6 +82,13 @@ new_redirects <- data.frame(
   from = "D", to = "B_final"
 )
 after <- resolve_links(edges, new_redirects, clean_urls = FALSE)
+
+# Keep the link that pagerank() counts: followed, then the highest weight
+twice <- data.frame(
+  from = "A", to = c("B", "B"), nofollow = c(TRUE, FALSE), weight = c(1, 9)
+)
+twice <- twice[order(twice$nofollow, -twice$weight), ]
+resolve_links(twice, clean_urls = FALSE)
 }
 \seealso{
 Other edge-list resolvers:

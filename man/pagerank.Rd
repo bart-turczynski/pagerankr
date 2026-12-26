@@ -29,7 +29,7 @@ pagerank(
   robots_blocked_action = c("show", "vanish"),
   prior_rules = NULL,
   damping = 0.85,
-  algo = c("prpack", "arpack"),
+  algo = c("auto", "prpack", "arpack"),
   eps = NULL,
   niter = NULL,
   ...,
@@ -211,7 +211,8 @@ otherwise.}
 \item{damping}{The PageRank damping factor \eqn{\alpha} (the random surfer's
 continue probability; the teleport probability is \eqn{1 - \alpha}). A
 single number in \verb{[0, 1]}, default \code{0.85} — the field convention from Brin
-& Page. Forwarded to \code{\link[=compute_pagerank]{compute_pagerank()}} and on to \code{igraph::page_rank()}.
+& Page. \code{1} needs \code{algo = "arpack"}. Forwarded to \code{\link[=compute_pagerank]{compute_pagerank()}} and
+on to \code{igraph::page_rank()}.
 Higher values weight the link structure more heavily but converge more
 slowly: a power-iteration solve needs roughly
 \eqn{\log_{10}(\tau) / \log_{10}(\alpha)} iterations to reach residual
@@ -220,8 +221,10 @@ count (raise \code{niter} accordingly when using the ARPACK solver). See the
 "Damping factor" section in Details for guidance on choosing it, and
 \code{\link[=damping_sensitivity]{damping_sensitivity()}} to sweep a range of values.}
 
-\item{algo}{The solver: \code{"prpack"} (default) is exact and fast, \code{"arpack"}
-iterates. See the "Convergence controls" section below.}
+\item{algo}{The solver. \code{"auto"} (default) takes the one that suits the size
+of the graph and the damping. Naming \code{"prpack"} is a risk on a large
+graph: it can run forever, and you can't interrupt it. See the "Convergence
+controls" section below.}
 
 \item{eps, niter}{Tolerance and largest number of iterations of the ARPACK
 solver. Naming either one, here or in a preset, switches to that solver
@@ -275,8 +278,8 @@ sink, so its \code{wasted_mass} is \code{0}.}
 }
 \code{page_state} is the page's \emph{health} state; the \code{node_status} column
 returned by \code{\link[=simulate_changes]{simulate_changes()}} is a distinct axis — a node's \emph{role in a
-before/after comparison} (\code{normal} / \code{new-target} / \code{removed-dead}) — not a
-second name for the same thing.
+before/after comparison} (\code{normal} / \code{new-target} / \code{gone} /
+\code{removed-dead}) — not a second name for the same thing.
 
 The data frame additionally carries a \code{"transition_audit"} attribute (a
 \link{transition_audit} object) recording how the transition graph was built:
@@ -333,22 +336,31 @@ how much the ranking on \emph{your} graph actually moves.
 
 \subsection{Convergence controls}{
 
-\code{igraph::page_rank()} is called through one of two solver back-ends, selected
-with \code{algo}:
+\code{algo} selects the solver:
 \describe{
-\item{\code{"prpack"}}{(default) A fast, exact direct solver. It has \strong{no}
-tunable tolerance or iteration cap, and reports no iteration count.}
+\item{\code{"auto"}}{(default) \code{"prpack"} where it is sure to finish, and
+\code{"arpack"} on larger graphs: above 9,000 pages at a damping of 0.85,
+1,000 at 0.95 and 160 at 0.98. Each answer of \code{"arpack"} is checked.
+Where it is not close enough, pagerankr goes on from there step by
+step, and the solver is reported as \code{"power"}. All scores together are
+off by 1e-10 at most, as with \code{"prpack"}. A graph that needs more than
+10,000 steps stops with an error.}
+\item{\code{"prpack"}}{igraph's fast solver. It has \strong{no} tolerance or
+iteration cap to set, and reports no iteration count. \strong{On a large graph
+it can run forever}, without a message, and Ctrl-C does not stop it.
+That was seen from 162,000 pages at a damping of 0.85, and from 1,400
+at 0.99.}
 \item{\code{"arpack"}}{An iterative eigensolver that honors \code{eps} (the L1
 tolerance) and \code{niter} (the maximum iterations), and reports how many
-iterations it used. When it finds no valid scores, which happens on some
-very small graphs and long chains of pages, the call stops with an
-error.}
+iterations it used. When you name it and it finds no valid scores, which
+happens on some very small graphs and long chains of pages, the call
+stops with an error.}
 }
 
 Modern \code{igraph} (2.x) removed the legacy \code{page_rank()} \code{eps} / \code{niter}
 arguments; this package re-exposes them as friendly aliases for the ARPACK
-\code{options$tol} / \code{options$maxiter} controls. Because PRPACK ignores them,
-supplying either \code{eps} or \code{niter} transparently switches \code{algo} to
+\code{options$tol} / \code{options$maxiter} controls. Because the other solvers ignore
+them, supplying either \code{eps} or \code{niter} transparently switches \code{algo} to
 \code{"arpack"}. As a rule of thumb a power-iteration solve needs about
 \code{log10(eps) / log10(damping)} iterations, so raise \code{niter} when you push
 \code{damping} toward 1.
@@ -400,9 +412,18 @@ Cleaning rewrites some normal addresses, such as \verb{/s?q=a+b}, so if no row
 has the exact name, a row with the page's normal address and all its
 parameters is its own. Other spellings, such as \verb{/x?utm_source=a}, \verb{/x#top}
 or \verb{https://EXAMPLE.com/x} for \verb{/x}, count only when the page has no row of
-its own. If several rows count, the worst one applies. An own row with a
-blank indexability status keeps its page \code{live}; a row without a status code
-is skipped. With \code{clean_urls = FALSE} only the exact spelling matches.
+its own. The same holds for the \code{from} column of \code{redirects_df} and
+\code{canonicals_df}: a redirect recorded for \verb{/x?utm_source=a} counts for \verb{/x}
+only when nothing shows how \verb{/x} itself answers. A row of its own in either
+table shows it, even one from the page to itself or without a target. So
+does a link from the page, a status code outside 300 to 399, and an
+indexability status that is blank, noindex or canonicalized. A redirect for
+\verb{https://EXAMPLE.com/x} does count, since that is the address of \verb{/x}.
+
+If several status or indexability rows count, the worst one applies. An own
+row with a blank indexability status keeps its page \code{live}; a row without a
+status code is skipped. With \code{clean_urls = FALSE} only the exact spelling
+matches.
 }
 
 \subsection{HTTP response status}{

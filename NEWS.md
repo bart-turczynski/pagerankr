@@ -4,6 +4,7 @@
 
 * pagerankr now requires R >= 4.1.0 (was R >= 4.0.0), as `pslr`, which it needs through `rurl`, does (`SEOR-wurguiqa`).
 * pagerankr now requires rurl >= 3.1.0 (was >= 3.0.1).
+* pagerankr now requires igraph >= 2.1.0. With an older one it didn't load (#84).
 * `duplicate_edge_policy = "aggregate"` now stops with an error in `pagerank()`, `hits()` and `salsa()`. Use `"count_instances"` with weights and `"collapse"` without (#50).
 * An argument that no function takes, such as `dampng`, now stops the call and suggests the closest name. It used to give an empty table or a missing grid model (#51).
 * Domain and host filters now stop on a value they can't use, such as `"*.example.com"` or `"co.uk"`, and suggest a fix. The value was dropped, sometimes with the whole filter (#40).
@@ -28,9 +29,11 @@
 * `uniform_share` replaces `alpha` in `align_prior_to_vertices()` and `ga4_entrance_teleport()`, and `prior_uniform_share` replaces `prior_alpha` in `compute_pagerank()`. The old names stop with an error (#55).
 * `exponent` replaces `alpha` in `transform_weights()` and `transform_edge_weights()`. The old name stops with an error (#55).
 * The transition audit renames two fields of `config`: `prior_alpha` to `prior_uniform_share`, and `position_alpha` under `position` to `position_exponent` (#55).
+* `damping = 1` now stops with an error unless `algo` is `"arpack"`. It gave `NaN` for every page, or never came back (#73).
 * With rurl 4.0.0, URLs with a backslash or with `+` in the query get other default names: `?q=a+b` was `?q=a%2Bb`. Compare only scores made with one rurl version (#67).
 * With rurl 4.0.0, `rurl_params` changes more names. `host_encoding = "keep"` gives `münchen.de` in punycode, and `path_encoding = "decode"` leaves `%2F`, `%25` and `%20` escaped (#67).
 * With rurl 4.0.0, `scheme_relative_handling = "keep"` leaves `//example.com/a` and `url_standard = "rfc3986"` leaves URLs outside ASCII as written. `www_handling = "strip"` keeps `www.gov.uk` (#67).
+* A redirect or canonical for `/?utm_source=mail` no longer counts for `/` when the crawl shows how `/` itself answers. Such live pages left the results, and their targets got the score (#80).
 
 ## New features
 
@@ -53,6 +56,30 @@
 
 ## Bug fixes
 
+* `out_of_scope = "leak"` in `fold_rules()` now leaks each link into a page that redirects out of the crawl, and `"keep"`, as in `preset = "raw"`, follows redirects between crawled pages (#74).
+* With `clean_urls = FALSE`, a blank cell in links, redirects or canonicals is now a missing one. It counted as a page without a name, which took a share of the score (#75).
+* A CSV file that can't be read whole now stops with the line at fault: text that isn't UTF-8, a stray quotation mark, a row too long or short. Rows went missing (#75).
+* `simulate_changes()` now models the removal of a page with a canonical or redirect, and warns about links it can't add or find. Those changes did nothing, without a word (#77).
+* In `simulate_changes()`, `node_status` is `"gone"` for a page that only the baseline has, such as a retired one. It was `"normal"` (#77).
+* `export_graph()` keeps missing values missing in every format, writes UTF-8 in any locale, and names the pages in Pajek files. DOT files hold full scores, `node_attrs` and `edge_attrs` (#82).
+* `export_graph()` stops when `node_attrs` or `edge_attrs` names a column that isn't there. It was left out without a word (#82).
+* `export_graph()` leaves out links with a missing end instead of stopping, and returns the paths of both files for `"edgelist"` (#82).
+* The PageRank Explorer opens its score table with rank 1, keeps your data when an upload can't be read, and applies the Layout choice to the interactive graph (#82).
+* The Screaming Frog import now reads status codes such as `200.0`. It ignored them, so redirects and dead pages were lost (#79).
+* The Screaming Frog import warns about cells of `Status Code` and `Follow` that it can't read, such as `FALSCH`, and `print()` counts them. Such nofollow links counted as followed (#79).
+* Screaming Frog imports hold the text of the Segments columns instead of `NA`, and an export without links or rows no longer stops with an R error (#79).
+* `sf_container_from_path()` and `sf_region_from_path()` now understand a class name with a bracket or a slash, which gave a wrong container or region (#79).
+* A missing or negative weight now stops `pagerank()` under every `duplicate_edge_policy`. It counted as 0 under `"count_instances"`, and a duplicate link could hide it under `"collapse"` (#76).
+* Weights and counts of the class `integer64`, as from `data.table` or `bigrquery`, now score like other numbers. They gave `NaN`. `aggregate_edges()` keeps dates (#76).
+* Weights are checked per page that the walk leaves, so also in `cheirank()`. `weight_expected_total` no longer stops on the links that `pagerank()` adds for noindex pages (#76).
+* A page that only `prior_df` names is now dead or noindex like any other page. A backlink target that answers 404 took a share of the score (#81).
+* When every page is noindex, blocked or dead, the walk starts on those pages. A part of the start went to the sink, so scores came out too low (#81).
+* The masses in the transition audit no longer depend on `vids`, and numbers in `vids` count pages only (#81).
+* A prior or seeds that match no page now give a warning also with `verbose = FALSE` (#81).
+* `ga4_entrance_teleport()`, `seed_prior()`, `trustrank()` and the topic functions stop at a count or weight they can't read, such as `"12,400"`. It was dropped. Factors are read by their labels (#78).
+* `ga4_page_transitions()` stops when a session's timestamps are missing or can't be read. It made up an order. Numbers stored as text now sort as numbers (#78).
+* `ga4_page_transitions()` warns with the number of page views it leaves out because they have no user or session ID. A blank ID now counts as missing (#78).
+* `pagerank()` could run forever on sites from about 160,000 pages, or 1,400 with `damping = 0.99`, ignoring Ctrl-C. The new default `algo = "auto"` never does; `"prpack"` still can (#73).
 * A `redirects_df` without its two named columns now stops `pagerank()`, `hits()`, `salsa()`, `resolve_links()` and `build_fold_map()`, naming the columns found. The redirects were ignored without a word (#52).
 * `pagerank()` now warns, with row counts, about regions in `placement_col` other than the five known ones, when `link_weights()` reads that column (#52).
 * A text `nofollow_col` now stops with an error that asks for TRUE/FALSE or 0/1 (#52).

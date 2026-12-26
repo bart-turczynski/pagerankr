@@ -756,18 +756,11 @@ test_that("damping near and at one is checked separately", {
   expect_lt(attr(res, "convergence")$residual, oracle_residual_tol)
 
   # d = 1 on a strongly connected graph: ARPACK finds the stationary
-  # distribution; PRPACK returns NaN, which the diagnostic must not pass.
+  # distribution. The other solvers are refused (test-pagerank-solver.R).
   cyc <- data.frame(from = c("A", "B", "C", "A"), to = c("B", "C", "A", "C"))
   ar <- compute_pagerank(cyc, damping = 1, algo = "arpack")
   expect_equal(ar$pagerank, c(0.4, 0.2, 0.4), tolerance = 1e-9)
   expect_true(attr(ar, "convergence")$tol_met)
-  expect_warning(
-    pr <- compute_pagerank(cyc, damping = 1),
-    "Damping factor is 1"
-  )
-  expect_true(all(is.nan(pr$pagerank)))
-  expect_true(is.na(attr(pr, "convergence")$residual))
-  expect_false(attr(pr, "convergence")$tol_met)
 })
 
 describe("an ARPACK answer that is no probability vector", {

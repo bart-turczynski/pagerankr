@@ -290,8 +290,7 @@ topic_sensitive_pagerank <- function(edge_list_df,
 
 #' Count the seeds of a topic that are not in the graph.
 #'
-#' Each spelling the caller listed counts once. A page that leaves the graph
-#' through the leak sink is not in it.
+#' Each spelling the caller listed counts once.
 #' @param url The seeds as given.
 #' @param report What `.report_prior_match()` told, one page per seed;
 #'   `NULL` when there was no graph to score.
@@ -303,7 +302,7 @@ topic_sensitive_pagerank <- function(edge_list_df,
   if (!isTRUE(report$has_weight)) {
     return(NULL)
   }
-  found <- report$in_graph & !(report$page %in% .leak_sink)
+  found <- report$in_graph
   c(missing = length(unique(url[!found])), given = length(unique(url)))
 }
 
