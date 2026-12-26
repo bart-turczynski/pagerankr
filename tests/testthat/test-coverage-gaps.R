@@ -386,12 +386,11 @@ describe("aggregate_edges input validation", {
 })
 
 describe("audit_redirects defensive branches", {
-  it(".audit_orphans returns NULL for an empty edge list", {
-    audit <- audit_redirects(
-      data.frame(from = "A", to = "B"),
-      edge_list_df = data.frame(from = character(0), to = character(0))
-    )
-    expect_null(audit$orphaned_redirects)
+  it("distinguishes an empty link table from an omitted one", {
+    rules <- data.frame(from = c("A", "B"), to = c("B", "C"))
+    audit <- audit_redirects(rules, edge_list_df = rules[0, ])
+    expect_identical(audit$orphaned_redirects, rules)
+    expect_null(audit_redirects(rules)$orphaned_redirects)
   })
 })
 

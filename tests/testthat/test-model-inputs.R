@@ -101,14 +101,13 @@ test_that("a sink edge alone does not keep an isolate", {
   expect_setequal(out$node_name, c("A", "B"))
 })
 
-test_that("fold flags count moved endpoints and empty links leave orphans", {
+test_that("fold flags count moved endpoints", {
   e <- data.frame(from = "A", to = "B")
   r <- data.frame(from = "X", to = "B")
   pr <- pagerank(e, redirects_df = r, canonicals_df = r, clean_urls = FALSE)
   config <- attr(pr, "transition_audit")$config
   expect_false(config$has_redirects)
   expect_false(config$has_canonicals)
-  expect_equal(audit_redirects(r, e[0, ])$orphaned_redirects, r)
 })
 
 test_that("agreement follows both signals and mixed loops show every hop", {
