@@ -109,13 +109,3 @@ describe("seeds that match no page", {
     )
   })
 })
-
-describe("a weight column of seeds that isn't numeric", {
-  it("is an error", {
-    seeds <- data.frame(url = c("A", "B"), weight = c("1", "many"))
-    expect_error(seed_prior(seeds), "`weight` of .* must be numeric")
-    expect_error(
-      trustrank(ring, seeds, clean_urls = FALSE), "must be numeric"
-    )
-  })
-})

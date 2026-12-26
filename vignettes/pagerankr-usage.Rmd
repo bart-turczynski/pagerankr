@@ -872,10 +872,26 @@ print(prior)
 
 ### End-to-end example
 
-Combine all three steps: raw events → transition counts → smoothing → PageRank.
+Combine all the steps: raw events → one address for each page → transition
+counts → smoothing → PageRank.
+
+GA4 records addresses with their tracking parameters, so one page can have many.
+`smooth_transitions()` matches pages by their address as it is written. Clean
+the addresses of both tables first, so that every visit counts for its page.
 
 ```{r ga4_end_to_end}
-# 1. Extract transitions from synthetic events
+# The same events and links, with addresses as GA4 records them: both visitors
+# came through an ad
+site <- "https://www.example.test"
+events$page_location <- paste0(
+  site, events$page_location, c("?gclid=a1", "", "", "?gclid=b2", "")
+)
+structural$from <- paste0(site, structural$from)
+structural$to   <- paste0(site, structural$to)
+
+# 1. Give each page one address, then count transitions
+events     <- clean_url_columns(events, "page_location")
+structural <- clean_url_columns(structural)
 trans <- ga4_page_transitions(
   events,
   user_id_col    = "user_pseudo_id",
@@ -894,13 +910,19 @@ sm <- smooth_transitions(
 )
 
 # 3. Run PageRank using smoothed probabilities as edge weights
-pr <- pagerank(sm, weight_col = "prob", clean_urls = FALSE)
+pr <- pagerank(
+  sm,
+  weight_col            = "prob",
+  duplicate_edge_policy = "count_instances"
+)
 print(pr)
 ```
 
-`clean_urls = FALSE` is used throughout because the synthetic URLs are
-already normalized; set it to `TRUE` when feeding real GA4 `page_location`
-values that may contain query strings or fragments.
+`duplicate_edge_policy = "count_instances"` keeps every visit. When
+`pagerank()` cleans addresses or follows redirects, several rows can become one
+link, and this setting adds up their weights. The default keeps only the highest
+one. You need it too when you pass the counts of `ga4_page_transitions()`
+straight to `pagerank()`, with `weight_col = "n"`.
 
 ## Function Reference
 

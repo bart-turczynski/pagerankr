@@ -20,7 +20,7 @@ ga4_entrance_teleport(
 \item{entrances_df}{A data frame with one row per (landing page, entrance
 count) observation, e.g. a GA4 "Landing page" report. Multiple rows for the
 same URL are summed (entrances are additive raw counts). Rows with a
-missing URL or a missing / negative count are dropped.}
+missing URL or a missing, blank or negative count are dropped.}
 
 \item{url_col}{Name of the landing-page URL column in \code{entrances_df}.
 Default \code{"url"}.}
@@ -30,7 +30,9 @@ Default \code{"url"}.}
 must be an additive raw count} (session starts / entrances), never a rate,
 share, or computed score — folding two URLs onto one representative is a
 meaningful sum. This mirrors the TIPR additive-count contract in
-\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}}.}
+\code{\link[=align_prior_to_vertices]{align_prior_to_vertices()}}. Counts stored as text or as a factor are read
+as numbers. One that can't be, such as \code{"12,400"}, stops with an error,
+because a comma can mark thousands or decimals.}
 
 \item{vertex_names}{Optional character vector of the graph's vertex names, in
 graph order (e.g. \code{igraph::V(graph)$name}). When supplied, the adapter

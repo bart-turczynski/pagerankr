@@ -51,6 +51,15 @@
 #'   back to its structural prior (when one exists).
 #' - **Otherwise**: \eqn{\lambda_i = n_i / (n_i + k)} (or `lambda_fn(n_i)`).
 #'
+#' ## One address for each page
+#'
+#' Pages are matched by their address as it is written, so `/?gclid=1` and `/`
+#' count as two pages: the visits of the first are not set against the links of
+#' the second. Clean the addresses of both inputs first with
+#' [clean_url_columns()], and those of GA4 events before you count them. In
+#' [pagerank()], set `duplicate_edge_policy = "count_instances"`, so that rows
+#' which its cleaning or a redirect turns into one link are added up.
+#'
 #' ## Edge universe
 #'
 #' The output covers the **union** of empirical and structural out-edges per
@@ -154,8 +163,11 @@
 #' # A->C keeps a non-zero probability despite never being observed.
 #'
 #' # Feed to pagerank() as a smoothed behavioral transition model:
-#' # pagerank(smoothed, weight_col = "transition_probability",
-#' #          clean_urls = FALSE)
+#' pagerank(
+#'   smoothed,
+#'   weight_col = "transition_probability",
+#'   duplicate_edge_policy = "count_instances", clean_urls = FALSE
+#' )
 smooth_transitions <- function(empirical_df,
                                structural_df,
                                k = 5,

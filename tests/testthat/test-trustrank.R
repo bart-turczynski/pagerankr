@@ -332,3 +332,47 @@ test_that("empty, factor and non-ASCII seeds align by name", {
     expect_walk(res, "pagerank", want)
   }
 })
+
+describe("a seed table with weights that aren't stored as numbers", {
+  edges <- data.frame(from = c("/a", "/b", "/c"), to = c("/b", "/c", "/a"))
+  seeds <- function(weight) data.frame(url = c("/a", "/b"), weight = weight)
+
+  it("stops at a filled weight that can't be read, and names it", {
+    needed <- "`seeds`: column 'weight' has \"1,200\", which is not a number"
+    for (weight in list(c("300", "1,200"), factor(c("300", "1,200")))) {
+      table <- seeds(weight)
+      expect_error(seed_prior(table), needed, fixed = TRUE)
+      expect_error(
+        trustrank(edges, table, clean_urls = FALSE), needed,
+        fixed = TRUE
+      )
+      expect_error(
+        topic_feeder_pagerank(edges, table, clean_urls = FALSE), needed,
+        fixed = TRUE
+      )
+      expect_error(
+        topic_sensitive_pagerank(
+          edges, list(shoes = "/c", boots = table), clean_urls = FALSE
+        ),
+        "Topic 'boots': column 'weight' has \"1,200\"",
+        fixed = TRUE
+      )
+    }
+    expect_error(
+      seed_prior(
+        data.frame(page = "/a", trust = "high"),
+        seed_url_col = "page", seed_weight_col = "trust"
+      ),
+      "column 'trust' has \"high\"",
+      fixed = TRUE
+    )
+  })
+
+  it("reads text, and a factor by its labels", {
+    # The codes of this factor are 2 and 1.
+    for (weight in list(c("300", "20"), factor(c("300", "20")))) {
+      expect_identical(seed_prior(seeds(weight)), seeds(c(300, 20)))
+    }
+    expect_identical(seed_prior(seeds(c("300", "")))$weight, c(300, NA))
+  })
+})

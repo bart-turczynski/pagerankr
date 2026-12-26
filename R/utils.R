@@ -41,20 +41,32 @@
   if (!inherits(x, "integer64")) {
     return(x)
   }
-  halves <- matrix(
-    readBin(
-      writeBin(as.vector(unclass(x)), raw()), "integer",
-      n = 2L * length(x), size = 4L
-    ),
+  half <- .int64_halves(x)
+  half[2L, ] * 2^32 + half[1L, ]
+}
+
+#' The lower and upper 32 bits of the numbers in an `integer64` column.
+#'
+#' Such a column, from bit64, keeps 64-bit integers in the bytes of doubles.
+#' Where bit64 isn't loaded, as with a table read back from a file, R takes them
+#' for tiny numbers and a missing one for zero. So this reads the bytes.
+#' @return A matrix with a column per value: the lower half, from 0 up, and the
+#'   upper half, with the sign. The number is `upper * 2^32 + lower`, as a
+#'   double exact up to 2^53. The microseconds of `event_timestamp` reach that
+#'   in the year 2255.
+#' @keywords internal
+#' @noRd
+.int64_halves <- function(x) {
+  bytes <- writeBin(as.vector(unclass(x)), raw(), endian = "little")
+  half <- matrix(
+    as.numeric(readBin(bytes, "integer", 2L * length(x), endian = "little")),
     nrow = 2L
   )
-  if (.Platform$endian == "big") halves <- halves[2:1, , drop = FALSE]
-  # R reads the lowest 32-bit integer as NA.
-  low <- ifelse(is.na(halves[1L, ]), -2^31, halves[1L, ])
-  high <- ifelse(is.na(halves[2L, ]), -2^31, halves[2L, ])
-  value <- high * 2^32 + low + ifelse(low < 0, 2^32, 0)
-  value[value == -2^63] <- NA
-  value
+  # What R shows as a missing integer is -2^31 among the halves.
+  half[is.na(half)] <- -2^31
+  half[1L, ] <- half[1L, ] %% 2^32
+  half[, half[1L, ] == 0 & half[2L, ] == -2^31] <- NA
+  half
 }
 
 #' Decode the 64-bit integers of a table with `.plain_number()`

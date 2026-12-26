@@ -22,7 +22,8 @@
 #' @param seeds The seed set. Either a character vector of seed URLs (each gets
 #'   equal weight unless `seed_weight` is given), or a data frame with a URL
 #'   column and a numeric weight column (see `seed_url_col` / `seed_weight_col`)
-#'   for unequal emphasis.
+#'   for unequal emphasis. Weights stored as text or as a factor are read as
+#'   numbers. One that can't be, such as `"1,200"`, stops with an error.
 #' @param seed_weight Optional numeric weight for a character-vector `seeds`:
 #'   either one value per seed or a single value recycled to all seeds. Ignored
 #'   when `seeds` is a data frame. Default `NULL` (every seed weight `1`, i.e. a
@@ -72,7 +73,8 @@ seed_prior <- function(seeds,
 
 #' Read a seed set into a `url`/`weight` table, for `seed_prior()` and topics.
 #'
-#' Rows without a URL go before the weights are checked.
+#' A weight that can't be read stops: the seed would be ignored without a word.
+#' Rows without a URL go before the weights are checked for negative ones.
 #' @param topic The topic these seeds belong to, which errors then name, or
 #'   `NULL` for the `seeds` argument of `seed_prior()`.
 #' @inheritParams seed_prior
@@ -95,12 +97,7 @@ seed_prior <- function(seeds,
       )
     }
     urls <- as.character(seeds[[url_col]])
-    wts <- .plain_number(seeds[[weight_col]])
-    if (!is.numeric(wts)) {
-      stop("The column `", weight_col, "` of ", what, " must be numeric.",
-        call. = FALSE
-      )
-    }
+    wts <- .read_numbers(seeds[[weight_col]], what, weight_col)
   } else if (is.character(seeds) || is.factor(seeds)) {
     urls <- as.character(seeds)
     wts <- .resolve_seed_weights(seed_weight, urls)

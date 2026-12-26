@@ -73,7 +73,10 @@
 * A page that only `prior_df` names is now dead or noindex like any other page. A backlink target that answers 404 took a share of the score (#81).
 * When every page is noindex, blocked or dead, the walk starts on those pages. A part of the start went to the sink, so scores came out too low (#81).
 * The masses in the transition audit no longer depend on `vids`, and numbers in `vids` count pages only (#81).
-* A prior or seeds that match no page now give a warning also with `verbose = FALSE`, and seed weights stored as text stop with an error (#81).
+* A prior or seeds that match no page now give a warning also with `verbose = FALSE` (#81).
+* `ga4_entrance_teleport()`, `seed_prior()`, `trustrank()` and the topic functions stop at a count or weight they can't read, such as `"12,400"`. It was dropped. Factors are read by their labels (#78).
+* `ga4_page_transitions()` stops when a session's timestamps are missing or can't be read. It made up an order. Numbers stored as text now sort as numbers (#78).
+* `ga4_page_transitions()` warns with the number of page views it leaves out because they have no user or session ID. A blank ID now counts as missing (#78).
 * `pagerank()` could run forever on sites from about 160,000 pages, or 1,400 with `damping = 0.99`, ignoring Ctrl-C. The new default `algo = "auto"` never does; `"prpack"` still can (#73).
 * A `redirects_df` without its two named columns now stops `pagerank()`, `hits()`, `salsa()`, `resolve_links()` and `build_fold_map()`, naming the columns found. The redirects were ignored without a word (#52).
 * `pagerank()` now warns, with row counts, about regions in `placement_col` other than the five known ones, when `link_weights()` reads that column (#52).

@@ -15,7 +15,8 @@ seed_prior(
 \item{seeds}{The seed set. Either a character vector of seed URLs (each gets
 equal weight unless \code{seed_weight} is given), or a data frame with a URL
 column and a numeric weight column (see \code{seed_url_col} / \code{seed_weight_col})
-for unequal emphasis.}
+for unequal emphasis. Weights stored as text or as a factor are read as
+numbers. One that can't be, such as \code{"1,200"}, stops with an error.}
 
 \item{seed_weight}{Optional numeric weight for a character-vector \code{seeds}:
 either one value per seed or a single value recycled to all seeds. Ignored

@@ -47,7 +47,8 @@ skipped.}
 edge list. Defaults \code{"from"} / \code{"to"} (the \code{\link[=pagerank]{pagerank()}} defaults).}
 
 \item{count_col}{Name of the transition-count column in the returned edge
-list. Default \code{"n"}. Pass this name to \code{pagerank(weight_col = ...)}.}
+list. Default \code{"n"}. Pass this name to \code{pagerank(weight_col = ...)}, with
+\code{duplicate_edge_policy = "count_instances"}.}
 
 \item{drop_self_transitions}{Logical. If \code{TRUE} (default), consecutive page
 views of the \strong{same} page (reloads, SPA re-renders to the same route) are
@@ -66,7 +67,7 @@ columns is returned.
 Builds consecutive-page-view \strong{transition counts} from a
 Google Analytics 4 (GA4) BigQuery event-export data frame. The result is a
 \code{from}/\code{to} edge list with a count column, in the shape that
-\code{\link[=pagerank]{pagerank()}} accepts (pass the count column via \code{weight_col}).
+\code{\link[=pagerank]{pagerank()}} accepts (see \emph{From the counts to pagerank()}).
 
 This function operates entirely on a data frame \strong{you supply} — it does
 \strong{not} query BigQuery and adds no database dependencies. Extract the GA4
@@ -105,12 +106,39 @@ stable and reproducible. Any tie-break column that is absent from
 \code{events_df} is simply skipped, but supplying all of them is strongly
 recommended to guarantee a deterministic order. As a final stabilizer the
 original row order of \code{events_df} is used, so the result never depends on
-the platform's sort implementation.
+the platform's sort implementation. A missing value in a tie-break column
+comes after the others.
+
+All of these columns hold numbers, and \code{event_timestamp} can also hold
+date-times. Text that is all numbers is read as numbers. Other text stops
+with an error, and so does a missing \code{event_timestamp} in a session with
+more than one page view, as the order of its views is then unknown. R's own
+integers end at 2147483647, far below these timestamps, so a 64-bit column
+that is read as integers becomes \code{NA}. The \code{bigrquery} package does so by
+default: download the table with
+\code{bigrquery::bq_table_download(bigint = "integer64")}.
 
 A \emph{session} is identified by the combination of \code{user_id_col} and
 \code{session_id_col} (GA4: \code{user_pseudo_id} and the \code{ga_session_id} event
 parameter). Transitions are only formed \strong{within} a single session;
 consecutive page views that cross a session boundary are never joined.
+Page views whose user or session ID is missing or blank belong to no known
+session. They are left out, and a warning says how many there are.
+}
+
+\section{From the counts to pagerank()}{
+
+Pass the count column as \code{weight_col}, and set
+\code{duplicate_edge_policy = "count_instances"}. GA4 records addresses with
+their tracking parameters, so one page can have many, such as \verb{/?gclid=1}
+and \verb{/?gclid=2}. When \code{\link[=pagerank]{pagerank()}} cleans them, several rows become one
+link: \code{"count_instances"} adds up their counts, while the default keeps
+only the highest one.
+
+What you do with the counts before that, such as \code{\link[=smooth_transitions]{smooth_transitions()}} or
+\code{\link[=transform_weights]{transform_weights()}}, still sees each address as a page of its own. Clean
+the addresses before you count, with
+\code{clean_url_columns(events_df, "page_location")}.
 }
 
 \examples{
@@ -125,8 +153,13 @@ events <- data.frame(
 )
 transitions <- ga4_page_transitions(events)
 transitions
-# Feed to pagerank() as a behavioral transition model:
-# pagerank(transitions, weight_col = "n", clean_urls = FALSE)
+
+# Feed to pagerank() as a behavioral transition model. The counts of
+# addresses that turn out to be one page are added up:
+pagerank(
+  transitions,
+  weight_col = "n", duplicate_edge_policy = "count_instances"
+)
 }
 \seealso{
 \code{\link[=pagerank]{pagerank()}} for consuming the result; \code{\link[=transform_weights]{transform_weights()}} for

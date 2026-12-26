@@ -2,7 +2,7 @@
 #' @description Builds consecutive-page-view **transition counts** from a
 #'   Google Analytics 4 (GA4) BigQuery event-export data frame. The result is a
 #'   `from`/`to` edge list with a count column, in the shape that
-#'   [pagerank()] accepts (pass the count column via `weight_col`).
+#'   [pagerank()] accepts (see *From the counts to pagerank()*).
 #'
 #'   This function operates entirely on a data frame **you supply** — it does
 #'   **not** query BigQuery and adds no database dependencies. Extract the GA4
@@ -38,12 +38,37 @@
 #'   `events_df` is simply skipped, but supplying all of them is strongly
 #'   recommended to guarantee a deterministic order. As a final stabilizer the
 #'   original row order of `events_df` is used, so the result never depends on
-#'   the platform's sort implementation.
+#'   the platform's sort implementation. A missing value in a tie-break column
+#'   comes after the others.
+#'
+#'   All of these columns hold numbers, and `event_timestamp` can also hold
+#'   date-times. Text that is all numbers is read as numbers. Other text stops
+#'   with an error, and so does a missing `event_timestamp` in a session with
+#'   more than one page view, as the order of its views is then unknown. R's own
+#'   integers end at 2147483647, far below these timestamps, so a 64-bit column
+#'   that is read as integers becomes `NA`. The `bigrquery` package does so by
+#'   default: download the table with
+#'   `bigrquery::bq_table_download(bigint = "integer64")`.
 #'
 #'   A *session* is identified by the combination of `user_id_col` and
 #'   `session_id_col` (GA4: `user_pseudo_id` and the `ga_session_id` event
 #'   parameter). Transitions are only formed **within** a single session;
 #'   consecutive page views that cross a session boundary are never joined.
+#'   Page views whose user or session ID is missing or blank belong to no known
+#'   session. They are left out, and a warning says how many there are.
+#'
+#' @section From the counts to pagerank():
+#'   Pass the count column as `weight_col`, and set
+#'   `duplicate_edge_policy = "count_instances"`. GA4 records addresses with
+#'   their tracking parameters, so one page can have many, such as `/?gclid=1`
+#'   and `/?gclid=2`. When [pagerank()] cleans them, several rows become one
+#'   link: `"count_instances"` adds up their counts, while the default keeps
+#'   only the highest one.
+#'
+#'   What you do with the counts before that, such as [smooth_transitions()] or
+#'   [transform_weights()], still sees each address as a page of its own. Clean
+#'   the addresses before you count, with
+#'   `clean_url_columns(events_df, "page_location")`.
 #'
 #' @param events_df A data frame of GA4 export rows, one row per event
 #'   (typically filtered to `page_view` events upstream). Must contain the
@@ -65,7 +90,8 @@
 #' @param from_col,to_col Names of the source/target columns in the returned
 #'   edge list. Defaults `"from"` / `"to"` (the [pagerank()] defaults).
 #' @param count_col Name of the transition-count column in the returned edge
-#'   list. Default `"n"`. Pass this name to `pagerank(weight_col = ...)`.
+#'   list. Default `"n"`. Pass this name to `pagerank(weight_col = ...)`, with
+#'   `duplicate_edge_policy = "count_instances"`.
 #' @param drop_self_transitions Logical. If `TRUE` (default), consecutive page
 #'   views of the **same** page (reloads, SPA re-renders to the same route) are
 #'   dropped before counting. If `FALSE`, self-transitions are kept and counted.
@@ -94,8 +120,13 @@
 #' )
 #' transitions <- ga4_page_transitions(events)
 #' transitions
-#' # Feed to pagerank() as a behavioral transition model:
-#' # pagerank(transitions, weight_col = "n", clean_urls = FALSE)
+#'
+#' # Feed to pagerank() as a behavioral transition model. The counts of
+#' # addresses that turn out to be one page are added up:
+#' pagerank(
+#'   transitions,
+#'   weight_col = "n", duplicate_edge_policy = "count_instances"
+#' )
 ga4_page_transitions <- function(events_df,
                                  user_id_col = "user_pseudo_id",
                                  session_id_col = "ga_session_id",
@@ -254,23 +285,97 @@ ga4_page_transitions <- function(events_df,
 }
 
 #' Apply the deterministic ordering contract and return ordered vectors.
+#'
+#' Leaves out the views without a user or session ID, with a warning.
 #' @noRd
 .ga4_order_events <- function(events_df, user_id_col, session_id_col, page_col,
                               timestamp_col, tie_break_cols) {
   # Order by session identity, then event_timestamp, then the batch tie-break
   # fields in order, then original row order as a final stabilizer.
   page <- as.character(events_df[[page_col]])
-  user <- events_df[[user_id_col]]
-  session <- events_df[[session_id_col]]
+  user <- .ga4_read_id(events_df[[user_id_col]])
+  session <- .ga4_read_id(events_df[[session_id_col]])
+  times <- lapply(c(timestamp_col, tie_break_cols), function(cc) {
+    .read_numbers(
+      events_df[[cc]], "`events_df`", cc,
+      advice = "Turn the column into numbers, or a timestamp into a date-time."
+    )
+  })
 
-  order_keys <- c(
-    list(user, session, events_df[[timestamp_col]]),
-    lapply(tie_break_cols, function(cc) events_df[[cc]]),
-    list(seq_len(nrow(events_df)))
-  )
-  ord <- do.call(.name_order, order_keys)
+  known <- !is.na(user) & !is.na(session)
+  .ga4_warn_unknown_session(known, user_id_col, session_id_col)
+  ord <- which(known)
+  order_keys <- lapply(c(list(user, session), times), function(key) key[ord])
+  ord <- ord[do.call(.name_order, c(order_keys, list(ord)))]
 
-  list(user = user[ord], session = session[ord], page = page[ord])
+  user <- user[ord]
+  session <- session[ord]
+  .ga4_check_timestamps(times[[1L]][ord], user, session, timestamp_col)
+  list(user = user, session = session, page = page[ord])
+}
+
+#' Read an ID column as text or numbers; a blank ID is a missing one.
+#'
+#' A 64-bit ID becomes the text of its two halves, as a double can't tell all of
+#' them apart.
+#' @noRd
+.ga4_read_id <- function(x) {
+  if (inherits(x, "integer64")) {
+    half <- .int64_halves(x)
+    return(ifelse(is.na(half[1L, ]), NA, paste(half[2L, ], half[1L, ])))
+  }
+  if (is.factor(x)) x <- as.character(x)
+  if (is.character(x)) x[.is_blank(x)] <- NA
+  x
+}
+
+#' Say how many views are left out because no session is known for them.
+#' @param known Whether each view has a user and a session ID.
+#' @noRd
+.ga4_warn_unknown_session <- function(known, user_id_col, session_id_col) {
+  if (!all(known)) {
+    n <- format(c(sum(!known), length(known)), big.mark = ",", trim = TRUE)
+    warning(
+      n[1L], " of ", n[2L], " page views have no `", user_id_col, "` or no `",
+      session_id_col, "` and are left out: their session is unknown.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
+#' Stop when a session has views whose place in it is unknown.
+#'
+#' Sorting puts them last, which would make up an order. A view that is alone in
+#' its session needs no time.
+#' @param time,user,session Of the sorted views.
+#' @noRd
+.ga4_check_timestamps <- function(time, user, session, timestamp_col) {
+  if (length(time) < 2L) {
+    return(invisible(NULL))
+  }
+  joined <- .ga4_same_session(user, session)
+  ordered <- c(FALSE, joined) | c(joined, FALSE)
+  missing <- is.na(time) & ordered
+  if (any(missing)) {
+    n <- format(c(sum(missing), sum(ordered)), big.mark = ",", trim = TRUE)
+    stop(
+      "`events_df`: column '", timestamp_col, "' is missing for ", n[1L],
+      " of the ", n[2L], " page views in sessions with more than one, so ",
+      "their order is unknown. A 64-bit column that is read as R integers ",
+      "becomes NA. With bigrquery, download it with ",
+      "`bigint = \"integer64\"`.",
+      call. = FALSE
+    )
+  }
+  invisible(NULL)
+}
+
+#' Whether each sorted view but the first is in the session of the one before.
+#' @noRd
+.ga4_same_session <- function(user, session) {
+  n <- length(user)
+  (user[-1L] == user[-n]) & (session[-1L] == session[-n])
 }
 
 #' Build within-session consecutive from/to transition vectors.
@@ -280,10 +385,7 @@ ga4_page_transitions <- function(events_df,
   n <- length(page)
 
   # A transition is valid only between adjacent rows of the SAME session.
-  # Compare each row with its predecessor.
-  same_session <- (user[-1] == user[-n]) & (session[-1] == session[-n])
-  # Guard against NA session identities (treat NA-involving pairs as a break).
-  same_session[is.na(same_session)] <- FALSE
+  same_session <- .ga4_same_session(user, session)
 
   from_vec <- page[-n][same_session]
   to_vec <- page[-1][same_session]
