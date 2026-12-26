@@ -305,7 +305,8 @@ sf_contract <- function() {
       out[[field]] <- as.character(out[[field]])
     }
     if (is.character(out[[field]])) {
-      if (!all(validUTF8(out[[field]]))) {
+      text <- out[[field]]
+      if (!all(validEnc(text)) || any(Encoding(text) == "bytes")) {
         stop("Invalid UTF-8 in column `", field, "`.", call. = FALSE)
       }
       out[[field]] <- trimws(out[[field]])

@@ -117,7 +117,7 @@ build_fold_map <- function(redirects_df = NULL,
 #'     \item{redirects, canonicals}{What `.fold_signal()` made of each. Together
 #'       with `signal` they hold the way of every page, see `.hops_taken()`.}
 #'     \item{joint}{The last pass, as `hops` in `.fold_signal()`: a hop from
-#'       every folded page to its end within one signal. Its loops are those
+#'       each page to the next decision. Its loops are those
 #'       that take both redirects and canonicals.}
 #'   }
 #' @noRd
@@ -146,8 +146,7 @@ build_fold_map <- function(redirects_df = NULL,
   # both signals, and the rule for `loops` settles those too.
   open <- unique(c(redirects$open, canonicals$open, cases$open))
   joint <- start[!start$from %in% open, , drop = FALSE]
-  joint <- .joint_steps(joint, redirects, canonicals)
-  joint <- .settle_loops(joint$from, joint$to, rules$loops, report)
+  joint <- .joint_steps(joint, redirects, canonicals, rules$loops, report)
   if (report && rules$loops == "error") {
     open <- c(open, joint$from[!is.na(joint$loop)])
   }
@@ -170,10 +169,11 @@ build_fold_map <- function(redirects_df = NULL,
 
 # Keep the intermediate pages of a mixed loop. A hop through a page whose
 # own choice differs must still follow the original signal to its end.
-.joint_steps <- function(start, redirects, canonicals) {
+.joint_steps <- function(start, redirects, canonicals, loops, report) {
+  paths <- list(redirect = redirects$hops, canonical = canonicals$hops)
   for (kind in c("redirect", "canonical")) {
-    fold <- if (kind == "redirect") redirects else canonicals
-    hops <- fold$hops[fold$hops$kept, , drop = FALSE]
+    hops <- paths[[kind]]
+    hops <- hops[hops$kept, , drop = FALSE]
     take <- start$signal == kind
     at <- match(start$from[take], hops$from)
     next_page <- hops$to[at]
@@ -184,7 +184,36 @@ build_fold_map <- function(redirects_df = NULL,
     }
     start$to[take] <- next_page
   }
-  start
+  joint <- .settle_loops(start$from, start$to, loops, report = TRUE)
+  joint$signal <- start$signal
+  if (loops == "error" && !all(joint$kept)) {
+    joint$label <- .joint_labels(joint, paths)
+    if (!report) {
+      stop("Redirect cycle detected: ", .loop_paths(joint)[1L], call. = FALSE)
+    }
+  }
+  joint
+}
+
+# Spell out the steps through pages that choose the other signal when they
+# start a chain of their own. Within either signal the path is acyclic.
+.joint_labels <- function(joint, paths) {
+  label <- joint$from
+  for (kind in names(paths)) {
+    at <- which(!joint$kept & joint$signal == kind)
+    hops <- paths[[kind]]
+    next_row <- match(hops$to, hops$from)
+    first <- match(joint$from[at], hops$from)
+    for (i in seq_along(at)) {
+      j <- first[i]
+      row <- at[i]
+      while (hops$to[j] != joint$to[row]) {
+        label[row] <- paste(label[row], hops$to[j], sep = " -> ")
+        j <- next_row[j]
+      }
+    }
+  }
+  label
 }
 
 #' The pages a signal folds, those without a settled target included
@@ -344,6 +373,13 @@ build_fold_map <- function(redirects_df = NULL,
   )
   ends <- is.na(after)
   after[ends] <- first(hops$to[ends])
+  # A mixed loop can be cut midway through an otherwise intact chain.
+  cut <- fold$joint[!fold$joint$kept, , drop = FALSE]
+  if (nrow(cut)) {
+    at <- match(hops$from, cut$from)
+    stop_at <- which(hops$signal == cut$signal[at])
+    after[after %in% stop_at] <- NA_integer_
+  }
   list(hops = hops, after = after, first = first(pages))
 }
 

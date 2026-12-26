@@ -130,3 +130,56 @@ test_that("Screaming Frog keeps required columns and identifies invalid text", {
                       Follow = "True", Anchor = rawToChar(as.raw(255)))
   expect_error(screaming_frog_links(links), "anchor")
 })
+
+test_that("a mixed loop cut ends the path even inside one signal", {
+  r <- data.frame(from = c("A", "B", "X", "Y"), to = c("B", "C", "B", "OUT"))
+  canon <- data.frame(from = "C", to = "A")
+  links <- data.frame(from = c("L", "L", "L", "A", "C"),
+                      to = c("X", "Y", "A", "L", "L"))
+  for (policy in c("break_arrow", "prune_loop")) {
+    rules <- fold_rules(loops = policy, out_of_scope = "keep")
+    fold <- .compose_fold_map(r, canon, rules = .fill_fold_rules(rules))
+    path <- .way_of(fold, "X")
+    at <- path$first
+    expect_identical(path$hops$to[at], "B")
+    ended <- is.na(path$after[at])
+    expect_true(ended)
+    if (ended) {
+      pr <- pagerank(links, r, canon, fold_rules = rules, clean_urls = FALSE)
+      expect_true("X" %in% pr$node_name)
+    }
+  }
+  more <- rbind(canon, data.frame(from = "B", to = "D"))
+  rules <- fold_rules(conflicts = "canonical_wins")
+  expect_error(build_fold_map(r, more, fold_rules = rules), "A -> B -> C -> A")
+})
+
+test_that("the audit follows both signals and counts leaks", {
+  e <- data.frame(from = "L", to = "A")
+  r <- data.frame(from = "A", to = "B")
+  canon <- data.frame(from = "B", to = "C")
+  pr <- suppressMessages(pagerank(e, r, canon, clean_urls = FALSE))
+  config <- attr(pr, "transition_audit")$config
+  expect_true(config$has_redirects)
+  expect_true(config$has_canonicals)
+  leak <- pagerank(
+    e, r, fold_rules = fold_rules(out_of_scope = "leak"), clean_urls = FALSE
+  )
+  expect_true(attr(leak, "transition_audit")$config$has_redirects)
+})
+
+test_that("marked Latin-1 text is readable", {
+  label <- iconv("caf\u00e9", "UTF-8", "latin1")
+  x <- data.frame(Type = "Hyperlink", Source = "A", Destination = "B",
+                  Follow = "True", Anchor = label)
+  expect_equal(sf_read_input(x, "all_outlinks")$anchor, label)
+})
+
+test_that("a dead target of a noindex page was linked before routing", {
+  e <- data.frame(from = c("L", "N", "L"), to = c("N", "M", "K"))
+  idx <- data.frame(url = "N", indexability_status = "noindex")
+  status <- data.frame(url = "M", status_code = 404)
+  pr <- pagerank(e, indexability_df = idx, status_df = status,
+                 clean_urls = FALSE)
+  expect_equal(pr$page_state[pr$node_name == "M"], "response_dead")
+})

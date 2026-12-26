@@ -283,6 +283,7 @@ resolve_redirects <- function(edge_list_df,
 .loop_paths <- function(hops) {
   hops <- hops[!is.na(hops$loop), , drop = FALSE]
   from <- hops$from
+  label <- if (is.null(hops$label)) from else hops$label
   ahead <- match(hops$to, from)
   # Divide the hops by loop once: a search for each loop would take time that
   # grows with the square of their number.
@@ -290,7 +291,7 @@ resolve_redirects <- function(edge_list_df,
     for (i in seq_along(at)[-1L]) {
       at[i] <- ahead[at[i - 1L]]
     }
-    paste(from[c(at, at[1L])], collapse = " -> ")
+    paste(c(label[at], from[at[1L]]), collapse = " -> ")
   }, "", USE.NAMES = FALSE)
 }
 

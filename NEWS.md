@@ -2,6 +2,8 @@
 
 ## Breaking changes
 
+* Give every column in the link table a distinct, nonempty name, including unused columns, before calling `pagerank()`, `hits()` or `salsa()` (#84).
+
 * pagerankr now requires R >= 4.1.0 (was R >= 4.0.0), as `pslr`, which it needs through `rurl`, does (`SEOR-wurguiqa`).
 * pagerankr now requires rurl >= 3.1.0 (was >= 3.0.1).
 * pagerankr now requires igraph >= 2.1.0. With an older one it didn't load (#84).
