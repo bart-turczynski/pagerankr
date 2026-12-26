@@ -59,6 +59,10 @@
 * A CSV file that can't be read whole now stops with the line at fault: text that isn't UTF-8, a stray quotation mark, a row too long or short. Rows went missing (#75).
 * `simulate_changes()` now models the removal of a page with a canonical or redirect, and warns about links it can't add or find. Those changes did nothing, without a word (#77).
 * In `simulate_changes()`, `node_status` is `"gone"` for a page that only the baseline has, such as a retired one. It was `"normal"` (#77).
+* `export_graph()` keeps missing values missing in every format, writes UTF-8 in any locale, and names the pages in Pajek files. DOT files hold full scores, `node_attrs` and `edge_attrs` (#82).
+* `export_graph()` stops when `node_attrs` or `edge_attrs` names a column that isn't there. It was left out without a word (#82).
+* `export_graph()` leaves out links with a missing end instead of stopping, and returns the paths of both files for `"edgelist"` (#82).
+* The PageRank Explorer opens its score table with rank 1, keeps your data when an upload can't be read, and applies the Layout choice to the interactive graph (#82).
 * `duplicate_edge_policy = "count_instances"` now stops on a missing or negative weight, as `"collapse"` does. It counted a missing one as 0, also for links added in `simulate_changes()` (#76).
 * Weights and counts of the class `integer64`, as from `data.table` or `bigrquery`, now score like other numbers. They gave `NaN`. `aggregate_edges()` keeps dates (#76).
 * Weights are checked per page that the walk leaves, so also in `cheirank()`. `weight_expected_total` no longer stops on the links that `pagerank()` adds for noindex pages (#76).

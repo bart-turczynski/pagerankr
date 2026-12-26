@@ -26,6 +26,10 @@ to a static igraph plot if visNetwork is not installed).
 
 Install optional dependencies with:
 \preformatted{install.packages(c("shiny", "DT", "visNetwork"))}
+
+Shiny takes uploads of up to 5 MB per file. For a larger file, raise the
+limit in your R session before you launch the app, here to 200 MB:
+\preformatted{options(shiny.maxRequestSize = 200 * 1024^2)}
 }
 \examples{
 if (interactive()) {

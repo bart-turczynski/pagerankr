@@ -15,6 +15,10 @@
 #' Install optional dependencies with:
 #' \preformatted{install.packages(c("shiny", "DT", "visNetwork"))}
 #'
+#' Shiny takes uploads of up to 5 MB per file. For a larger file, raise the
+#' limit in your R session before you launch the app, here to 200 MB:
+#' \preformatted{options(shiny.maxRequestSize = 200 * 1024^2)}
+#'
 #' @return Called for its side effect (launches the app). Returns invisibly.
 #' @export
 #' @examples

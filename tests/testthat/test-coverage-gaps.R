@@ -417,13 +417,6 @@ describe("export_graph validation and node-attr handling", {
       fixed = TRUE
     )
   })
-
-  it("ignores non-list node_attrs", {
-    tmp <- tempfile(fileext = ".graphml")
-    on.exit(unlink(tmp), add = TRUE)
-    out <- export_graph(pr, edges, file = tmp, node_attrs = "x")
-    expect_true(file.exists(out))
-  })
 })
 
 describe("screaming_frog_bundle count helper", {

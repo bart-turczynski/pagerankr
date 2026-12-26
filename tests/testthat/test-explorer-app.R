@@ -3,7 +3,7 @@
 explorer_csv <- function(df) {
   path <- tempfile(fileext = ".csv")
   utils::write.csv(df, path, row.names = FALSE)
-  list(datapath = path)
+  list(name = "upload.csv", datapath = path)
 }
 
 # Runs `expr` in the app's server with the given files loaded.
@@ -93,6 +93,34 @@ describe("the explorer's graph", {
     )
   })
 
+  it("places the pages as the Layout choice says", {
+    skip_if_not_installed("visNetwork")
+    links <- data.frame(from = "hub", to = c("a", "b", "c"))
+    in_explorer(links, NULL, {
+      shown <- function(layout) {
+        session$setInputs(layout_algo = layout)
+        jsonlite::fromJSON(output$vis_graph)$x
+      }
+      circle <- shown("layout_in_circle")
+      expect_false(circle$options$physics$enabled)
+      # Four pages fill an area of 400 by 400 around the middle.
+      expect_equal(
+        sqrt(circle$nodes$x^2 + circle$nodes$y^2), rep(200, 4),
+        tolerance = 1e-6
+      )
+      # The hub on top, which is where y is lowest, and its links in a row.
+      tree <- shown("layout_as_tree")$nodes
+      is_hub <- tree$id == "hub"
+      expect_equal(tree$y, ifelse(is_hub, -200, 200), tolerance = 1e-6)
+      expect_equal(sort(tree$x[!is_hub]), c(-200, 0, 200), tolerance = 1e-6)
+      expect_type(shown("layout_with_kk")$nodes$x, "double")
+      # The browser places the pages of a force-directed graph.
+      force <- shown("layout_with_fr")
+      expect_true(force$options$physics$enabled)
+      expect_false(any(c("x", "y") %in% names(force$nodes)))
+    })
+  })
+
   it("filters pages by score, down to one without links", {
     skip_if_not_installed("visNetwork")
     links <- data.frame(from = c("a", "b", "c", "hub"), to = "hub")
@@ -177,6 +205,76 @@ describe("the explorer's graph", {
       session$setInputs(edges_file = explorer_csv(crawled_links))
       expect_equal(pr_data(), scores, ignore_attr = TRUE)
       expect_graph_matches_table(graph_obj(), scores)
+    })
+  })
+})
+
+describe("the explorer's score table", {
+  it("opens with rank 1 first", {
+    in_explorer(crawled_links, old_page, {
+      table <- jsonlite::fromJSON(output$pr_table, simplifyVector = FALSE)$x
+      header <- gregexpr("(?<=<th>)[^<]*", table$container, perl = TRUE)
+      headers <- regmatches(table$container, header)[[1]]
+      sorted_by <- table$options$order[[1]]
+      # DataTables counts columns from 0.
+      expect_identical(headers[sorted_by[[1]] + 1], "rank")
+      expect_identical(sorted_by[[2]], "asc")
+    })
+  })
+})
+
+describe("an upload that the explorer can't read", {
+  # The app's messages to its user, which a test session does not show.
+  collect_messages <- function(server_env) {
+    log <- new.env()
+    log$shown <- character()
+    note <- function(ui, ...) log$shown <- c(log$shown, ui)
+    assign("showNotification", note, envir = parent.env(server_env))
+    log
+  }
+  bad_csv <- function(...) {
+    path <- tempfile(fileext = ".csv")
+    writeLines(c(...), path)
+    list(name = "bad.csv", datapath = path)
+  }
+
+  it("shows a message and keeps what was loaded", {
+    in_explorer(crawled_links, old_page, {
+      log <- collect_messages(environment(loaded_links))
+      before <- list(edges_data(), redirects_data(), pr_data(), scored_links())
+      upload <- function(input_id, ...) {
+        file <- stats::setNames(list(bad_csv(...)), input_id)
+        do.call(session$setInputs, file)
+      }
+      # An empty file, then rows with a comma at their end: ones whose first
+      # fields repeat, and ones whose first fields differ.
+      upload("edges_file", character())
+      upload("edges_file", "from,to", "a,b,", "a,c,")
+      upload("edges_file", "from,to", "a,b,", "b,c,")
+      upload("redirects_file", character())
+      upload("redirects_file", "Address,Target", "a,b")
+      upload("pr_file", "node_name,pagerank", "a,0.5,", "a,0.5,")
+      upload("pr_file", "url,pagerank", "a,1")
+      upload("pr_file", "node_name,pagerank", "a,high")
+      expect_length(log$shown, 8L)
+      expect_true(all(
+        startsWith(log$shown, "Couldn't load bad.csv, so nothing has changed: ")
+      ))
+      expect_match(log$shown[2:3], "line 2 has 3 cells and the header 2, and 1")
+      expect_match(
+        log$shown[5], "needs the columns 'from', 'to'. It has 'Address',",
+        fixed = TRUE
+      )
+      expect_match(log$shown[7], "needs the columns 'node_name', 'pagerank'")
+      expect_match(log$shown[8], "'pagerank' must hold numbers")
+      expect_identical(
+        list(edges_data(), redirects_data(), pr_data(), scored_links()), before
+      )
+
+      # The session goes on.
+      session$setInputs(edges_file = explorer_csv(crawled_links[1:2, ]))
+      session$setInputs(compute_btn = 2)
+      expect_identical(log$shown[-(1:8)], "PageRank computed!")
     })
   })
 })

@@ -1,44 +1,60 @@
 #' @title Export PageRank Graph
-#' @description Exports a PageRank result and its edge list as a graph file
-#'   suitable for visualization in external tools (Gephi, yEd, Graphviz, etc.).
-#'   Supports GraphML, GEXF (via GraphML with attributes), DOT, and edge list
-#'   CSV formats.
+#' @description Writes a PageRank result and its links to a file for tools such
+#'   as Gephi, yEd, Graphviz and Pajek: GraphML, DOT, Pajek, or two CSV files.
 #'
-#' @param pagerank_df A data frame with at least \code{node_name} and
-#'   \code{pagerank} columns, as returned by \code{\link{pagerank}}.
-#' @param edge_list_df A data frame of edges with from/to columns, naming the
-#'   pages as \code{pagerank_df} does. See Details.
-#' @param file Character, path to the output file.
-#' @param format Character, output format. One of \code{"graphml"},
-#'   \code{"dot"}, \code{"edgelist"}, or \code{"pajek"}.
+#' @param pagerank_df A data frame with at least `node_name` and `pagerank`
+#'   columns, as returned by [pagerank()].
+#' @param edge_list_df A data frame of links with from/to columns, naming the
+#'   pages as `pagerank_df` does. See Details.
+#' @param file Path of the file to write. `"edgelist"` writes two files instead,
+#'   named after it: `links.csv` gives `links_edges.csv` and `links_nodes.csv`.
+#'   A file that is there already is replaced.
+#' @param format Output format: `"graphml"`, `"dot"`, `"edgelist"` or
+#'   `"pajek"`. See the section on what each one holds.
 #' @param edge_from_col,edge_to_col Names of from/to columns in
-#'   \code{edge_list_df}. Default \code{"from"} and \code{"to"}.
-#' @param pr_url_col Name of the URL column in \code{pagerank_df}. Default
-#'   \code{"node_name"} (matching \code{\link{pagerank}} output).
-#' @param pr_score_col Name of the PageRank score column. Default
-#'   \code{"pagerank"}.
-#' @param node_attrs Optional named list of additional vertex attribute columns
-#'   from \code{pagerank_df} to include (e.g., \code{list(rank = "rank")}).
-#' @param edge_attrs Optional character vector of additional columns from
-#'   \code{edge_list_df} to include as edge attributes (e.g., \code{"weight"}).
+#'   `edge_list_df`. Default `"from"` and `"to"`.
+#' @param pr_url_col Name of the URL column in `pagerank_df`. Default
+#'   `"node_name"` (matching [pagerank()] output).
+#' @param pr_score_col Name of the PageRank score column. Default `"pagerank"`.
+#' @param node_attrs,edge_attrs Optional names of more columns to write, from
+#'   `pagerank_df` for the pages and from `edge_list_df` for the links, as a
+#'   character vector or a list. An element's name is the column's name in the
+#'   file: `list(place = "rank")` writes `rank` as `place`. A column that isn't
+#'   there stops with an error.
 #'
 #' @details
-#' \code{\link{pagerank}} scores pages under their cleaned URLs, after
-#' redirects, so the links as crawled can name pages that have no score. Pass
-#' them through \code{\link{resolve_links}} with the same cleaning and redirect
-#' settings first, as in the last example. A linked URL without a score is
-#' exported with a score of 0 and a warning.
+#' [pagerank()] scores pages under their cleaned URLs, after redirects, so the
+#' links as crawled can name pages that have no score. Pass them through
+#' [resolve_links()] with the same cleaning and redirect settings first, as in
+#' the last example. A linked URL without a score is exported with a score of 0
+#' and a warning. A link with a missing end is left out, as `pagerank()` does.
 #'
 #' If you scored with canonicals, clean the links, redirects and canonicals with
-#' \code{\link{clean_url_columns}} and the same settings. Combine the redirects
-#' and canonicals with \code{\link{build_fold_map}}, and pass the result as
-#' \code{redirects_df} of \code{resolve_links()}, with
-#' \code{clean_urls = FALSE}. If you scored with domain or
-#' host filters, pass the resolved links through
-#' \code{\link{filter_links_by_domain}} with the same values.
+#' [clean_url_columns()] and the same settings. Combine the redirects and
+#' canonicals with [build_fold_map()], and pass the result as `redirects_df` of
+#' `resolve_links()`, with `clean_urls = FALSE`. If you scored with domain or
+#' host filters, pass the resolved links through [filter_links_by_domain()] with
+#' the same values.
 #'
-#' @return The file path (invisibly). Called for its side effect of writing a
-#'   file.
+#' @section What each format holds:
+#' All files are written as UTF-8.
+#'
+#' * `"graphml"`: page names, scores and all the columns you name. A missing
+#'   value is left out of its page or link. `TRUE` and `FALSE` become 1 and 0 in
+#'   a column with missing values, because some readers, igraph among them, take
+#'   a missing one for `FALSE`.
+#' * `"dot"`: the same, as attributes. A page's label shows its rounded score,
+#'   and its width grows with it. A column written as `label` or `width` takes
+#'   the place of these.
+#' * `"edgelist"`: the same, with the links in one CSV file and the pages in the
+#'   other. A missing value is `NA`.
+#' * `"pajek"`: page names and links, but no scores or other page columns. A
+#'   link can have one number, its weight: `edge_attrs = "weight"`, or
+#'   `c(weight = "clicks")` for a column with another name. Other columns are
+#'   left out with a warning. A double quote in a name is written as `&#34;`.
+#'
+#' @return The path of the file written, invisibly. For `"edgelist"`, the paths
+#'   of both files, named `edges` and `nodes`.
 #'
 #' @export
 #' @examples
@@ -84,15 +100,21 @@ export_graph <- function(pagerank_df,
     edge_from_col, edge_to_col, pr_url_col, pr_score_col
   )
 
-  built <- .export_build_graph(
-    pagerank_df, edge_list_df,
-    edge_from_col, edge_to_col, pr_url_col, pr_score_col,
-    node_attrs, edge_attrs
+  edges <- .export_edges(
+    edge_list_df, c(from = edge_from_col, to = edge_to_col), edge_attrs
+  )
+  vertices <- .export_vertices(
+    pagerank_df, c(name = pr_url_col, pagerank = pr_score_col), node_attrs,
+    edges
   )
 
-  .export_write(built, file, format)
-
-  invisible(file)
+  writer <- switch(format,
+    graphml = .write_graphml,
+    dot = .write_dot,
+    edgelist = .write_edgelist_csv,
+    pajek = .write_pajek
+  )
+  invisible(writer(edges, vertices, file))
 }
 
 
@@ -131,83 +153,110 @@ export_graph <- function(pagerank_df,
 }
 
 
-#' Build the igraph object plus edge/vertex data frames for export
+#' The links to export: `from`, `to` and the columns asked for
 #' @noRd
-.export_build_graph <- function(pagerank_df, edge_list_df,
-                                edge_from_col, edge_to_col,
-                                pr_url_col, pr_score_col,
-                                node_attrs, edge_attrs) {
-  edges_for_graph <- data.frame(
-    from = as.character(edge_list_df[[edge_from_col]]),
-    to = as.character(edge_list_df[[edge_to_col]])
+.export_edges <- function(edge_list_df, standard, edge_attrs) {
+  edges <- .export_columns(
+    edge_list_df, "edge_list_df", standard, edge_attrs, "edge_attrs"
   )
-  edges_for_graph <- .export_add_edge_attrs(
-    edges_for_graph, edge_list_df, edge_attrs
-  )
-
-  vertices <- data.frame(name = as.character(pagerank_df[[pr_url_col]]))
-  vertices$pagerank <- pagerank_df[[pr_score_col]]
-  vertices <- .export_add_node_attrs(vertices, pagerank_df, node_attrs)
-  vertices <- .export_add_missing_verts(vertices, edges_for_graph)
-
-  g <- igraph::graph_from_data_frame(edges_for_graph,
-    directed = TRUE,
-    vertices = vertices
-  )
-  list(g = g, edges = edges_for_graph, vertices = vertices)
+  edges$from <- as.character(edges$from)
+  edges$to <- as.character(edges$to)
+  # To pagerank() a link with a missing end is no link.
+  edges[!is.na(edges$from) & !is.na(edges$to), , drop = FALSE]
 }
 
 
-#' Append optional edge attribute columns
+#' The pages to export: `name`, `pagerank` and the columns asked for
+#'
+#' Linked pages that have no score follow the others, with a warning.
 #' @noRd
-.export_add_edge_attrs <- function(edges_for_graph, edge_list_df, edge_attrs) {
-  if (is.null(edge_attrs)) {
-    return(edges_for_graph)
+.export_vertices <- function(pagerank_df, standard, node_attrs, edges) {
+  vertices <- .export_columns(
+    pagerank_df, "pagerank_df", standard, node_attrs, "node_attrs"
+  )
+  vertices$name <- as.character(vertices$name)
+  twice <- unique(vertices$name[duplicated(vertices$name)])
+  if (length(twice) > 0L) {
+    stop(
+      "`pagerank_df` has more than one row for ",
+      toString(c(
+        paste0("`", utils::head(twice, 3L), "`"),
+        if (length(twice) > 3L) "..."
+      )), ".",
+      call. = FALSE
+    )
   }
-  for (attr_name in edge_attrs) {
-    if (attr_name %in% names(edge_list_df)) {
-      edges_for_graph[[attr_name]] <- edge_list_df[[attr_name]]
-    }
-  }
-  edges_for_graph
-}
 
-
-#' Append optional vertex attribute columns
-#' @noRd
-.export_add_node_attrs <- function(vertices, pagerank_df, node_attrs) {
-  if (is.null(node_attrs)) {
-    return(vertices)
-  }
-  if (!is.list(node_attrs)) {
-    return(vertices)
-  }
-  for (attr_name in names(node_attrs)) {
-    col_name <- node_attrs[[attr_name]]
-    if (col_name %in% names(pagerank_df)) {
-      vertices[[attr_name]] <- pagerank_df[[col_name]]
-    }
-  }
+  unscored <- setdiff(c(edges$from, edges$to), vertices$name)
+  .warn_unscored_urls(unscored)
+  # A row number that is missing gives a row of missing values.
+  vertices <- vertices[
+    c(seq_len(nrow(vertices)), rep(NA_integer_, length(unscored))), ,
+    drop = FALSE
+  ]
+  added <- nrow(vertices) - length(unscored) + seq_along(unscored)
+  vertices$name[added] <- unscored
+  vertices$pagerank[added] <- 0
   vertices
 }
 
 
-#' Include edge-list-only vertices not present in pagerank_df, with a warning
+#' The columns to export, under the names they have in the file
+#'
+#' Numbers and TRUE/FALSE stay what they are. All the rest, such as factors and
+#' dates, becomes text in UTF-8.
+#' @param df_name,arg The arguments that take `df` and `attrs`, for errors.
+#' @param standard The columns that every file has, by their names there.
+#' @param attrs `node_attrs` or `edge_attrs`.
 #' @noRd
-.export_add_missing_verts <- function(vertices, edges_for_graph) {
-  edge_verts <- unique(c(edges_for_graph$from, edges_for_graph$to))
-  missing_verts <- setdiff(edge_verts, vertices$name)
-  if (length(missing_verts) > 0) {
-    .warn_unscored_urls(missing_verts[!is.na(missing_verts)])
-    extra <- data.frame(name = missing_verts)
-    extra$pagerank <- 0
-    for (col in setdiff(names(vertices), names(extra))) {
-      # As a double: igraph writes a missing integer as a number.
-      extra[[col]] <- if (is.integer(vertices[[col]])) NA_real_ else NA
-    }
-    vertices <- rbind(vertices, extra)
+.export_columns <- function(df, df_name, standard, attrs, arg) {
+  attrs <- c(character(0), unlist(attrs))
+  absent <- setdiff(attrs, names(df))
+  if (length(absent) > 0L) {
+    stop(
+      "`", arg, "` ", toString(paste0("'", absent, "'")), " not found in `",
+      df_name, "`. It has ", .shown_columns(df), ".",
+      call. = FALSE
+    )
   }
-  vertices
+  in_file <- names(attrs)
+  if (is.null(in_file)) in_file <- rep("", length(attrs))
+  names(attrs) <- ifelse(nzchar(in_file), in_file, attrs)
+
+  # One name in the file is one column, first of all the page and its score.
+  chosen <- c(standard, attrs)
+  first <- chosen[match(names(chosen), names(chosen))]
+  clash <- which(chosen != first)
+  if (length(clash) > 0L) {
+    clash <- clash[1L]
+    stop(
+      "`", arg, "` can't write '", chosen[clash], "' as `",
+      names(chosen)[clash], "`: the file has '", first[clash],
+      "' under that name. Choose another one.",
+      call. = FALSE
+    )
+  }
+  chosen <- chosen[!duplicated(names(chosen))]
+
+  columns <- lapply(chosen, function(col) {
+    x <- df[[col]]
+    if (is.numeric(x) || is.logical(x)) x else .export_utf8(x)
+  })
+  names(columns) <- .export_utf8(names(chosen))
+  list2DF(columns)
+}
+
+
+#' Text in UTF-8
+#'
+#' A C locale does not mark the text it reads from a UTF-8 file, and
+#' `enc2utf8()` would spell its bytes out there, as in `<c3><a9>`.
+#' @noRd
+.export_utf8 <- function(x) {
+  x <- as.character(x)
+  unmarked <- Encoding(x) == "unknown" & validUTF8(x)
+  x[unmarked] <- `Encoding<-`(x[unmarked], "UTF-8")
+  enc2utf8(x)
 }
 
 
@@ -236,76 +285,212 @@ export_graph <- function(pagerank_df,
 }
 
 
-#' Dispatch the export write by format
+#' Write GraphML, with igraph
+#'
+#' igraph writes a missing text as `NA` and a missing TRUE/FALSE as `true`. The
+#' format has no missing value: a page or link lacks the element instead.
 #' @noRd
-.export_write <- function(built, file, format) {
-  if (format == "graphml") {
-    igraph::write_graph(built$g, file, format = "graphml")
-  } else if (format == "dot") {
-    .write_dot(built$g, file)
-  } else if (format == "edgelist") {
-    .write_edgelist_csv(built$edges, built$vertices, file)
-  } else if (format == "pajek") {
-    igraph::write_graph(built$g, file, format = "pajek")
-  }
-  invisible(NULL)
+.write_graphml <- function(edges, vertices, file) {
+  # Missing text goes in as a word that no page or column holds, and its lines
+  # come out again.
+  text <- unlist(
+    Filter(is.character, c(edges, vertices)), use.names = FALSE
+  )
+  missing_text <- "missing"
+  while (missing_text %in% text) missing_text <- paste0(missing_text, "-")
+
+  graph <- igraph::graph_from_data_frame(
+    .graphml_columns(edges, missing_text),
+    vertices = .graphml_columns(vertices, missing_text)
+  )
+  draft <- tempfile(fileext = ".graphml")
+  on.exit(unlink(draft))
+  igraph::write_graph(graph, draft, format = "graphml")
+  lines <- readLines(draft, encoding = "UTF-8")
+  is_missing <- endsWith(lines, paste0(">", missing_text, "</data>"))
+  .cli_write(lines[!is_missing], file)
+  file
 }
 
 
-#' Write a DOT format file with attributes
+#' Columns as igraph can write them with their missing values
+#'
+#' igraph leaves out a missing number only when it is a double.
 #' @noRd
-.write_dot <- function(g, file) {
-  vnames <- igraph::V(g)$name
-  pr_scores <- igraph::V(g)$pagerank
-  max_pr <- max(pr_scores, na.rm = TRUE)
+.graphml_columns <- function(df, missing_text) {
+  df[] <- lapply(df, function(x) {
+    if (is.character(x)) {
+      x[is.na(x)] <- missing_text
+      x
+    } else if (is.numeric(x) || anyNA(x)) {
+      as.double(x)
+    } else {
+      x
+    }
+  })
+  df
+}
+
+
+#' Write DOT, the format of Graphviz
+#' @noRd
+.write_dot <- function(edges, vertices, file) {
+  score <- vertices$pagerank
+  max_pr <- max(0, score, na.rm = TRUE)
   if (max_pr == 0) max_pr <- 1
+  shown <- list(
+    label = paste0(
+      vertices$name,
+      ifelse(is.na(score), "", paste0("\nPR: ", .export_text(round(score, 6))))
+    ),
+    # The width grows with the score: 0.5 to 2.0
+    width = round(0.5 + 1.5 * (pmax(score, 0) / max_pr), 2)
+  )
+  asked <- vertices[-1L]
+  shown <- c(shown[setdiff(names(shown), names(asked))], asked)
 
-  lines <- character(0)
-  lines <- c(lines, "digraph pagerank {")
-  lines <- c(lines, "  rankdir=LR;")
-  lines <- c(lines, "  node [shape=ellipse];")
-  lines <- c(lines, "")
-
-  # Nodes with size proportional to PR
-  for (i in seq_along(vnames)) {
-    label <- gsub('"', '\\"', vnames[i], fixed = TRUE)
-    pr_val <- round(pr_scores[i], 6)
-    # Scale node width: 0.5 to 2.0
-    width <- round(0.5 + 1.5 * (pr_scores[i] / max_pr), 2)
-    lines <- c(lines, sprintf(
-      '  "%s" [label="%s\\nPR: %s" width=%s];',
-      label, label, pr_val, width
-    ))
-  }
-
-  lines <- c(lines, "")
-
-  # Edges
-  el <- igraph::as_edgelist(g)
-  for (i in seq_len(nrow(el))) {
-    from_label <- gsub('"', '\\"', el[i, 1], fixed = TRUE)
-    to_label <- gsub('"', '\\"', el[i, 2], fixed = TRUE)
-    lines <- c(lines, sprintf('  "%s" -> "%s";', from_label, to_label))
-  }
-
-  lines <- c(lines, "}")
-  writeLines(lines, file)
+  .cli_write(c(
+    "digraph pagerank {",
+    "  rankdir=LR;",
+    "  node [shape=ellipse];",
+    "",
+    paste0(
+      "  ", .dot_quote(vertices$name), .dot_attrs(shown), ";",
+      recycle0 = TRUE
+    ),
+    "",
+    paste0(
+      "  ", .dot_quote(edges$from), " -> ", .dot_quote(edges$to),
+      .dot_attrs(edges[-(1:2)]), ";",
+      recycle0 = TRUE
+    ),
+    "}"
+  ), file)
+  file
 }
 
 
-#' Write edge list and node list as CSV
+#' The attribute lists of DOT statements, without the missing values
+#' @param columns A list with one vector per attribute.
+#' @return One text per row, `""` for a row without attributes. A single `""`
+#'   when there are no columns.
 #' @noRd
-.write_edgelist_csv <- function(edges_df, vertices_df, file) {
-  # Write two files: file_edges.csv and file_nodes.csv
+.dot_attrs <- function(columns) {
+  cells <- Map(function(name, x) {
+    x <- .export_text(x)
+    ifelse(
+      is.na(x), "", paste0(" ", .dot_name(name), "=", .dot_quote(x))
+    )
+  }, names(columns), columns)
+  pairs <- do.call(paste0, c(list(""), unname(cells)))
+  ifelse(nzchar(pairs), paste0(" [", substring(pairs, 2L), "]"), "")
+}
+
+
+#' Quote text for DOT
+#'
+#' Graphviz takes `\"` for a quote inside the text, so a backslash before the
+#' closing quote needs one of its own.
+#' @noRd
+.dot_quote <- function(x) {
+  x <- gsub("\\", "\\\\", x, fixed = TRUE)
+  x <- gsub("\"", "\\\"", x, fixed = TRUE)
+  x <- gsub("\n", "\\n", x, fixed = TRUE)
+  paste0("\"", x, "\"", recycle0 = TRUE)
+}
+
+
+#' An attribute's name in DOT, quoted unless it is a plain word
+#' @noRd
+.dot_name <- function(x) {
+  keywords <- c("node", "edge", "graph", "digraph", "subgraph", "strict")
+  plain <- grepl("^[A-Za-z_][A-Za-z0-9_]*$", x, perl = TRUE) &&
+    !.pr_ascii_lower(x) %in% keywords
+  if (plain) x else .dot_quote(x)
+}
+
+
+#' Values as text for DOT and Pajek; `NA` stays missing
+#' @noRd
+.export_text <- function(x) {
+  if (is.logical(x)) {
+    ifelse(x, "true", "false")
+  } else if (is.numeric(x)) {
+    .cli_format_num(as.double(x))
+  } else {
+    x
+  }
+}
+
+
+#' Write the links and the pages as two CSV files
+#' @noRd
+.write_edgelist_csv <- function(edges, vertices, file) {
   base <- tools::file_path_sans_ext(file)
   ext <- tools::file_ext(file)
   if (ext == "") ext <- "csv"
+  files <- c(
+    edges = paste0(base, "_edges.", ext), nodes = paste0(base, "_nodes.", ext)
+  )
 
-  edges_file <- paste0(base, "_edges.", ext)
-  nodes_file <- paste0(base, "_nodes.", ext)
+  .write_csv_utf8(edges, files[["edges"]])
+  .write_csv_utf8(vertices, files[["nodes"]])
 
-  utils::write.csv(edges_df, edges_file, row.names = FALSE)
-  utils::write.csv(vertices_df, nodes_file, row.names = FALSE)
+  message("Wrote: ", files[["edges"]], "\nWrote: ", files[["nodes"]])
+  files
+}
 
-  message("Wrote: ", edges_file, "\nWrote: ", nodes_file)
+
+#' Write a CSV file in UTF-8, whatever the locale
+#'
+#' `write.csv()` translates text to the locale, and a C locale has no accents.
+#' Without its mark, text passes for the locale's own and is written as it is.
+#' @noRd
+.write_csv_utf8 <- function(df, file) {
+  as_bytes <- function(x) `Encoding<-`(.export_utf8(x), "unknown")
+  df[] <- lapply(df, function(x) if (is.character(x)) as_bytes(x) else x)
+  names(df) <- as_bytes(names(df))
+  utils::write.csv(df, file, row.names = FALSE)
+}
+
+
+#' Write a Pajek network: page names, links and their weights
+#'
+#' Not with igraph, which writes a missing weight as `NaN` and then can't read
+#' the file. Here such a link has no number.
+#' @noRd
+.write_pajek <- function(edges, vertices, file) {
+  weight <- edges[["weight"]]
+  has_weight <- is.numeric(weight)
+  left_out <- c(
+    names(vertices)[-(1:2)],
+    setdiff(names(edges)[-(1:2)], if (has_weight) "weight")
+  )
+  if (length(left_out) > 0L) {
+    warning(
+      "Pajek files hold page names, links and a numeric `weight` for each ",
+      "link, so these columns are left out: ",
+      toString(paste0("`", left_out, "`")), ".",
+      call. = FALSE
+    )
+  }
+
+  weight <- if (has_weight) .export_text(weight) else NA
+  # Pajek has a code for a quote and one for a new line, and none for a
+  # backslash.
+  label <- gsub("\"", "&#34;", vertices$name, fixed = TRUE)
+  label <- gsub("\n", "\\n", label, fixed = TRUE)
+  # Pajek takes a file for UTF-8 only when it starts with a byte-order mark.
+  bom <- if (any(Encoding(vertices$name) == "UTF-8")) "\ufeff" else ""
+  .cli_write(c(
+    paste0(bom, "*Vertices ", nrow(vertices)),
+    paste0(seq_along(label), " \"", label, "\"", recycle0 = TRUE),
+    "*Arcs",
+    paste0(
+      match(edges$from, vertices$name), " ", match(edges$to, vertices$name),
+      ifelse(is.na(weight), "", paste0(" ", weight)),
+      recycle0 = TRUE
+    )
+  ), file)
+  file
 }
