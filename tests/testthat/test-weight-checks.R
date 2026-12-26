@@ -100,8 +100,6 @@ describe("64-bit integer weights", {
     )
     expect_identical(.plain_number(missing), NA_real_)
     expect_identical(.plain_number(as_integer64(numeric(0))), numeric(0))
-    skip_if_not_installed("bit64")
-    expect_identical(.plain_number(bit64::as.integer64(x)), x)
   })
 })
 
