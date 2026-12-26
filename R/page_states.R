@@ -82,25 +82,23 @@
   urls
 }
 
-#' Is each URL the address of its page, only written another way?
+#' The address each URL stands for, however it is written.
 #'
-#' Such as with an uppercase host, a space at the end or no scheme. The default
-#' profile undoes these, and with the query kept whole it drops no parameter.
-#' What `rurl_params` merges beyond that, such as `/x/` with `/x`, are two
-#' addresses, and so is one with a fragment.
+#' The default profile undoes an uppercase host, a space at the end, a missing
+#' scheme and the like, and with the query kept whole it drops no parameter.
+#' What `rurl_params` merges beyond that, such as `/x/` with `/x`, stays two
+#' addresses. A URL with a fragment stays as it is.
 #' @param urls URLs as given.
-#' @param page The page each one names.
 #' @noRd
-.is_same_address <- function(urls, page) {
-  same <- !is.na(urls) & urls == page
+.address_of <- function(urls) {
   fragment <- grepl("#", urls, fixed = TRUE, useBytes = TRUE)
-  rest <- which(!same & !is.na(page) & !fragment)
   whole <- .page_naming(TRUE, list(
     query_handling = "keep", empty_param_handling = "keep"
   ))
-  address <- .name_pages(urls[rest], whole)$page
-  same[rest] <- !is.na(address) & address == page[rest]
-  same
+  address <- .name_pages(urls, whole)$page
+  as_given <- fragment | is.na(address)
+  address[as_given] <- urls[as_given]
+  address
 }
 
 #' Which redirects and canonicals don't count for the page they name?
@@ -131,8 +129,8 @@
   size <- lengths(rules)
   urls <- .comparable_urls(unlist(lapply(rules, as.character)))
   page <- .name_pages(urls, naming)$page
-  same <- .is_same_address(urls, page)
-  urls[same] <- page[same]
+  rewritten <- which(urls != page)
+  urls[rewritten] <- .address_of(urls[rewritten])
   drop <- logical(length(urls))
   other <- which(urls != page)
   if (length(other) > 0L) {
@@ -151,7 +149,7 @@
       at <- which(answer_page %in% page[open])
       own <- at[.is_own_row(answers[at], answer_page[at], naming)]
       drop[open] <- page[open] %in% answer_page[own] &
-        !(urls[open] %in% answers[own])
+        !(urls[open] %in% c(answers[own], .address_of(answers[own])))
     }
   }
   split(drop, rep(factor(seq_along(size)), size))

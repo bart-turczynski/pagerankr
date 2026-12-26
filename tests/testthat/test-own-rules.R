@@ -92,9 +92,9 @@ describe("a redirect for a campaign address", {
         to = c(u("/shop"), page, u("/offer"))
       )
     }
-    expect_folds <- function(address, page, folds = TRUE) {
+    expect_folds <- function(address, page, folds = TRUE, ...) {
       rule <- data.frame(from = address, to = u("/shop"))
-      result <- pagerank(into(page), rule)
+      result <- pagerank(into(page), rule, ...)
       expect_identical(nrow(result), if (folds) 2L else 3L, info = address)
     }
     expect_folds(u("/x "), u("/x"))
@@ -102,6 +102,11 @@ describe("a redirect for a campaign address", {
     expect_folds(u("/old/../x"), u("/x"))
     expect_folds("s.test/x", "http://s.test/x")
     expect_folds("https://m\u00fcnchen.test/x", "https://xn--mnchen-3ya.test/x")
+    # So it is when an option renames the page.
+    strip_slash <- list(trailing_slash_handling = "strip")
+    expect_folds("https://S.TEST/x/", u("/x/"), rurl_params = strip_slash)
+    expect_folds(u("/x/ "), u("/x/"), rurl_params = strip_slash)
+    expect_folds(u("/x/#top"), u("/x/"), FALSE, rurl_params = strip_slash)
     # These are other addresses.
     expect_folds(u("/x?utm_source=mail"), u("/x"), folds = FALSE)
     expect_folds(u("/x#top"), u("/x"), folds = FALSE)
