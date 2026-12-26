@@ -75,3 +75,12 @@ describe("eight times the input takes far less than 64 times as long", {
     expect_lt(ratio, 20)
   })
 })
+
+test_that("most frequent counts a page named NaN", {
+  links <- data.frame(from = "A", to = "D")
+  rules <- data.frame(from = "A", to = c("NaN", "NaN", "B"))
+  out <- resolve_redirects(
+    links, rules, fold_rules = fold_rules(duplicates = "most_frequent")
+  )
+  expect_identical(out$from, "NaN")
+})
