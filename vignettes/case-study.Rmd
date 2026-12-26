@@ -33,8 +33,7 @@ article — were hoarding editorial authority and returning none of it. The fix
 had two parts: move those bylines into a semantic `<nav>` so they stop counting
 as content, and add genuine body links into the most-orphaned commercial pages.
 
-The interesting result is not that it worked. It is that **whether you can see
-it working at all depends entirely on which graph you score.**
+The clearest change appears when we score editorial links separately.
 
 ## Loading the two crawls
 
@@ -60,10 +59,10 @@ after  <- crawl("after")
 c(before = nrow(before$edges), after = nrow(after$edges))
 ```
 
-The site is pseudonymous: hosts, paths, anchors and titles were replaced by a
-deterministic relabeling, while everything structural — status codes, crawl
-depth, link counts, `Link Position` and `Link Path` — is verbatim. Paths like
-`/s2/p06/p05/` preserve depth and sibling grouping and carry no meaning.
+The fixture replaces hosts, paths and anchors and omits titles. It retains
+status codes, link counts, `Link Position` and `Link Path`. Path segments
+preserve the original grouping without revealing the page names.
+
 `inst/extdata/README.md` documents the scheme in full.
 
 ## Two lenses on the same crawl
@@ -120,13 +119,11 @@ c(
 )
 ```
 
-Mass that reaches a page with no onward links leaves the distribution rather
-than being recycled; `pagerankr` accounts for it separately as wasted mass
-instead of quietly redistributing it. So **every share must be taken against
-`sum(pagerank)`**, never assumed to be 1.
-
-That the total *rose* is itself part of the result: draining the sinks meant
-less mass ended up stranded.
+PageRank recycles the score of a page with no onward links. Here, all pages
+have onward links. Nofollow links send some of the score to the waste sink,
+and `internal()` leaves out the share held by external pages. Those two
+amounts can change between crawls. To get shares within the internal pages,
+divide each score by the sum over that same set.
 
 ## The headline: concentration collapsed
 
@@ -220,10 +217,7 @@ authority
 leaving one hoarding branch and landing across many pages, not moving to a new
 favorite.
 
-## The mechanism was reclassification, not new links
-
-The largest single lever was not the links that were added. It was the links
-that stopped counting.
+## Which links counted as editorial
 
 Moving the bylines into `<nav aria-label="Editorial standards">` makes Screaming
 Frog record their `Link Position` as `Navigation` instead of `Content`. They do
@@ -265,14 +259,17 @@ c(
 )
 ```
 
-Pearson correlation of **0.9999** across the pages present in both crawls. To
-four decimal places, the full-graph ranking is the same vector before and after.
+The high Pearson correlation describes how closely the scores track one
+another. Individual scores and ranks can still move. Compare the rank
+correlation and count how many pages kept the same rank.
 
-An intervention that moved a page from #1 to #38 on one lens is invisible on the
-other. The site has roughly 3,300 navigation edges against 400 content ones, so
-the template dominates the full graph and swamps any editorial change. **The
-lens decides whether the change exists at all** — which is the argument for
-running the editorial view as a matter of course, not as a special case.
+```{r rank_changes}
+with(full, cor(pagerank_before, pagerank_after, method = "spearman"))
+with(full, sum(rank(pagerank_before) == rank(pagerank_after)))
+```
+
+Navigation accounts for most links here, so changes in editorial links
+stand out more clearly in the editorial graph.
 
 ## Confounds — read this before reusing the method
 
@@ -283,11 +280,9 @@ graph. Three limits apply, and stating them is part of the method:
    editorial PageRank is therefore not comparable across the pair — read rank
    shifts, concentration metrics, and relative deltas instead.
 
-2. **Full-graph absolute levels drift for a mechanical reason.** Individual
-   pages rise 1–23% in the full graph purely because those five pages left and
-   their mass redistributed. That spread is a node-set artifact, not a response
-   to the intervention. The correlation is the honest statistic; the per-page
-   percentages there are not.
+2. **The link set changed too.** Retiring pages redistributes their share,
+   and new links change where it goes. To estimate the effect of retirement
+   alone, hold the remaining links fixed in a separate simulation.
 
 3. **Two changes shipped together.** The byline reclassification and the new
    feeder links landed in the same release, so what is measured is the net

@@ -37,7 +37,7 @@ configurations.
 \section{Functions}{
 \itemize{
 \item \code{pr_gini()}: Gini coefficient (0 = perfectly equal,
-1 = maximally concentrated).
+maximum \code{(n - 1) / n} for \code{n} pages).
 
 \item \code{pr_entropy()}: Shannon entropy (higher = more uniform
 distribution).

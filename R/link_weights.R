@@ -1,8 +1,8 @@
 #' @title Weights for links by region, template and position
 #' @description Not every link on a page deserves the same vote. The menu links
 #'   to the same few pages everywhere, a "related articles" box repeats itself,
-#'   and the first link of a text is clicked more than the last. Pass the result
-#'   to [pagerank()] as `link_weights` to make such links count less.
+#'   and you might assume that readers click earlier links more often.
+#'   Pass the result to [pagerank()] as `link_weights` to model these choices.
 #'
 #'   There are three parts, and each one reads a column of the links table that
 #'   you name:
@@ -59,9 +59,9 @@
 #'     \item{`"rank_linear"`}{Evenly, from `1` for the first of `n` links to
 #'       `1 / n` for the last.}
 #'   }
-#'   The rank is the place of a link among those of its page that are kept and
-#'   have a position, so positions 5, 10 and 20 count as 1, 2 and 3. Pages are
-#'   taken as crawled: `/x` and `/x?utm_source=a` each have a first link. If you
+#'   Rank uses links with positions after placement filtering, before domain,
+#'   self-link and nofollow filters. Positions 5, 10 and 20 count as 1, 2 and
+#'   3. As crawled, `/x` and `/x?utm_source=a` each have a first link. If you
 #'   clean the links yourself before the call, the two count as one page. Needs
 #'   `position_col`.
 #' @param position_exponent How steeply `"zipf"` falls, a positive number.

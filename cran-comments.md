@@ -1,4 +1,11 @@
-## Submission
+## Next submission
+
+The development version uses `/-/work_items` for GitLab bug reports.
+Record checks on the final submission archive here before submitting.
+
+## Previous submission (0.1.1)
+
+The following notes describe the September 2026 archive and its tracker URL.
 
 This is an update. CRAN serves pagerankr 0.1.0, accepted 2026-09-28; this is
 0.1.1.

@@ -2,9 +2,9 @@
 #' @name transition_audit
 #' @description Builds a stable, documented audit / provenance record describing
 #'   what happened to the edges and weights as [pagerank()] turned a raw edge
-#'   list into the transition graph it scored. It is the backbone of
-#'   reproducibility and of downstream diagnostics: it carries the row/edge
-#'   counts, behavioral-weight coverage, normalization totals, the data that was
+#'   list into the transition graph it scored. Keep the original call and
+#'   inputs to repeat a run. The audit records row and edge counts,
+#'   behavioral-weight coverage, normalization totals, the data that was
 #'   dropped along the way (rows lost to NA / deduplication / self-loop removal,
 #'   and authority-prior URLs that never folded onto a vertex), and the relevant
 #'   [pagerank()] configuration. It also records the duplicate-edge policy used
@@ -22,13 +22,13 @@
 #' fields are **stable**; callers may rely on them being present.
 #'
 #' \describe{
-#'   \item{counts}{A list of integer counts: `n_input_rows` (rows in the raw
-#'     `edge_list_df`), `n_edges` (the links between pages that were scored,
-#'     each `from` and `to` once: without the outgoing links of noindex,
+#'   \item{counts}{A list of integer counts. `n_input_rows` counts rows after
+#'     the `accepted_placements` filter. `n_edges` counts scored links
+#'     (each `from` and `to` once, without the outgoing links of noindex,
 #'     blocked and dead pages, without nofollow links unless
 #'     `nofollow_action = "keep"`, and without links to pages that a fold with
-#'     `out_of_scope = "leak"` takes out of the graph), and
-#'     `n_vertices` (vertices in the returned result).}
+#'     `out_of_scope = "leak"` takes out of the graph).
+#'     `n_vertices` counts vertices in the returned result.}
 #'   \item{coverage}{A list describing behavioral-weight coverage: `weighted`
 #'     (logical, whether a `weight_col` was in effect), `weight_col` (its name
 #'     or `NULL`), `n_edges_weighted` (how many of the `n_edges` links have a
@@ -42,7 +42,7 @@
 #'     `n_rows_na` (input rows dropped because `from`/`to` was `NA`),
 #'     `n_rows_duplicate` (rows collapsed by edge deduplication),
 #'     `n_self_loops` (self-loop edges dropped when `self_loops = "drop"`),
-#'     `n_rows_collapsed` (every input row that is no scored link of its own:
+#'     `n_rows_collapsed` (after the same placement filter,
 #'     `n_input_rows - n_edges`, so the links that `n_edges` leaves out are in
 #'     it too), `n_prior_unmatched` (authority
 #'     prior URLs that did not fold onto any vertex; `NA_integer_` when no
@@ -84,12 +84,13 @@
 #'     minimum, so it too is recorded on its own so an edge weighing `0.02` can
 #'     be explained as region times reading order. The other fields are the
 #'     resolved configuration itself: `self_loops`, `drop_isolates_flag`,
-#'     `reverse`, `weight_col`, `nofollow_col`, `nofollow_action`,
-#'     `robots_blocked_action`, `prior_uniform_share`, `prior_transform`,
-#'     `prior_inject_unmatched`, and the
+#'     `reverse`, `weight_col`, `effective_weight_col`, `duplicate_edge_policy`,
+#'     `nofollow_col`, `nofollow_action`, `robots_blocked_action`,
+#'     `prior_uniform_share`, `prior_transform`, `prior_inject_unmatched`,
+#'     `prior_exclude_waste`, and the
 #'     logical flags `has_redirects` / `has_canonicals` (whether that signal
 #'     *materially* folded an edge — an effective no-op such as a self-canonical
-#'     reads `FALSE`), `has_indexability`, and `has_prior`.}
+#'     reads `FALSE`), `has_indexability`, `has_status`, and `has_prior`.}
 #'   \item{mass}{A list decomposing the internal stationary vector (which
 #'     always sums to 1) into its accounted-for components: `reported` (the
 #'     mass on visible pages — the sum of the scores, with those of the pages

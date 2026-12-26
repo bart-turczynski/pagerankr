@@ -35,7 +35,8 @@
 #'     \item{`damping`}{The damping factor.}
 #'     \item{`spearman_rho`}{Spearman rank correlation of this row's ranking
 #'       against the reference, on their common nodes (`NA` if fewer than 3
-#'       common nodes).}
+#'       common nodes or either score vector is constant). The nonempty
+#'       reference run is always compared with itself as 1.}
 #'     \item{`mean_abs_delta`}{Mean absolute score difference vs the reference
 #'       on common nodes.}
 #'     \item{`top_k_overlap`}{Fraction in `[0, 1]` of the reference's top-`k`

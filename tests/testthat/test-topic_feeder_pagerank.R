@@ -309,7 +309,7 @@ describe("topic_feeder_pagerank against an explicit reversed walk", {
     uniform <- stats::setNames(rep(1 / 6, 6), nodes)
     expect_warning(
       fr <- run_fr(s = "/zzz"),
-      "Prior matched no vertices"
+      "prior gives no page a weight"
     )
     expect_walk(fr, "prior_weight", uniform)
     expect_walk(

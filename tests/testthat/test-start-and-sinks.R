@@ -105,7 +105,7 @@ describe("seeds that match no page", {
       trustrank(ring, "Ax",
         clean_urls = FALSE, prior_rules = prior_rules(verbose = FALSE)
       ),
-      "matched no vertices"
+      "prior gives no page a weight"
     )
   })
 })

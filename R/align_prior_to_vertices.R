@@ -29,9 +29,7 @@
 #'   Ahrefs are interchangeable swaps, as are equivalent counts from other
 #'   sources (SEMrush, GA4 entrances, …). Do \strong{not} pass a calculated
 #'   authority \emph{score} (Ahrefs UR / DR, or any 0–100 rating): scores do not
-#'   sum across redirect variants (the correct fold would be \code{max}), and a
-#'   per-URL score such as UR is itself a PageRank-flavored metric, so using it
-#'   as the teleport prior for PageRank is circular.
+#'   add up when several URLs fold onto one page.
 #' @param transform Character, how to shape the raw authority before it becomes
 #'   teleport mass. Passed to [transform_weights()]; one of \code{"none"}
 #'   (default, faithful linear share), \code{"log"}, \code{"percentile"},
@@ -293,8 +291,8 @@ align_prior_to_vertices <- function(vertex_names,
     warning(structure(
       class = c("pagerankr_prior_fallback", "warning", "condition"),
       list(message = paste0(
-        "Prior matched no vertices; falling back to uniform teleport ",
-        "over the ", n_real, " non-excluded vertices."
+        "The prior gives no page a weight. Now falling back to uniform ",
+        "teleport over the ", n_real, " non-excluded vertices."
       ), call = NULL)
     ))
     return(uniform)

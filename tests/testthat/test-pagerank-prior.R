@@ -59,7 +59,7 @@ test_that(
         prior_df = prior, clean_urls = FALSE,
         prior_rules = prior_rules(verbose = TRUE)
       ),
-      "matched no vertices"
+      "prior gives no page a weight"
     )
     # Fallback is uniform, so no single node dominates the teleport.
     expect_true(all(res$prior_weight > 0))

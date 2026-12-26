@@ -100,7 +100,7 @@ compare_pagerank(uni, tr)[, c("node_name", "pagerank_a", "pagerank_b", "delta")]
 ```
 
 `pagerank_a` is uniform PageRank, `pagerank_b` is TrustRank. The trusted core
-and what it links to gain; the untrusted region loses.
+gains. Even pages it links to, such as `/good` and `/deep`, can lose share.
 
 ## Graded trust and a teleport floor
 

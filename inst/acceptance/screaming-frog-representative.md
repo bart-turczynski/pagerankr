@@ -60,7 +60,7 @@ after normalization. Either export can supply the graph for this crawl.
 - 52,429 node URLs absent from the graph
 
 `pagerank_screaming_frog(bundle, nofollow_action = "evaporate",
-canonical_conflict_policy = "redirect_wins")` completed in 20.787 seconds.
+fold_rules = fold_rules(conflicts = "redirect_wins"))` completed in 20.787 seconds.
 The result had 9,191 scored rows. The attached transition audit reported:
 
 - 538,065 input edge rows

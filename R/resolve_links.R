@@ -11,8 +11,8 @@
 #'   If `NULL`, no redirects are applied.
 #' @param clean_urls Logical, whether to clean/normalize URLs using
 #'   `rurl::get_clean_url()` before resolving. Default `TRUE`.
-#' @param self_loops Character, how to handle self-loops created after
-#'   redirect resolution. One of `"drop"` (default) or `"keep"`.
+#' @param self_loops How to handle self-links, including those already in
+#'   the input and those from redirects. Use `"drop"` (default) or `"keep"`.
 #' @param edge_from_col,edge_to_col Names of the from/to columns in
 #'   `edge_list_df`. Default `"from"` and `"to"`.
 #' @param redirect_from_col,redirect_to_col Names of the from/to columns in

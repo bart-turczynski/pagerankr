@@ -63,14 +63,8 @@
 #' functions in the pagerankr workflow (such as get_unique_edges and pagerank)
 #' will automatically drop any edge where either from or to is NA.
 #'
-#' Tokens that `rurl` cannot parse as a URL (e.g. a dotless bare label such as
-#' `"A"`, which newer `rurl` normalizes to NA) are left as their raw input value
-#' rather than becoming NA. This keeps unparseable but non-missing node
-#' identities as opaque nodes instead of silently dropping them, so an odd URL
-#' in a crawl is scored as its own node rather than vanishing. Only genuinely
-#' missing (NA) inputs stay NA. This raw-fallback is a deliberate, accepted
-#' divergence from the sibling `semantic` project (which drops such inputs); see
-#' [canonical_profile()] for why it does not desync the cross-repo node join.
+#' Empty text and missing inputs become `NA`. If `rurl` cannot parse a
+#' nonempty label such as `"A"`, it keeps its original spelling in the graph.
 clean_url_columns <- function(data_frame,
                               columns = c("from", "to"),
                               ...) {

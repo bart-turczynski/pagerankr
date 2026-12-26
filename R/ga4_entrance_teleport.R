@@ -16,11 +16,9 @@
 #'   draw (including mid-session "I got bored, jump elsewhere" restarts), while
 #'   GA4 entrances only observe the \emph{first} page of a session. Using
 #'   entrances as the reset distribution is a defensible approximation of "where
-#'   browsing tends to (re)start," but it is an approximation. Higher-fidelity
-#'   models — page-specific exit probabilities (a discrete behavioral Markov
-#'   model) and continuous-time BrowseRank with dwell time — are explicitly
-#'   \strong{out of scope here}. Treat, report, and cite this vector as the
-#'   \emph{entrance-biased teleport proxy}.
+#'   browsing tends to (re)start." For page-specific exits, see
+#'   \code{\link{compute_exit_pagerank}()}. For time spent on pages, see
+#'   \code{\link{compute_browserank}()}.
 #'
 #' @section Distinct from the backlink-authority prior:
 #'   This adapter and the external-authority TIPR prior (e.g. Ahrefs referring
@@ -49,9 +47,7 @@
 #'   parallel alignment path would be duplicated machinery for no behavioral
 #'   gain; (3) the \emph{semantic} distinction (authority-in vs users-in) is
 #'   carried by documentation and by the proxy labeling here, not by the data
-#'   structure. If a future model needs to \emph{blend} a backlink prior and an
-#'   entrance reset in a single \code{pagerank()} call, that is the point to
-#'   revisit and split the type (tracked as research-notes Q5 / Q3).
+#'   structure.
 #'
 #' @param entrances_df A data frame with one row per (landing page, entrance
 #'   count) observation, e.g. a GA4 "Landing page" report. Multiple rows for the

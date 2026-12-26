@@ -5,16 +5,15 @@
 #'
 #' @details The canonical node key is **scheme + host + non-default port +
 #'   path + contentful query**, with the path normalized under the WHATWG URL
-#'   standard and percent-encoding preserved byte-for-byte. Fragment and
+#'   standard. Query spellings can change when filtering. Fragment and
 #'   userinfo are dropped by `get_clean_url` and identify no resource --
 #'   userinfo under `credential_handling = "strip"`, which is pinned because
 #'   the alternative (`"reject"`) yields `NA` rather than a key.
 #'
 #'   **The governing principle: parse, do not fold.** pagerankr has redirects
 #'   and canonical tags as first-class inputs, and those are the site's own
-#'   statement about which URLs are the same page. Canonicalization therefore
-#'   normalizes only what the *standard* says is the same resource, and asserts
-#'   nothing about site configuration. If `www.example.com/a` and
+#'   statement about which URLs are the same page. This profile defines the
+#'   page names used before those rules apply. If `www.example.com/a` and
 #'   `example.com/a` have no redirect and no canonical between them, they are
 #'   two nodes -- and that is a finding, not a defect to be papered over. The
 #'   knobs that would fold them (`www_handling`, `trailing_slash_handling`,
@@ -43,15 +42,10 @@
 #'   versions decode unreserved characters such as `%7E` to `~` under this
 #'   option. Apply cleaning only once when using it.
 #'
-#'   `"whatwg"` rather than `"rfc3986"` because pagerankr models what a search
-#'   engine sees. Measured over the node-key fixture, `whatwg` additionally
-#'   resolves percent-encoded dot segments (`%2e%2e` behaves as `..`), strips
-#'   tab/newline from paths instead of failing the parse, percent-encodes
-#'   literal spaces instead of failing the parse, and keeps `http://host` and
-#'   `http://host/` as one node. `rfc3986` splits that last pair and returns
-#'   `NA` for the whitespace classes, both of which are common in crawl
-#'   exports. The cost is that `whatwg` preserves percent spellings, so
-#'   `/a%7Eb` and `/a~b` are two nodes, as they are to a crawler.
+#'   The `"whatwg"` setting resolves percent-encoded dot segments, removes
+#'   tabs and newlines from paths, escapes literal spaces and gives
+#'   `http://host` and `http://host/` one name. Under this profile, `/a%7Eb`
+#'   and `/a~b` can remain distinct nodes.
 #'
 #'   The remaining knobs equal `rurl`'s current defaults and are pinned only to
 #'   freeze them. (The anti-drift guarantee ultimately lives in the golden-key
@@ -90,22 +84,9 @@
 #'     the fold map drops as a no-op -- the hop is erased before anything can
 #'     audit or report it.
 #'
-#'   The cross-repo contract requires **semantic** to pin the identical profile;
-#'   change both repos together.
-#'
-#'   **Accepted divergence on un-canonicalizable input.** For a value `rurl`
-#'   cannot parse (an unsupported scheme like `mailto:`/`tel:`, whitespace, a
-#'   dotless bare token), `rurl` returns `NA`. pagerankr's [clean_url_columns()]
-#'   keeps such a value as its raw self so it survives as an opaque graph node
-#'   (see that function; PR #50), whereas semantic's `canonical_url()` returns
-#'   `None` and drops it (FR-05 rurl byte-parity). This is intentional and does
-#'   **not** break the `node_score` <-> `page` join: valid URLs still produce
-#'   byte-identical keys on both sides (the actual contract), and in the
-#'   semantic -> pagerankr bridge semantic canonicalizes and drops
-#'   un-canonicalizable inputs *before* pagerankr sees the edges, so the raw
-#'   fallback never fires on that path. It only affects pagerankr run standalone
-#'   on raw crawl data, where such tokens become opaque nodes instead of being
-#'   dropped.
+#'   Use the same profile when joining scores to another table.
+#'   [clean_url_columns()] keeps nonempty values that cannot be parsed
+#'   as page names. Remove them first if the other table excludes them.
 #'
 #' @return A named list of `rurl` canonicalization arguments.
 #' @export

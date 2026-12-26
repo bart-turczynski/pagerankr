@@ -43,19 +43,22 @@ A list with class \code{"redirect_audit"} containing:
 distinct targets.}
 \item{n_loops}{Number of redirect loops detected.}
 \item{loops}{List of character vectors, each describing a cycle path.}
-\item{chains}{Data frame with columns \code{from}, \code{to_final}, and
-\code{chain_length} showing the terminal destination and hop count
-for every source URL.}
+\item{chains}{One row per source, with \code{from}, \code{to_final},
+\code{chain_length} and \code{in_loop} (whether the source is in a
+loop).}
 \item{max_chain_length}{Maximum chain length found.}
 \item{orphaned_redirects}{Data frame of redirect sources not found in
-the edge list (only when \code{edge_list_df} is provided).}
+the edge list. An empty table leaves all rules orphaned. Omitting
+\code{edge_list_df} gives \code{NULL}.}
 }
 }
 \description{
 Analyzes a redirect data frame and returns a diagnostic report
 covering chain lengths, loops, conflicting sources, self-referencing
-redirects, and terminal destinations. Useful as a pre-flight check before
-running \code{\link{resolve_redirects}} or \code{\link{pagerank}}.
+redirects, and terminal destinations.
+The audit compares URLs as written. \code{\link[=pagerank]{pagerank()}} cleans them first by
+default. Use \code{\link[=clean_url_columns]{clean_url_columns()}} with the same options before auditing
+raw tables, since cleaning can create or remove a conflict.
 }
 \examples{
 redirects <- data.frame(

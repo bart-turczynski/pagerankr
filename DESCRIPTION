@@ -9,7 +9,6 @@ License: MIT + file LICENSE
 Encoding: UTF-8
 Language: en-US
 Roxygen: list(markdown = TRUE)
-LazyData: true
 Depends:
     R (>= 4.1.0)
 Imports:

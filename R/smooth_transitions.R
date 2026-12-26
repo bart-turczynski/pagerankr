@@ -34,7 +34,7 @@
 #' own behavior; a barely-sampled source leans on the crawl structure. `k`
 #' must be strictly positive: this is precisely what guarantees
 #' \eqn{\lambda_i < 1} for any sampled source, hence a non-zero
-#' \eqn{(1 - \lambda_i)} weight on every crawled link (see *Guarantees*).
+#' \eqn{(1 - \lambda_i)} weight on the structural prior (see *Guarantees*).
 #'
 #' ## Per-source special cases
 #'
@@ -84,16 +84,13 @@
 #'
 #' ## Guarantees
 #'
-#' For any `k > 0`, every crawled link present in `structural_df` receives a
-#' strictly positive smoothed probability: such an edge has
-#' `prior(i -> j) > 0`, and either \eqn{\lambda_i = 0} (pure prior) or
-#' \eqn{\lambda_i < 1} (since `n_i / (n_i + k) < 1`), so the
-#' \eqn{(1 - \lambda_i)}
-#' weight on the prior is positive. Within each source, the returned
-#' probabilities sum to 1.
+#' With the default shrinkage rule and `k > 0`, links with a positive
+#' structural weight receive positive probability. A structural weight of
+#' zero or `NA` adds no prior mass. An observed transition may still give
+#' that link a positive probability. Probabilities sum to one per source.
 #'
 #' @param empirical_df A data frame of observed transitions: a `from`/`to` edge
-#'   list with a numeric count column. Typically the output of
+#'   list with finite nonnegative counts. Typically the output of
 #'   [ga4_page_transitions()] (or [aggregate_edges()] over behavioral counts).
 #'   Duplicate `from`/`to` rows are summed.
 #' @param structural_df A data frame of crawl-graph links forming the structural
@@ -361,7 +358,7 @@ smooth_transitions <- function(empirical_df,
   if (bad || is.na(k) || k <= 0) {
     stop(
       "`k` must be a single positive number. A positive `k` is what ",
-      "guarantees every crawled link keeps non-zero probability.",
+      "keeps weight on the structural prior.",
       call. = FALSE
     )
   }

@@ -106,7 +106,7 @@ same graph — this is expected, not a bug.
 
 \subsection{Weighting}{
 
-v1 is \strong{unweighted}: the closed form assumes uniform edge weights, so scores
+SALSA is \strong{unweighted}: the closed form assumes equal weights, so scores
 are driven by in-/out-degree. \code{compute_salsa()} does not deduplicate: a link
 repeated in \code{edge_list_df} counts once per row, as a parallel edge of the
 walk. \code{\link[=salsa]{salsa()}} removes duplicates first under its default

@@ -8,7 +8,7 @@
 NULL
 
 #' @describeIn pagerank_metrics Gini coefficient (0 = perfectly equal,
-#'   1 = maximally concentrated).
+#'   maximum `(n - 1) / n` for `n` pages).
 #' @param x Numeric vector of non-negative values (typically PageRank scores).
 #' @return A single numeric value.
 #' @export

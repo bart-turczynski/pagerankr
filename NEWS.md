@@ -16,6 +16,7 @@
 * Functions that score read tables by fixed column names: `from` and `to`, or `url` with `indexability_status`, `status_code` or `weight`. Arguments such as `edge_from_col` are gone (#54).
 * `clean_urls` replaces `clean_edge_urls`, `clean_redirect_urls` and `clean_canonical_urls`. To clean only some of these tables, see its entry in `?pagerank` (#54).
 * The arguments of `pagerank()`, `hits()` and `salsa()` have a new order, tables first. Name every argument after the links (#54).
+* Name arguments from the fourth in `pagerank_screaming_frog()` and the ninth in `simulate_changes_screaming_frog()`. Their order changed (#54).
 * `fold_rules` replaces the six arguments for redirects and canonicals in 11 functions. It takes `"strict"` (default), `"lenient"` or `fold_rules()`; the old names stop with their new form (#54).
 * Rules for canonicals now follow those for redirects unless `fold_rules()` names them. Add `canonical_duplicates = "strict"` or `canonical_loops = "error"` to keep a different rule (#54).
 * A rule in `fold_rules()` stops with an error when its table is missing or the function can't use it. It was ignored (#54).
@@ -105,7 +106,7 @@
 * The Redirect Audit tab of the PageRank Explorer now works when the link columns have other names than `from` and `to` (#59).
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` stop when `edge_list_df` lacks its two link columns. They listed redirects as orphaned that links did use (#59).
 * `audit_redirects()`, `audit_canonicals()` and `audit_fold()` no longer report one orphaned rule, a row of `NA`, when links use every rule (#61).
-* `audit_fold()` follows the `fold_rules` it is given and names every problem that would stop scoring. It showed the first target of a page and no disagreements then (#43).
+* `audit_fold()` reports every problem that stops scoring. Unresolved chains have `NA` destinations and lengths. With no conflicts, `conflicts` is an empty table (#43).
 * With `protocol_handling` or `www_handling = "strip"`, host and domain filters no longer drop pages when redirects and canonicals meet on the way of a fold (#43).
 * `simulate_changes()` no longer warns of a missing node for a page that is in the graph but hidden by `vids` (#43).
 * When every link is retired, `simulate_changes()` no longer stops on an added link with `position_col` in `link_weights()`, and its audit counts no link that does not exist (#64).

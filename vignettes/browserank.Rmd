@@ -57,12 +57,12 @@ stopifnot(
 ## From visits to time
 
 Weighted PageRank uses a common exit probability of one minus the
-damping factor. The discrete model in `compute_exit_pagerank()` (F1)
+damping factor. The discrete model in `compute_exit_pagerank()`
 lets this probability vary by page. Both models distribute a continuing
 visit in proportion to outgoing edge weights. Exits and dangling pages
 restart from the entrance distribution, uniform by default.
 
-The continuous-time model in `compute_browserank()` (F2) uses the same
+The continuous-time model in `compute_browserank()` uses the same
 visit transition matrix `P`. At page `i` an independent exponential
 clock with mean `t[i]` runs before the next choice. A self-link or a
 restart on the same page starts a new clock. Time between sessions is
@@ -87,7 +87,7 @@ stopifnot(
 ```
 
 Changing seconds to minutes cancels in the ratio. Equal mean times
-recover F1. With equal exit probabilities as well, the same entrances and
+recover the discrete model. With equal exit probabilities as well, the same entrances and
 links give the weighted PageRank walk. At zero exit probability the
 damping factor is one. By default `compute_pagerank()` refuses that, even
 where there is a unique stationary solution.

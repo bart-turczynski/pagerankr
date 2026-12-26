@@ -2,9 +2,7 @@
 #' @description Composes a single URL fold map from two distinct web signals --
 #'   3xx **redirects** and declared **rel=canonical** links -- and reports, per
 #'   folded URL, which signal caused the fold. This is the source of truth that
-#'   [pagerank()] uses to fold edge endpoints and TIPR prior URLs, and that the
-#'   downstream `semantic` bridge consumes to build its `graph_fold` table
-#'   without duplicating the composition logic.
+#'   [pagerank()] uses to fold edge endpoints and TIPR prior URLs.
 #'
 #'   The two signals are kept separate internally for auditability and resolved
 #'   with their own duplicate/loop policies, then composed with explicit
@@ -26,17 +24,13 @@
 #' @details
 #' ## Composition semantics
 #'
-#' 1. The redirect rules are resolved to terminal destinations using
-#'    the rules `duplicates` and `loops` of [fold_rules()]; the canonicals are
-#'    resolved **independently** using `canonical_duplicates` and
-#'    `canonical_loops`. The two terminal maps are kept separate.
-#' 2. They are then composed into one graph and resolved to terminals, so that:
-#'    a **canonical target is itself redirect-resolved** before folding (a
-#'    canonical may point at a URL that 3xx's), and chains spanning both signals
-#'    collapse to a single representative.
-#' 3. For the **same source**, the rule `conflicts` decides the winner.
-#'    Under the default `"redirect_wins"`, the canonical declared on a
-#'    redirecting source is dropped and recorded in the audit.
+#' 1. Resolve each signal separately, using its own duplicate and loop rules.
+#' 2. For a page with both signals, `conflicts` selects which to follow when
+#'    starting there. A chain already following one signal continues to
+#'    its end. For example, with redirect A to B and canonicals X to A and
+#'    A to C, `"redirect_wins"` sends A to B but X to C.
+#' 3. At each end follow the other signal if present. Apply `loops` to
+#'    mixed loops. With `conflicts = "error"`, compare final destinations.
 #'
 #' Inputs are expected to be **already canonicalized** to the node namespace
 #' (e.g. via the same `rurl` profile used for edges). [pagerank()] cleans

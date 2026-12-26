@@ -134,7 +134,7 @@ test_that("empty entrances + vertex_names falls back to uniform with warning", {
   )
   expect_warning(
     p <- ga4_entrance_teleport(ga4, vertex_names = v, verbose = TRUE),
-    "matched no vertices"
+    "prior gives no page a weight"
   )
   expect_equal(p, c(0.5, 0.5))
 })

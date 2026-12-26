@@ -39,7 +39,9 @@ and graph-based redirect resolution. `rurl` handles URL canonicalization.
 ## Installation
 
 ```r
-# install.packages("devtools")
+install.packages("pagerankr")
+
+# For the development version, with devtools installed:
 devtools::install_gitlab("bart-turczynski/pagerankr")
 ```
 
@@ -298,10 +300,10 @@ print(pr)
 
 ### robots.txt blocked pages
 
-A robots.txt-blocked page receives inbound PageRank but cannot pass it
-outbound (Google can't see the links). Its outgoing budget routes to the
-shared waste sink; `robots_blocked_action` controls only whether the page is
-shown or removed:
+Following [Google's robots.txt guidance](https://developers.google.com/search/docs/crawling-indexing/robots/intro),
+the model assumes the crawler skips the blocked page and its outlinks. The
+page receives inbound PageRank and passes it to the shared waste sink.
+`robots_blocked_action` controls whether the page appears in the results.
 
 ```{r indexability_robots}
 edges <- data.frame(
@@ -448,7 +450,7 @@ cluster of pages can already hold several such components.
 **Coverage differs from PageRank.** The hub side holds only pages with outlinks
 and the authority side only pages with inlinks, so `hub` is `NA` for a pure
 sink and `authority` is `NA` for a pure source (an isolate is `NA` for both).
-v1 is unweighted; like `hits()` the forward-flow devices (nofollow,
+SALSA is unweighted. As with `hits()`, the forward-flow devices (nofollow,
 indexability, the TIPR prior, `reverse`) are not exposed. As with `hits()`,
 these are site-wide structural centralities, a documented site-graph adaptation
 of the original focused-subgraph algorithm.
@@ -459,8 +461,8 @@ of the original focused-subgraph algorithm.
 
 ```{r compare}
 edges <- data.frame(
-  from = c("A", "B", "C", "D"),
-  to = c("B", "C", "D", "A")
+  from = c("A", "A", "B", "C", "D"),
+  to = c("B", "C", "C", "D", "A")
 )
 
 pr_85 <- pagerank(edges, damping = 0.85, clean_urls = FALSE)
@@ -502,7 +504,7 @@ Standalone metrics for any PageRank vector:
 pr <- pagerank(edges, clean_urls = FALSE)
 cat("Gini coefficient:", pr_gini(pr$pagerank), "\n")
 cat("Entropy:", pr_entropy(pr$pagerank), "\n")
-cat("Top-1 share:", pr_top_k_share(pr$pagerank, k = 1), "\n")
+cat("Top-1 share:", pr_top_k_share(pr$pagerank, k = 1 / nrow(pr)), "\n")
 ```
 
 ## Simulating Changes
@@ -545,7 +547,7 @@ print(impact_remove)
 
 `redirect_urls_df` models a URL-level change: retiring a live page behind a
 redirect. It uses **retire semantics** — the source's own outbound links are
-stripped before folding (an honest 301 has no body), so the target inherits the
+ignored during redirect resolution, so the target inherits the
 source's *inbound* authority only, never its outlinks. The source then leaves
 the proposed graph. A row for a source also **overrides** any existing redirect
 for it, so repointing an old redirect is a single change.
@@ -619,15 +621,15 @@ Key arguments:
 | Argument | Meaning |
 |---|---|
 | `algo` | `"auto"` (default), `"prpack"` or `"arpack"` |
-| `eps` | L1 convergence tolerance (maps to ARPACK `options$tol`) |
-| `niter` | Max iterations (maps to ARPACK `options$maxiter`) |
+| `eps` | Tolerance passed to ARPACK as `options$tol` |
+| `niter` | Maximum iterations (`options$maxiter`) |
 
-Every result carries a `"convergence"` attribute — a `pagerank_convergence`
-object — that records the solver used, iteration count, and final L1 residual.
-Inspect it with `attr(result, "convergence")` or just `print()` the result.
+Use `print(attr(result, "convergence"))` on a nonempty result to see the
+solver, iteration count when available, and final L1 residual. Check
+`tol_met` to see whether the residual met the requested tolerance.
 
-Rule of thumb for iteration budget: `ceiling(log10(eps) / log10(damping))`
-iterations are needed to reach tolerance `eps` at damping factor `damping`.
+For power iteration, `ceiling(log10(eps) / log10(damping))` gives a rough
+iteration budget. ARPACK uses a different stopping rule.
 
 ### damping_sensitivity() and pagerank_stability()
 
@@ -650,10 +652,13 @@ pagerank_stability(
 )
 ```
 
-It returns a data frame with one row per damping factor and two
+It returns a data frame with one row per damping factor and five
 comparison columns relative to the reference run:
 
-- `spearman_rho` — rank-order correlation across all URLs.
+- `spearman_rho` — rank correlation on shared pages.
+- `mean_abs_delta` — mean absolute change in score on shared pages.
+- `nodes_gained` — pages only in this run.
+- `nodes_lost` — pages only in the reference run.
 - `top_k_overlap` — fraction of the top-`k` URLs shared with the reference.
 
 The scores of every page at every damping factor are in
@@ -722,7 +727,7 @@ seed URLs (equal-weight prior) or a data frame with URL and weight columns
 ```{r tspr_example}
 library(pagerankr)
 
-# Small synthetic site: 7 pages, two rough topic clusters
+# Small synthetic site: 9 pages, two rough topic clusters
 edges <- data.frame(
   from = c("Home", "Home", "Blog", "Blog", "Shop", "Shop", "Docs"),
   to   = c("Blog", "Shop", "Post1", "Post2", "Item1", "Item2", "Guide1")
@@ -832,6 +837,7 @@ structural <- data.frame(
 smoothed <- smooth_transitions(
   empirical_df   = transitions,
   structural_df  = structural,
+  structural_weight_col = "n",
   k              = 10,
   min_support    = 5,
   count_col      = "n",
@@ -840,19 +846,15 @@ smoothed <- smooth_transitions(
   prob_col       = "prob"
 )
 print(smoothed)
-# empirical_df augmented with a `prob` column: smoothed per-source
-# transition probabilities (each source sums to 1)
+# The prob column gives transition probabilities that sum to 1 per source.
 ```
 
 ### Converting entrances to a teleport vector with `ga4_entrance_teleport()`
 
 `ga4_entrance_teleport()` turns landing-page entrance counts into a `prior_df`
-suitable for `pagerank(prior_df = ...)`. This provides a **proxy for external
-authority**: pages users enter from search or direct traffic receive a higher
-reset probability during the random-surfer teleport step.
-
-> **Note:** entrance counts are not equivalent to backlink authority — they
-> reflect observed user entry points, not link equity from external domains.
+suitable for `pagerank(prior_df = ...)`. Pages where more sessions begin
+receive a larger share of the reset probability. Entrances measure where
+people arrive. They do not measure backlink authority.
 
 ```{r ga4_teleport}
 entrances <- data.frame(
@@ -904,6 +906,7 @@ trans <- ga4_page_transitions(
 sm <- smooth_transitions(
   empirical_df  = trans,
   structural_df = structural,
+  structural_weight_col = "n",
   k             = 10,
   min_support   = 2,
   prob_col      = "prob"
@@ -977,6 +980,31 @@ straight to `pagerank()`, with `weight_col = "n"`.
 | `aggregate_edges()` | Aggregate duplicate edges after URL folding with per-column semantics |
 | `export_graph()` | Export graph + PageRank in graphml / dot / edgelist / pajek formats |
 | `launch_pagerank_explorer()` | Launch the interactive Shiny PageRank explorer |
+| `analyse_pagerank_grid()` | British spelling of analyze_pagerank_grid() |
+| `audit_content_links()` | Check the coverage of content links |
+| `canonical_profile()` | Inspect URL cleaning settings |
+| `choice_sets()` | Group available links by impression |
+| `compute_browserank()` | Estimate the fraction of time spent on each page |
+| `compute_exit_pagerank()` | Score visits with page-specific exit probabilities |
+| `fold_rules()` | Set policies for redirects and canonicals |
+| `link_weights()` | Set weights by region, template and position |
+| `model_link_weights()` | Turn model predictions into link weights |
+| `new_transition_audit()` | Construct a transition audit |
+| `pagerankr_cli()` | Score links or compare scores from the command line |
+| `pr_preset()` | Choose a named view of the graph |
+| `prior_rules()` | Set how starting weights are applied |
+| `reasonable_surfer()` | Fit a model of link choices |
+| `sf_container_from_path()` | Identify the container of a link |
+| `sf_contract()` | Inspect export fields and aliases |
+| `sf_graph_eligible()` | Identify link types that enter the graph |
+| `sf_normalise_position()` | British spelling of sf_normalize_position() |
+| `sf_normalize_position()` | Normalize link position labels |
+| `sf_parse_follow()` | Parse follow flags |
+| `sf_read_input()` | Read selected export columns |
+| `sf_region_from_path()` | Identify a link's page region |
+| `sf_rel_nofollow()` | Detect nofollow in a rel attribute |
+| `simulate_changes_screaming_frog()` | Model changes to an imported crawl |
+| `validate_link_model()` | Check a model against held-out clicks |
 
 ## Acknowledgments
 

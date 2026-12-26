@@ -29,8 +29,7 @@
 #' )
 #' get_unique_edges(edges_custom, from_col = "source", to_col = "target")
 #'
-#' # With NAs (NAs are preserved as they are,
-#' # duplicates involving NAs are also removed)
+#' # Drop rows with a missing endpoint before removing duplicates.
 #' edges_na <- data.frame(
 #'   from = c("A", NA, "A", "B", NA),
 #'   to = c("B", "C", "B", "D", "C")
