@@ -86,15 +86,12 @@
   sinks <- prepared$sinks
   states <- prepared$states
 
-  .stripped <- .strip_internal_nodes(
-    pagerank_results = full_results,
-    used_waste_sink = sinks$used_waste,
-    waste_sink_name = sinks$waste,
-    used_leak_sink = sinks$used_leak,
-    leak_sink_name = sinks$leak,
-    robots_blocked_action = states$robots_blocked_action,
-    robots_blocked_urls = states$robots_blocked_urls
-  )
+  all_scores <- attr(full_results, "all_scores")
+  attr(full_results, "all_scores") <- NULL
+  if (is.null(all_scores)) {
+    all_scores <- stats::setNames(full_results[[2L]], full_results[[1L]])
+  }
+  .stripped <- .strip_internal_nodes(full_results, all_scores, sinks, states)
 
   # Per-URL waste attribution: tag every reported page with its page_state
   # (live / noindex / robots_blocked / response_dead) and wasted_mass (the

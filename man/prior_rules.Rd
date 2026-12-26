@@ -46,11 +46,12 @@ start: noindex and robots.txt-blocked pages from \code{indexability_df}, and
 4xx and 5xx pages from \code{status_df}. \code{TRUE} (default) means they score only
 what links bring them, so a site can't raise its scores by linking to many
 dead pages. \code{FALSE} treats them as any other page, as
-\code{igraph::page_rank()} does.}
+\code{igraph::page_rank()} does, and so does \code{TRUE} when there is no page but
+these.}
 
 \item{verbose}{Whether to say how many pages found their weight, how many
 rows of \code{prior_df} match no page, and how many pages have no start. Default
-\code{TRUE}.}
+\code{TRUE}. A prior that matches no page at all gives a warning either way.}
 
 \item{weight_col}{Name of the column with the weights in \code{prior_df}. Default
 \code{"weight"}. Use it to compare measures that sit in one table, for example

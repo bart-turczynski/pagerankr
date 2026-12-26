@@ -142,7 +142,8 @@
   all_vertex_universe,
   drop_isolates_flag,
   inject_pages,
-  node_col_name
+  node_col_name,
+  sinks = character(0)
 ) {
   current_edge_nodes <- unique(c(
     as.character(edge_list_df[["from"]]),
@@ -180,6 +181,14 @@
         node_col_name
       )
     }
+  }
+  # The sinks go last, so that numbers in `vids` count the pages.
+  is_sink <- vertices_for_pagerank_df[[node_col_name]] %in% sinks
+  if (any(is_sink)) {
+    vertices_for_pagerank_df <- vertices_for_pagerank_df[
+      order(is_sink), , drop = FALSE
+    ]
+    row.names(vertices_for_pagerank_df) <- NULL
   }
   vertices_for_pagerank_df
 }

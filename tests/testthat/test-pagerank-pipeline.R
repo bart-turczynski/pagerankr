@@ -102,13 +102,14 @@ describe("the prepared graph", {
     waste = "pr_waste_vanish", leak = "pr_oos_leak", plain = "pr_plain"
   )
 
-  it("orders unique, non-missing vertex keys that cover every edge", {
+  it("orders unique, non-missing vertex keys, the sinks last", {
     for (case in sink_cases) {
       graph <- pp_prepared(case)$graph
       keys <- graph$vertices_df[[graph$node_col]]
       expect_false(anyNA(keys))
       expect_false(anyDuplicated(keys) > 0)
-      expect_identical(keys, sort(keys))
+      sinks <- keys %in% c(.leak_sink, "__pr_waste_sink__")
+      expect_identical(keys, c(sort(keys[!sinks]), sort(keys[sinks])))
       ends <- c(graph$edge_list_df[[graph$from_col]],
         graph$edge_list_df[[graph$to_col]])
       expect_true(all(ends[!is.na(ends)] %in% keys))

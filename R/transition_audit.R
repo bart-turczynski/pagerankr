@@ -92,7 +92,8 @@
 #'     reads `FALSE`), `has_indexability`, and `has_prior`.}
 #'   \item{mass}{A list decomposing the internal stationary vector (which
 #'     always sums to 1) into its accounted-for components: `reported` (the
-#'     mass on returned, visible pages — equals the summed result scores),
+#'     mass on visible pages — the sum of the scores, with those of the pages
+#'     that `vids` leaves out),
 #'     `sink` (the **evaporated mass**: authority routed to the shared waste
 #'     sink — what the whole waste class (noindex / robots-blocked / 4xx-5xx)
 #'     and every real nofollowed link under `nofollow_action = "evaporate"`

@@ -67,9 +67,13 @@
 * The Screaming Frog import warns about cells of `Status Code` and `Follow` that it can't read, such as `FALSCH`, and `print()` counts them. Such nofollow links counted as followed (#79).
 * Screaming Frog imports hold the text of the Segments columns instead of `NA`, and an export without links or rows no longer stops with an R error (#79).
 * `sf_container_from_path()` and `sf_region_from_path()` now understand a class name with a bracket or a slash, which gave a wrong container or region (#79).
-* `duplicate_edge_policy = "count_instances"` now stops on a missing or negative weight, as `"collapse"` does. It counted a missing one as 0, also for links added in `simulate_changes()` (#76).
+* A missing or negative weight now stops `pagerank()` under every `duplicate_edge_policy`. It counted as 0 under `"count_instances"`, and a duplicate link could hide it under `"collapse"` (#76).
 * Weights and counts of the class `integer64`, as from `data.table` or `bigrquery`, now score like other numbers. They gave `NaN`. `aggregate_edges()` keeps dates (#76).
 * Weights are checked per page that the walk leaves, so also in `cheirank()`. `weight_expected_total` no longer stops on the links that `pagerank()` adds for noindex pages (#76).
+* A page that only `prior_df` names is now dead or noindex like any other page. A backlink target that answers 404 took a share of the score (#81).
+* When every page is noindex, blocked or dead, the walk starts on those pages. A part of the start went to the sink, so scores came out too low (#81).
+* The masses in the transition audit no longer depend on `vids`, and numbers in `vids` count pages only (#81).
+* A prior or seeds that match no page now give a warning also with `verbose = FALSE`, and seed weights stored as text stop with an error (#81).
 * `pagerank()` could run forever on sites from about 160,000 pages, or 1,400 with `damping = 0.99`, ignoring Ctrl-C. The new default `algo = "auto"` never does; `"prpack"` still can (#73).
 * A `redirects_df` without its two named columns now stops `pagerank()`, `hits()`, `salsa()`, `resolve_links()` and `build_fold_map()`, naming the columns found. The redirects were ignored without a word (#52).
 * `pagerank()` now warns, with row counts, about regions in `placement_col` other than the five known ones, when `link_weights()` reads that column (#52).

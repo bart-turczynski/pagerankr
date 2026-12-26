@@ -95,7 +95,12 @@ seed_prior <- function(seeds,
       )
     }
     urls <- as.character(seeds[[url_col]])
-    wts <- suppressWarnings(as.numeric(seeds[[weight_col]]))
+    wts <- .plain_number(seeds[[weight_col]])
+    if (!is.numeric(wts)) {
+      stop("The column `", weight_col, "` of ", what, " must be numeric.",
+        call. = FALSE
+      )
+    }
   } else if (is.character(seeds) || is.factor(seeds)) {
     urls <- as.character(seeds)
     wts <- .resolve_seed_weights(seed_weight, urls)

@@ -212,7 +212,8 @@ compute_pagerank <- function(edge_list_df,
     prior_url_col = prior_url_col, prior_weight_col = prior_weight_col,
     prior_transform = prior_transform,
     prior_uniform_share = prior_uniform_share,
-    prior_exclude_nodes = prior_exclude_nodes, prior_verbose = prior_verbose
+    prior_exclude_nodes = prior_exclude_nodes, prior_verbose = prior_verbose,
+    keep_all_scores = isTRUE(attr(edge_list_df, "prepared"))
   )
 }
 
@@ -287,13 +288,16 @@ compute_pagerank <- function(edge_list_df,
 #' `"convergence"` diagnostic of the full vector before formatting the
 #' requested scores and attaching it. Call it with every
 #' argument but `...` named, so that no name in `...` can match one of them.
+#' @param keep_all_scores Whether to attach the scores of every vertex as
+#'   `"all_scores"` when `vids` selects some.
 #' @keywords internal
 #' @noRd
 .finalize_pagerank <- function(graph, algo, damping, eps, niter,
                                pr_node_col, pr_value_col, empty_pr_result,
                                prior_df, prior_url_col, prior_weight_col,
                                prior_transform, prior_uniform_share,
-                               prior_exclude_nodes, prior_verbose, ...) {
+                               prior_exclude_nodes, prior_verbose,
+                               keep_all_scores, ...) {
   personalized_vec <- .compute_personalization(
     graph, prior_df, prior_url_col, prior_weight_col,
     prior_transform, prior_uniform_share, prior_exclude_nodes, prior_verbose
@@ -380,6 +384,10 @@ compute_pagerank <- function(edge_list_df,
     attach_prior_weight = !is.null(prior_df)
   )
   attr(pagerank_df, "convergence") <- convergence
+  # `pagerank()` accounts for the scores that `vids` leaves out.
+  if (keep_all_scores && walk$has_vids) {
+    attr(pagerank_df, "all_scores") <- full_vector
+  }
 
   pagerank_df
 }

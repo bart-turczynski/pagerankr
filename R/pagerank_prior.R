@@ -35,39 +35,35 @@
   .name_pages(urls, folding$naming, folding$fold_map)$page
 }
 
-#' Nodes excluded from the teleport prior (synthetic waste / leak sinks).
+#' The names of the synthetic sinks that a graph has.
+#' @param sinks A list: `waste` and `leak`, the names, and `used_waste` and
+#'   `used_leak`, whether the graph has them. A page can have the name of a sink
+#'   that its graph does not use.
+#' @keywords internal
+#' @noRd
+.used_sinks <- function(sinks) {
+  c(if (sinks$used_waste) sinks$waste, if (sinks$used_leak) sinks$leak)
+}
+
+#' Nodes excluded from the teleport prior.
 #'
-#' Class members (noindex / robots-blocked / response-dead) are real pages and
-#' keep their authority, so they are NOT excluded here (excluding them is
-#' PAGE-bcpacnfm, a separate change).
+#' The synthetic sinks never receive teleport: they are not real pages, so
+#' paying them the uniform teleport share would inflate the accounting sink.
+#' The collect-but-cannot-pass class (noindex / robots-blocked / 4xx-5xx) is
+#' zeroed too, so a hub cannot manufacture authority by linking to dead ends
+#' (PAGE-bcpacnfm). Class members keep the rank that reaches them via inlinks;
+#' only their teleport is removed. When they are all the pages there are, a walk
+#' has to start on them, so they are not excluded.
+#' @param sinks From `.used_sinks()`.
+#' @param waste_class A list of page names, or `NULL` to exclude none.
+#' @param vertices Every vertex of the graph.
 #' @return A character vector of node names to exclude from teleport.
 #' @keywords internal
 #' @noRd
-.prior_exclude_nodes <- function(
-  used_waste_sink,
-  waste_sink_name,
-  used_leak_sink,
-  leak_sink_name,
-  prior_exclude_waste = FALSE,
-  noindex_urls = character(0),
-  robots_blocked_urls = character(0),
-  status_dead_urls = character(0)
-) {
-  # The synthetic sinks never receive teleport: they are not real pages, so
-  # paying them the uniform teleport share would inflate the accounting sink.
-  # When `prior_exclude_waste` is on, the collect-but-cannot-pass class
-  # (noindex / robots-blocked / 4xx-5xx) is zeroed too, so a hub cannot
-  # manufacture authority by linking to dead ends (PAGE-bcpacnfm). Class members
-  # keep the rank that reaches them via inlinks; only their teleport is removed.
-  nodes <- character(0)
-  if (used_waste_sink) {
-    nodes <- c(nodes, waste_sink_name)
+.prior_exclude_nodes <- function(sinks, waste_class, vertices) {
+  waste_class <- unlist(waste_class, use.names = FALSE)
+  if (all(vertices %in% c(sinks, waste_class))) {
+    return(as.character(sinks))
   }
-  if (used_leak_sink) {
-    nodes <- c(nodes, leak_sink_name)
-  }
-  if (isTRUE(prior_exclude_waste)) {
-    nodes <- c(nodes, noindex_urls, robots_blocked_urls, status_dead_urls)
-  }
-  unique(nodes)
+  unique(as.character(c(sinks, waste_class)))
 }

@@ -33,10 +33,11 @@
 #'   4xx and 5xx pages from `status_df`. `TRUE` (default) means they score only
 #'   what links bring them, so a site can't raise its scores by linking to many
 #'   dead pages. `FALSE` treats them as any other page, as
-#'   `igraph::page_rank()` does.
+#'   `igraph::page_rank()` does, and so does `TRUE` when there is no page but
+#'   these.
 #' @param verbose Whether to say how many pages found their weight, how many
 #'   rows of `prior_df` match no page, and how many pages have no start. Default
-#'   `TRUE`.
+#'   `TRUE`. A prior that matches no page at all gives a warning either way.
 #' @param weight_col Name of the column with the weights in `prior_df`. Default
 #'   `"weight"`. Use it to compare measures that sit in one table, for example
 #'   with [pagerank_grid()].

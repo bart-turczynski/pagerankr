@@ -8,61 +8,35 @@
 #' pass-through already routed to the waste sink) — then drops those rows so the
 #' visible result carries only real, reported pages.
 #'
-#' @return A list with the trimmed `pagerank_results` and the `mass_evaporated`
-#'   / `mass_leaked` / `mass_hidden` scalars.
+#' @param pagerank_results The scores of every node, or of those that `vids`
+#'   selects.
+#' @param all_scores The score of every node, named.
+#' @param sinks,states From `.prepare_graph()`.
+#' @return A list with the trimmed `pagerank_results` and the masses, which
+#'   don't depend on `vids`: `mass_reported` (on visible pages),
+#'   `mass_evaporated`, `mass_leaked` and `mass_hidden`.
 #' @keywords internal
 #' @noRd
-.strip_internal_nodes <- function(
-  pagerank_results,
-  used_waste_sink,
-  waste_sink_name,
-  used_leak_sink,
-  leak_sink_name,
-  robots_blocked_action,
-  robots_blocked_urls
-) {
-  mass_evaporated <- 0
-  mass_leaked <- 0
-  mass_hidden <- 0
-  if (nrow(pagerank_results) > 0) {
-    pr_node_col <- names(pagerank_results)[1]
-    pr_value_col <- names(pagerank_results)[2]
-
-    if (used_waste_sink) {
-      sink_mask <- pagerank_results[[pr_node_col]] == waste_sink_name
-      mass_evaporated <- sum(
-        pagerank_results[[pr_value_col]][sink_mask],
-        na.rm = TRUE
-      )
-      pagerank_results <- pagerank_results[!sink_mask, , drop = FALSE]
+.strip_internal_nodes <- function(pagerank_results, all_scores, sinks,
+                                  states) {
+  parts <- list(
+    mass_evaporated = if (sinks$used_waste) sinks$waste,
+    mass_leaked = if (sinks$used_leak) sinks$leak,
+    mass_hidden = if (states$robots_blocked_action == "vanish") {
+      states$robots_blocked_urls
     }
-
-    if (used_leak_sink) {
-      leak_sink_mask <- pagerank_results[[pr_node_col]] == leak_sink_name
-      mass_leaked <- sum(
-        pagerank_results[[pr_value_col]][leak_sink_mask],
-        na.rm = TRUE
-      )
-      pagerank_results <- pagerank_results[!leak_sink_mask, , drop = FALSE]
-    }
-
-    if (robots_blocked_action == "vanish" && length(robots_blocked_urls) > 0) {
-      hidden_mask <- pagerank_results[[pr_node_col]] %in% robots_blocked_urls
-      mass_hidden <- sum(
-        pagerank_results[[pr_value_col]][hidden_mask],
-        na.rm = TRUE
-      )
-      pagerank_results <- pagerank_results[!hidden_mask, , drop = FALSE]
-    }
-
-    row.names(pagerank_results) <- NULL
-  }
-  list(
-    pagerank_results = pagerank_results,
-    mass_evaporated = mass_evaporated,
-    mass_leaked = mass_leaked,
-    mass_hidden = mass_hidden
   )
+  mass <- lapply(parts, function(nodes) {
+    sum(all_scores[names(all_scores) %in% nodes])
+  })
+  internal <- unlist(parts, use.names = FALSE)
+  visible <- !(names(all_scores) %in% internal)
+  mass$mass_reported <- if (any(visible)) sum(all_scores[visible]) else NA_real_
+
+  keep <- !(pagerank_results[[1L]] %in% internal)
+  pagerank_results <- pagerank_results[keep, , drop = FALSE]
+  row.names(pagerank_results) <- NULL
+  c(list(pagerank_results = pagerank_results), mass)
 }
 
 #' Build the transition_audit object attached to a pagerank() result.
@@ -84,11 +58,10 @@
     list(
       n_vertices = nrow(results),
       n_prior_unmatched = .count_unmatched_prior(prepared),
-      pagerank_total = total,
-      mass_reported = total
+      pagerank_total = total
     ),
     .count_scored_links(prepared),
-    mass[c("mass_evaporated", "mass_leaked", "mass_hidden")]
+    mass[c("mass_reported", "mass_evaporated", "mass_leaked", "mass_hidden")]
   )
   config <- .transition_audit_config(prepared)
   do.call(
@@ -132,11 +105,7 @@
 .count_scored_links <- function(prepared) {
   graph <- prepared$graph
   links <- graph$edge_list_df
-  # A page can have the name of a sink that this graph does not use.
-  sinks <- c(
-    if (prepared$sinks$used_waste) prepared$sinks$waste,
-    if (prepared$sinks$used_leak) prepared$sinks$leak
-  )
+  sinks <- .used_sinks(prepared$sinks)
   scored <- !(links[["from"]] %in% sinks | links[["to"]] %in% sinks)
   weighted <- !is.null(graph$weight_col) && graph$weight_col %in% names(links)
   n_edges_weighted <- 0L
