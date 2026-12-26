@@ -83,16 +83,28 @@ describe("a redirect for a campaign address", {
         pagerank(links, rbind(rule, pairs("/", "/shop"))), "/shop"
       )
     }
-    expect_identical(
-      .same_address(c(
-        NA, "HTTP://A.test:80?B", "http://A.test:8080/B", "/X", "//A.test/X",
-        "http://a.test:443/", "https://\u00dc.test/\u00dc", "mailto:A@b.test"
-      )),
-      c(
-        NA, "http://a.test/?B", "http://a.test:8080/B", "/X", "//A.test/X",
-        "http://a.test:443/", "https://\u00dc.test/\u00dc", "mailto:A@b.test"
+  })
+
+  it("counts for the same address, however it is written", {
+    into <- function(page) {
+      data.frame(
+        from = c(page, u(c("/offer", "/shop"))),
+        to = c(u("/shop"), page, u("/offer"))
       )
-    )
+    }
+    expect_folds <- function(address, page, folds = TRUE) {
+      rule <- data.frame(from = address, to = u("/shop"))
+      result <- pagerank(into(page), rule)
+      expect_identical(nrow(result), if (folds) 2L else 3L, info = address)
+    }
+    expect_folds(u("/x "), u("/x"))
+    expect_folds(u("/a b"), u("/a%20b"))
+    expect_folds(u("/old/../x"), u("/x"))
+    expect_folds("s.test/x", "http://s.test/x")
+    expect_folds("https://m\u00fcnchen.test/x", "https://xn--mnchen-3ya.test/x")
+    # These are other addresses.
+    expect_folds(u("/x?utm_source=mail"), u("/x"), folds = FALSE)
+    expect_folds(u("/x#top"), u("/x"), folds = FALSE)
   })
 
   it("gives way to the page's own redirect", {

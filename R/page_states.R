@@ -82,35 +82,32 @@
   urls
 }
 
-#' Write addresses the usual way, where that changes no request
+#' Is each URL the address of its page, only written another way?
 #'
-#' The host in lowercase, no default port, and a slash for an empty path
-#' (RFC 3986, sections 6.2.2.1 and 6.2.3).
+#' Such as with an uppercase host, a space at the end or no scheme. The default
+#' profile undoes these, and with the query kept whole it drops no parameter.
+#' What `rurl_params` merges beyond that, such as `/x/` with `/x`, are two
+#' addresses, and so is one with a fragment.
+#' @param urls URLs as given.
+#' @param page The page each one names.
 #' @noRd
-.same_address <- function(urls) {
-  if (length(urls) == 0L) {
-    return(urls)
-  }
-  encoding <- Encoding(urls)
-  usual <- c(
-    "^([^:/?#]+://[^/?#]*)" = "\\L\\1",
-    "^(http://[^/?#]*):80(?![^/?#])" = "\\1",
-    "^(https://[^/?#]*):443(?![^/?#])" = "\\1",
-    "^([^:/?#]+://[^/?#]+)(?![^?#])" = "\\1/"
-  )
-  for (pattern in names(usual)) {
-    urls <- sub(pattern, usual[[pattern]], urls, perl = TRUE, useBytes = TRUE)
-  }
-  Encoding(urls) <- encoding
-  urls
+.is_same_address <- function(urls, page) {
+  same <- !is.na(urls) & urls == page
+  rest <- which(!same & !is.na(page) & !grepl("#", urls, useBytes = TRUE))
+  whole <- .page_naming(TRUE, list(
+    query_handling = "keep", empty_param_handling = "keep"
+  ))
+  address <- .name_pages(urls[rest], whole)$page
+  same[rest] <- !is.na(address) & address == page[rest]
+  same
 }
 
 #' Which redirects and canonicals don't count for the page they name?
 #'
 #' Cleaning drops tracking parameters, so a redirect recorded for
 #' `/x?utm_source=a` names the page `/x`. It counts only when nothing shows how
-#' `/x` itself answers. A row for the same address counts, however it writes
-#' the host. These rows show it, if they are the page's own (see
+#' `/x` itself answers. A row for the same address counts, however it is
+#' written. These rows show it, if they are the page's own (see
 #' `.is_own_row()`, over all tables together):
 #'
 #' * a redirect or canonical, even one from the page to itself or without a
@@ -133,7 +130,7 @@
   size <- lengths(rules)
   urls <- .comparable_urls(unlist(lapply(rules, as.character)))
   page <- .name_pages(urls, naming)$page
-  same <- which(urls != page & .same_address(urls) == page)
+  same <- .is_same_address(urls, page)
   urls[same] <- page[same]
   drop <- logical(length(urls))
   other <- which(urls != page)
