@@ -56,6 +56,7 @@
 ## Bug fixes
 
 * `out_of_scope = "leak"` in `fold_rules()` now leaks each link into a page that redirects out of the crawl, and `"keep"`, as in `preset = "raw"`, follows redirects between crawled pages (#74).
+* With `clean_urls = FALSE`, a blank cell in links, redirects or canonicals is now a missing one. It counted as a page without a name, which took a share of the score (#75).
 * A CSV file that can't be read whole now stops with the line at fault: text that isn't UTF-8, a stray quotation mark, a row too long or short. Rows went missing (#75).
 * `simulate_changes()` now models the removal of a page with a canonical or redirect, and warns about links it can't add or find. Those changes did nothing, without a word (#77).
 * In `simulate_changes()`, `node_status` is `"gone"` for a page that only the baseline has, such as a retired one. It was `"normal"` (#77).
