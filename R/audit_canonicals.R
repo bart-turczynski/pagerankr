@@ -247,8 +247,7 @@ audit_fold <- function(redirects_df = NULL,
 }
 
 .loop_problems <- function(hops, loops, table) {
-  found <- if (loops == "error") sort(unique(hops$loop))
-  paths <- vapply(found, .loop_path, "", hops = hops)
+  paths <- if (loops == "error") .loop_paths(hops)
   sprintf("%s is a loop in %s", paths, rep(table, length(paths)))
 }
 

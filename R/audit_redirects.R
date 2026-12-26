@@ -265,10 +265,10 @@ audit_redirects <- function(redirects_df,
   chain_length <- unname(fold$n_hops)[at]
   chain_length[is.na(at)] <- 0L
   chain_length[is.na(to_final)] <- NA_integer_
-  loops <- unique(stats::na.omit(fold$hops$loop))
+  loops <- as.list(.loop_paths(fold$hops))
   list(
     n_loops = length(loops),
-    loops = lapply(sort(loops), .loop_path, hops = fold$hops),
+    loops = loops,
     chains = data.frame(
       from = pages, to_final = unname(to_final), chain_length = chain_length,
       in_loop = pages %in% fold$hops$from[!is.na(fold$hops$loop)]
