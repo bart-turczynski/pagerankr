@@ -57,7 +57,9 @@ as Gephi, yEd, Graphviz and Pajek: GraphML, DOT, Pajek, or two CSV files.
 \code{\link[=pagerank]{pagerank()}} scores pages under their cleaned URLs, after redirects, so the
 links as crawled can name pages that have no score. Pass them through
 \code{\link[=resolve_links]{resolve_links()}} with the same cleaning and redirect settings first, as in
-the last example. A linked URL without a score is exported with a score of 0
+the last example. If you export weights, sort the links before that, as
+\code{?resolve_links} shows. Otherwise a link can get a weight that the scores
+don't use. A linked URL without a score is exported with a score of 0
 and a warning. A link with a missing end is left out, as \code{pagerank()} does.
 
 If you scored with canonicals, clean the links, redirects and canonicals with

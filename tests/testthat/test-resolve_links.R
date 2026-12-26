@@ -232,3 +232,30 @@ describe("resolve_links chain resolution", {
     expect_equal(nrow(result), 2)
   })
 })
+
+describe("resolve_links with several links between two pages", {
+  links <- data.frame(
+    from = c("A", "A", "A", "X", "Y"), to = c("X", "Old", "Y", "A", "A"),
+    nofollow = c(TRUE, FALSE, FALSE, FALSE, FALSE), weight = c(1, 9, 1, 1, 1)
+  )
+  redirects <- data.frame(from = "Old", to = "X")
+  score <- function(links, ...) {
+    pagerank(links, ...,
+      nofollow_col = "nofollow", weight_col = "weight", clean_urls = FALSE
+    )
+  }
+
+  it("keeps the first row", {
+    result <- resolve_links(links, redirects, clean_urls = FALSE)
+    expect_identical(result$weight[result$to == "X"], 1)
+  })
+
+  it("keeps the link that pagerank() counts when sorted as the help says", {
+    sorted <- links[order(links$nofollow, -links$weight), ]
+    result <- resolve_links(sorted, redirects, clean_urls = FALSE)
+    expect_identical(result$weight[result$to == "X"], 9)
+    expect_equal(
+      score(result)$pagerank, score(links, redirects_df = redirects)$pagerank
+    )
+  })
+})
