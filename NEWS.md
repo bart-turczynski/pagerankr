@@ -32,6 +32,7 @@
 * With rurl 4.0.0, URLs with a backslash or with `+` in the query get other default names: `?q=a+b` was `?q=a%2Bb`. Compare only scores made with one rurl version (#67).
 * With rurl 4.0.0, `rurl_params` changes more names. `host_encoding = "keep"` gives `münchen.de` in punycode, and `path_encoding = "decode"` leaves `%2F`, `%25` and `%20` escaped (#67).
 * With rurl 4.0.0, `scheme_relative_handling = "keep"` leaves `//example.com/a` and `url_standard = "rfc3986"` leaves URLs outside ASCII as written. `www_handling = "strip"` keeps `www.gov.uk` (#67).
+* A redirect or canonical for `/?utm_source=mail` no longer counts for `/` when the crawl shows how `/` itself answers. Such live pages left the results, and their targets got the score (#80).
 
 ## New features
 

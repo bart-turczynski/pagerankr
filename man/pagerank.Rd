@@ -412,9 +412,18 @@ Cleaning rewrites some normal addresses, such as \verb{/s?q=a+b}, so if no row
 has the exact name, a row with the page's normal address and all its
 parameters is its own. Other spellings, such as \verb{/x?utm_source=a}, \verb{/x#top}
 or \verb{https://EXAMPLE.com/x} for \verb{/x}, count only when the page has no row of
-its own. If several rows count, the worst one applies. An own row with a
-blank indexability status keeps its page \code{live}; a row without a status code
-is skipped. With \code{clean_urls = FALSE} only the exact spelling matches.
+its own. The same holds for the \code{from} column of \code{redirects_df} and
+\code{canonicals_df}: a redirect recorded for \verb{/x?utm_source=a} counts for \verb{/x}
+only when nothing shows how \verb{/x} itself answers. A row of its own in either
+table shows it, even one from the page to itself or without a target. So
+does a link from the page, a status code outside 300 to 399, and an
+indexability status that is blank, noindex or canonicalized. A redirect for
+\verb{https://EXAMPLE.com/x} does count, since that is the address of \verb{/x}.
+
+If several status or indexability rows count, the worst one applies. An own
+row with a blank indexability status keeps its page \code{live}; a row without a
+status code is skipped. With \code{clean_urls = FALSE} only the exact spelling
+matches.
 }
 
 \subsection{HTTP response status}{

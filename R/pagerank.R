@@ -294,9 +294,18 @@
 #' has the exact name, a row with the page's normal address and all its
 #' parameters is its own. Other spellings, such as `/x?utm_source=a`, `/x#top`
 #' or `https://EXAMPLE.com/x` for `/x`, count only when the page has no row of
-#' its own. If several rows count, the worst one applies. An own row with a
-#' blank indexability status keeps its page `live`; a row without a status code
-#' is skipped. With `clean_urls = FALSE` only the exact spelling matches.
+#' its own. The same holds for the `from` column of `redirects_df` and
+#' `canonicals_df`: a redirect recorded for `/x?utm_source=a` counts for `/x`
+#' only when nothing shows how `/x` itself answers. A row of its own in either
+#' table shows it, even one from the page to itself or without a target. So
+#' does a link from the page, a status code outside 300 to 399, and an
+#' indexability status that is blank, noindex or canonicalized. A redirect for
+#' `https://EXAMPLE.com/x` does count, since that is the address of `/x`.
+#'
+#' If several status or indexability rows count, the worst one applies. An own
+#' row with a blank indexability status keeps its page `live`; a row without a
+#' status code is skipped. With `clean_urls = FALSE` only the exact spelling
+#' matches.
 #'
 #' ## HTTP response status
 #'

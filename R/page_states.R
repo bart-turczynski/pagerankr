@@ -46,10 +46,7 @@
 #' @keywords internal
 #' @noRd
 .worst_row_per_page <- function(urls, severity, naming) {
-  urls <- as.character(urls)
-  # R stops when text marked as bytes is compared with a page name.
-  marked <- Encoding(urls) == "bytes"
-  Encoding(urls[marked]) <- "unknown"
+  urls <- .comparable_urls(urls)
   flagged <- severity > 0L
   # Only a flagged page needs its other rows, and its exact row settles it, so
   # most of a large table is not cleaned as long as that row is there. Without
@@ -72,6 +69,110 @@
     worst[at[!is.na(at)]] <- level
   }
   list(page = flagged_pages[worst > 0L], severity = worst[worst > 0L])
+}
+
+#' URLs that can be compared with page names.
+#'
+#' R stops when one of the two is marked as bytes.
+#' @noRd
+.comparable_urls <- function(urls) {
+  urls <- as.character(urls)
+  marked <- Encoding(urls) == "bytes"
+  Encoding(urls[marked]) <- "unknown"
+  urls
+}
+
+#' Write addresses the usual way, where that changes no request
+#'
+#' The host in lowercase, no default port, and a slash for an empty path
+#' (RFC 3986, sections 6.2.2.1 and 6.2.3).
+#' @noRd
+.same_address <- function(urls) {
+  if (length(urls) == 0L) {
+    return(urls)
+  }
+  encoding <- Encoding(urls)
+  usual <- c(
+    "^([^:/?#]+://[^/?#]*)" = "\\L\\1",
+    "^(http://[^/?#]*):80(?![^/?#])" = "\\1",
+    "^(https://[^/?#]*):443(?![^/?#])" = "\\1",
+    "^([^:/?#]+://[^/?#]+)(?![^?#])" = "\\1/"
+  )
+  for (pattern in names(usual)) {
+    urls <- sub(pattern, usual[[pattern]], urls, perl = TRUE, useBytes = TRUE)
+  }
+  Encoding(urls) <- encoding
+  urls
+}
+
+#' Which redirects and canonicals don't count for the page they name?
+#'
+#' Cleaning drops tracking parameters, so a redirect recorded for
+#' `/x?utm_source=a` names the page `/x`. It counts only when nothing shows how
+#' `/x` itself answers. A row for the same address counts, however it writes
+#' the host. These rows show it, if they are the page's own (see
+#' `.is_own_row()`, over all tables together):
+#'
+#' * a redirect or canonical, even one from the page to itself or without a
+#'   target;
+#' * a link from the page;
+#' * a status code outside 300 to 399. A redirect without its target says too
+#'   little, and `0` stands for no answer;
+#' * an indexability status that is blank, noindex or canonicalized.
+#'
+#' @param rules The sources of the redirects and of the canonicals, a list of
+#'   two vectors of URLs as given.
+#' @param linking The URLs that links come from, as given.
+#' @param status_df,indexability_df As in [pagerank()].
+#' @param naming From `.page_naming()`.
+#' @return A list of two logical vectors, `TRUE` for each rule to leave out.
+#' @keywords internal
+#' @noRd
+.other_spelling_rules <- function(rules, linking, status_df = NULL,
+                                  indexability_df = NULL, naming) {
+  size <- lengths(rules)
+  urls <- .comparable_urls(unlist(lapply(rules, as.character)))
+  page <- .name_pages(urls, naming)$page
+  same <- which(urls != page & .same_address(urls) == page)
+  urls[same] <- page[same]
+  drop <- logical(length(urls))
+  other <- which(urls != page)
+  if (length(other) > 0L) {
+    answers <- unique(c(
+      urls, .comparable_urls(linking),
+      .comparable_urls(.answering_urls(status_df, indexability_df))
+    ))
+    # Most pages have a row with their exact name, which settles them without
+    # naming every page of the crawl.
+    drop[other] <- page[other] %in% answers
+    open <- !is.na(page) & !(page %in% answers)
+    open[open] <- page[open] %in%
+      page[open][!.is_own_row(urls[open], page[open], naming)]
+    if (any(open)) {
+      answer_page <- .name_pages(answers, naming)$page
+      at <- which(answer_page %in% page[open])
+      own <- at[.is_own_row(answers[at], answer_page[at], naming)]
+      drop[open] <- page[open] %in% answer_page[own] &
+        !(urls[open] %in% answers[own])
+    }
+  }
+  split(drop, rep(factor(seq_along(size)), size))
+}
+
+#' The URLs that a crawl found to answer with a page, or with an error.
+#' @inheritParams .other_spelling_rules
+#' @noRd
+.answering_urls <- function(status_df, indexability_df) {
+  codes <- suppressWarnings(
+    as.integer(as.character(status_df[["status_code"]]))
+  )
+  answers <- which(codes >= 100L & !(codes %in% 300:399))
+  state <- .blank_as_na(indexability_df[["indexability_status"]])
+  is_page <- is.na(state) | grepl("noindex|canonicali", state, TRUE)
+  c(
+    as.character(status_df[["url"]])[answers],
+    as.character(indexability_df[["url"]])[is_page]
+  )
 }
 
 #' Which rows of a crawl table are the pages' own?

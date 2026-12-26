@@ -98,6 +98,9 @@
 #'   `out_of_scope`, although no link touches them. `simulate_changes()` names
 #'   the pages of the crawl here, since a change can take the last link of one,
 #'   and the pages that its redirects lead to.
+#' @param every_rule Whether each redirect and canonical counts, however it
+#'   spells its page: see `.other_spelling_rules()`. `simulate_changes()` has
+#'   settled that for the crawl, before the change.
 #' @return The `graph`, `sinks`, `states`, `audit` and `config` of
 #'   `.pagerank_prepare()`, `folding`, what `.fold_prior_urls()` needs to find
 #'   a URL's page here, and `inject_pages`, the page of each of `inject_urls`.
@@ -126,7 +129,8 @@
   keep_hosts,
   exclude_hosts,
   inject_urls,
-  also_crawled = NULL
+  also_crawled = NULL,
+  every_rule = FALSE
 ) {
   # --- 0. Placement: region filter + region weighting -----------------------
   # Runs before URL cleaning so the rest of the pipeline sees a plain weighted
@@ -157,7 +161,10 @@
     keep_domains = keep_domains,
     exclude_domains = exclude_domains,
     keep_hosts = keep_hosts,
-    exclude_hosts = exclude_hosts
+    exclude_hosts = exclude_hosts,
+    status_df = status_df,
+    indexability_df = indexability_df,
+    every_rule = every_rule
   )
   current_edge_list <- .prep$edge_list_df
 

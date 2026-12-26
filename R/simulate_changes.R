@@ -225,7 +225,14 @@ simulate_changes <- function(edge_list_df,
     # `fold_rules`, which need a table.
     baseline_redirects <- .no_folds
   }
+  # A change can take what shows how a page answers, so the rules that count
+  # for it are settled before.
+  drop <- keys$other_spelling_rules(baseline_redirects)
+  baseline_redirects <- baseline_redirects[!drop[[1L]], , drop = FALSE]
+  baseline_canonicals <- keys$setting("canonicals_df")
+  baseline_canonicals <- baseline_canonicals[!drop[[2L]], , drop = FALSE]
   baseline$frame$redirects_df <- baseline_redirects
+  baseline$frame$canonicals_df <- baseline_canonicals
 
   # --- Validate the changeset ---
   .require_columns(add_links_df, "add_links_df", c("from", "to"))
@@ -276,20 +283,23 @@ simulate_changes <- function(edge_list_df,
   # outedges and evaporates their inbound authority (the first consumer of the
   # PAGE-qzskzcfd dead-class mechanism). Removal affects the proposed model.
   once <- .show_notes_once()
-  pr_baseline <- once(.run_pagerank(baseline))
+  pr_baseline <- once(.run_pagerank(baseline, every_rule = TRUE))
   if (length(removal$removed) && length(remove_keys)) {
     .check_redirect_removal_404(removal$removed, remove_keys, keys)
   }
   proposed <- do.call(.bind_pagerank, baseline_args)
   proposed$frame$edge_list_df <- proposed_edges
   proposed$frame$redirects_df <- proposed_redirects
+  proposed$frame$canonicals_df <- baseline_canonicals
   .apply_removed_status(proposed$frame, remove_urls, remove_keys, keys$page)
   # A change can take the last link of a crawled page.
   also_crawled <- c(
     as.character(edge_list_df[["from"]]), as.character(edge_list_df[["to"]]),
     as.character(redirect_urls_df[["to"]])
   )
-  pr_proposed <- once(.run_pagerank(proposed, also_crawled = also_crawled))
+  pr_proposed <- once(.run_pagerank(
+    proposed, also_crawled = also_crawled, every_rule = TRUE
+  ))
 
   # --- Assemble output ---
   result <- compare_pagerank(
@@ -416,7 +426,8 @@ simulate_changes <- function(edge_list_df,
 #' mapping raw URLs to the node keys `pagerank()` will score through the
 #' resolved `rurl_params` profile, and for the fold checks for missing sources
 #' `pairs`, which gives a table of redirects or canonicals as node keys, the
-#' lookup of any argument (`setting`), the rules for folding (`fold_rules`) and
+#' lookup of any argument (`setting`), the redirects and canonicals that don't
+#' count (`other_spelling_rules`), the rules for folding (`fold_rules`) and
 #' those for the prior (`prior_rules`). With cleaning off a key is the raw
 #' string.
 #' @param frame From `.bind_pagerank()`, so names, short names and the preset
@@ -434,6 +445,13 @@ simulate_changes <- function(edge_list_df,
       data.frame(from = page(df[["from"]]), to = page(df[["to"]]))
     },
     setting = setting,
+    other_spelling_rules = function(redirects) {
+      .other_spelling_rules(
+        list(redirects[["from"]], setting("canonicals_df")[["from"]]),
+        setting("edge_list_df")[["from"]], setting("status_df"),
+        setting("indexability_df"), naming
+      )
+    },
     fold_rules = function() {
       .fill_fold_rules(unclass(.as_fold_rules(setting("fold_rules"))))
     },

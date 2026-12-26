@@ -137,7 +137,7 @@ describe("a graph shared by several runs", {
     solver <- c("algo", "eps", "niter")
     of_the_graph <- setdiff(
       names(formals(.prepare_graph)),
-      c("inject_urls", "also_crawled")
+      c("inject_urls", "also_crawled", "every_rule")
     )
     expect_setequal(of_the_graph, names(sg_graph_changes()))
     expect_setequal(
