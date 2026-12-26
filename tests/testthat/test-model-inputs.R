@@ -183,3 +183,14 @@ test_that("a dead target of a noindex page was linked before routing", {
                  clean_urls = FALSE)
   expect_equal(pr$page_state[pr$node_name == "M"], "response_dead")
 })
+
+test_that("conflicts compare the destinations after cutting mixed loops", {
+  r <- data.frame(from = c("C", "D", "E"), to = c("A", "E", "B"))
+  canon <- data.frame(from = c("B", "A", "D"), to = c("C", "B", "C"))
+  for (policy in c("prune_loop", "break_arrow")) {
+    rules <- fold_rules(loops = policy, conflicts = "error")
+    expect_error(build_fold_map(r, canon, fold_rules = rules), "conflict.*'D'")
+    audit <- audit_fold(r, canon, fold_rules = rules)
+    expect_true(audit$conflicts$disagrees)
+  }
+})
