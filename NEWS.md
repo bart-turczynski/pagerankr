@@ -57,6 +57,9 @@
 
 * `out_of_scope = "leak"` in `fold_rules()` now leaks each link into a page that redirects out of the crawl, and `"keep"`, as in `preset = "raw"`, follows redirects between crawled pages (#74).
 * A CSV file that can't be read whole now stops with the line at fault: text that isn't UTF-8, a stray quotation mark, a row too long or short. Rows went missing (#75).
+* `duplicate_edge_policy = "count_instances"` now stops on a missing or negative weight, as `"collapse"` does. It counted a missing one as 0, also for links added in `simulate_changes()` (#76).
+* Weights and counts of the class `integer64`, as from `data.table` or `bigrquery`, now score like other numbers. They gave `NaN`. `aggregate_edges()` keeps dates (#76).
+* Weights are checked per page that the walk leaves, so also in `cheirank()`. `weight_expected_total` no longer stops on the links that `pagerank()` adds for noindex pages (#76).
 * `pagerank()` could run forever on sites from about 160,000 pages, or 1,400 with `damping = 0.99`, ignoring Ctrl-C. The new default `algo = "auto"` never does; `"prpack"` still can (#73).
 * A `redirects_df` without its two named columns now stops `pagerank()`, `hits()`, `salsa()`, `resolve_links()` and `build_fold_map()`, naming the columns found. The redirects were ignored without a word (#52).
 * `pagerank()` now warns, with row counts, about regions in `placement_col` other than the five known ones, when `link_weights()` reads that column (#52).

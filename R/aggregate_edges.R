@@ -130,7 +130,9 @@ aggregate_edges <- function(edge_list_df,
     return(.aggregate_empty_input(edge_list_df, from_col, to_col))
   }
 
-  edge_list_df <- .prepare_edge_rows(edge_list_df, self_loops, from_col, to_col)
+  edge_list_df <- .prepare_edge_rows(
+    .plain_columns(edge_list_df), self_loops, from_col, to_col
+  )
 
   # If nothing remains, return an empty frame preserving column structure.
   if (nrow(edge_list_df) == 0) {
@@ -314,7 +316,7 @@ aggregate_edges <- function(edge_list_df,
     rule <- if (col %in% names(agg)) agg[[col]] else NULL
     fun <- resolve_agg_fun(rule, edge_list_df[[col]], nofollow_policy, col)
     values <- edge_list_df[[col]]
-    reduced <- lapply(row_groups, function(idx) fun(values[idx]))
+    reduced <- unname(lapply(row_groups, function(idx) fun(values[idx])))
     if (!all(vapply(reduced, length, integer(1)) == 1L)) {
       stop(
         "Aggregation for column '", col,
@@ -322,7 +324,12 @@ aggregate_edges <- function(edge_list_df,
         call. = FALSE
       )
     }
-    result[[col]] <- unlist(reduced, use.names = FALSE)
+    # c() keeps a class, such as that of a date.
+    result[[col]] <- if (length(reduced) == 0L) {
+      values[0L]
+    } else {
+      unname(do.call(c, reduced))
+    }
   }
   result
 }

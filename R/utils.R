@@ -28,6 +28,47 @@
   FALSE
 }
 
+#' Turn 64-bit integers into ordinary numbers
+#'
+#' `data.table::fread()` and `bigrquery` can return counts of the class
+#' `integer64`. It keeps the bits of an integer in a double, and unless the
+#' package bit64 is loaded, R takes them for tiny numbers.
+#' @param x Any column.
+#' @return `x`, or its values as doubles, which are exact up to 2^53.
+#' @keywords internal
+#' @noRd
+.plain_number <- function(x) {
+  if (!inherits(x, "integer64")) {
+    return(x)
+  }
+  halves <- matrix(
+    readBin(
+      writeBin(as.vector(unclass(x)), raw()), "integer",
+      n = 2L * length(x), size = 4L
+    ),
+    nrow = 2L
+  )
+  if (.Platform$endian == "big") halves <- halves[2:1, , drop = FALSE]
+  # R reads the lowest 32-bit integer as NA.
+  low <- ifelse(is.na(halves[1L, ]), -2^31, halves[1L, ])
+  high <- ifelse(is.na(halves[2L, ]), -2^31, halves[2L, ])
+  value <- high * 2^32 + low + ifelse(low < 0, 2^32, 0)
+  value[value == -2^63] <- NA
+  value
+}
+
+#' Decode the 64-bit integers of a table with `.plain_number()`
+#'
+#' Do it before a step that picks rows: without the bit64 package, `[` drops
+#' the class and leaves numbers near zero.
+#' @keywords internal
+#' @noRd
+.plain_columns <- function(df) {
+  wide <- vapply(df, inherits, logical(1), what = "integer64")
+  if (any(wide)) df[wide] <- lapply(df[wide], .plain_number)
+  df
+}
+
 #' Validate an optional `weight_col` argument
 #'
 #' Error unless `weight_col` is NULL or a single string naming a numeric column

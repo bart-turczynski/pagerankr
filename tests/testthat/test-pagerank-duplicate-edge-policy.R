@@ -235,7 +235,7 @@ test_that("collapse keeps the followed link, then the highest weight", {
   links <- data.frame(
     from = c("A", "A", "A", "A", "A", "B", "C"),
     to = c("B", "B", "B", "C", "C", "A", "A"),
-    w = c(9, 1, 2, 4, NA, 1, 1),
+    w = c(9, 1, 2, 4, 3, 1, 1),
     nofollow = c(TRUE, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE)
   )
   run <- function(df, ...) {

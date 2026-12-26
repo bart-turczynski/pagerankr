@@ -27,6 +27,7 @@
   leak_sink_name,
   reverse
 ) {
+  links <- edge_list_df
   dup <- .apply_duplicate_policy_audited(
     edge_list_df = edge_list_df,
     duplicate_edge_policy = duplicate_edge_policy,
@@ -86,6 +87,12 @@
     used_leak_sink = used_leak_sink,
     leak_sink_name = leak_sink_name
   )
+  if (!is.null(weight_col)) {
+    attr(edge_list_df, "links_to_check") <- .links_to_check(
+      links, weight_col, self_loops, class_urls,
+      dropped = nofollow_action == "drop" & .nofollow_flag(links, nofollow_col)
+    )
+  }
   list(
     edge_list_df = edge_list_df,
     effective_weight_col = dup$effective_weight_col,
@@ -97,6 +104,28 @@
     noindex_urls = idx$noindex_urls,
     used_waste_sink = used_waste_sink
   )
+}
+
+#' The links whose weights `.prepare_graph_edges()` checks.
+#'
+#' The links of the crawl that are scored, before repeated ones are combined:
+#' adding up can hide a missing or a negative weight. The links that
+#' [pagerank()] adds, such as those to a sink, are not among them.
+#' @param links The links as they came to `.pagerank_apply_edge_policies()`.
+#' @param class_urls The pages whose own links don't count.
+#' @param dropped Logical per link, whether it was left out as nofollow.
+#'   Nothing without a nofollow column.
+#' @return The rows of `links`, with the columns `from`, `to` and `weight_col`.
+#' @keywords internal
+#' @noRd
+.links_to_check <- function(links, weight_col, self_loops, class_urls,
+                            dropped) {
+  from <- as.character(links[["from"]])
+  to <- as.character(links[["to"]])
+  scored <- !is.na(from) & !is.na(to) & !(from %in% class_urls)
+  if (self_loops == "drop") scored <- scored & from != to
+  if (length(dropped) > 0L) scored <- scored & !dropped
+  links[scored, c("from", "to", weight_col), drop = FALSE]
 }
 
 #' Apply the duplicate-edge policy and collect its audit metadata.

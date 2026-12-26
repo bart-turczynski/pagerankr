@@ -132,6 +132,10 @@
   also_crawled = NULL,
   every_rule = FALSE
 ) {
+  if (!is.null(weight_col)) {
+    edge_list_df[[weight_col]] <- .plain_number(edge_list_df[[weight_col]])
+  }
+
   # --- 0. Placement: region filter + region weighting -----------------------
   # Runs before URL cleaning so the rest of the pipeline sees a plain weighted
   # edge list and knows nothing about page regions. `placement_weights` builds

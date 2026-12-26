@@ -48,7 +48,7 @@ validate_edge_weights <- function(edge_list_df,
   }
 
   sources <- as.character(edge_list_df[[from_col]])
-  weights <- edge_list_df[[weight_col]]
+  weights <- .plain_number(edge_list_df[[weight_col]])
   unique_sources <- unique(sources)
 
   report <- vew_build_report(

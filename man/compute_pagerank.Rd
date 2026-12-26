@@ -93,7 +93,10 @@ random surfer model. If \code{NULL} (default), all edges have equal weight
 \item{weight_validation}{How invalid edge weights are handled when
 \code{weight_col} is supplied: \code{"error"} (default), \code{"warning"}, or \code{"none"}.
 Validation covers negative and non-finite values plus sources whose
-outgoing weights are all zero. See \code{\link[=validate_edge_weights]{validate_edge_weights()}}.}
+outgoing weights are all zero. With \code{reverse = TRUE}, the source of a link
+is the page in its \code{to} column. \code{\link[=pagerank]{pagerank()}} checks each link it scores
+before it combines repeated ones, and none of the links it adds itself.
+See \code{\link[=validate_edge_weights]{validate_edge_weights()}}.}
 
 \item{weight_expected_total}{Optional expected per-source weight total.
 Leave \code{NULL} (default) for ordinary raw edge weights. Set to \code{1} when

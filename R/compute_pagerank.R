@@ -52,7 +52,10 @@
 #' @param weight_validation How invalid edge weights are handled when
 #'   `weight_col` is supplied: `"error"` (default), `"warning"`, or `"none"`.
 #'   Validation covers negative and non-finite values plus sources whose
-#'   outgoing weights are all zero. See [validate_edge_weights()].
+#'   outgoing weights are all zero. With `reverse = TRUE`, the source of a link
+#'   is the page in its `to` column. [pagerank()] checks each link it scores
+#'   before it combines repeated ones, and none of the links it adds itself.
+#'   See [validate_edge_weights()].
 #' @param weight_expected_total Optional expected per-source weight total.
 #'   Leave `NULL` (default) for ordinary raw edge weights. Set to `1` when
 #'   `weight_col` contains pre-normalized transition probabilities.
@@ -251,7 +254,8 @@ compute_pagerank <- function(edge_list_df,
     weight_col = weight_col,
     weight_expected_total = weight_expected_total,
     weight_tolerance = weight_tolerance,
-    weight_validation = weight_validation
+    weight_validation = weight_validation,
+    reverse = reverse
   )
   valid_edges_df <- .pe$valid_edges_df
   weight_vector <- .pe$weight_vector
@@ -807,6 +811,9 @@ compute_pagerank <- function(edge_list_df,
 #' validated via [validate_edge_weights()] and returned aligned to the surviving
 #' rows; the returned `valid_edges_df` then carries only the from/to columns
 #' (weights travel via the separate vector, set as an edge attribute later).
+#' The totals are those of the pages the walk leaves. When `edge_list_df` comes
+#' from `.pagerank_prepare()`, the links to check come with it, see
+#' `.links_to_check()`.
 #' @return A list with `valid_edges_df` and `weight_vector` (`NULL` if
 #'   unweighted).
 #' @keywords internal
@@ -817,13 +824,16 @@ compute_pagerank <- function(edge_list_df,
                                  weight_col,
                                  weight_expected_total,
                                  weight_tolerance,
-                                 weight_validation) {
+                                 weight_validation,
+                                 reverse) {
   weight_vector <- NULL
   if (nrow(edge_list_df) > 0) {
     # Select from/to (and weight if present) columns
     cols_to_keep <- c(from_col, to_col)
     if (!is.null(weight_col)) cols_to_keep <- c(cols_to_keep, weight_col)
-    edges_for_graph <- edge_list_df[, cols_to_keep, drop = FALSE]
+    edges_for_graph <- .plain_columns(
+      edge_list_df[, cols_to_keep, drop = FALSE]
+    )
     edges_for_graph[[from_col]] <- as.character(edges_for_graph[[from_col]])
     edges_for_graph[[to_col]] <- as.character(edges_for_graph[[to_col]])
 
@@ -834,10 +844,11 @@ compute_pagerank <- function(edge_list_df,
 
     # Extract aligned weight vector after NA removal
     if (!is.null(weight_col) && nrow(valid_edges_df) > 0) {
+      given <- attr(edge_list_df, "links_to_check")
       validate_edge_weights(
-        edge_list_df = valid_edges_df,
+        edge_list_df = if (is.null(given)) valid_edges_df else given,
         weight_col = weight_col,
-        from_col = from_col,
+        from_col = if (reverse) to_col else from_col,
         expected_total = weight_expected_total,
         tolerance = weight_tolerance,
         action = weight_validation
