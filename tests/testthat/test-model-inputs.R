@@ -1,22 +1,24 @@
 test_that("a grid has one row per model name and keeps NULL settings", {
   e <- data.frame(from = "A", to = "B")
-  grid <- c(auto_grid(damping = c(.5, .85)), auto_grid(damping = c(.85, .95)))
+  grid <- c(
+    auto_grid(damping = c(0.5, 0.85)), auto_grid(damping = c(0.85, 0.95))
+  )
   expect_error(pagerank_grid(e, grid, clean_urls = FALSE), "damping=0.85")
-  grid <- auto_grid(damping = c(.5, .9), redirects_df = NULL)
+  grid <- auto_grid(damping = c(0.5, 0.9), redirects_df = NULL)
   expect_length(grid, 2)
   expect_true(all(vapply(grid, function(x) "redirects_df" %in% names(x), NA)))
 })
 
 test_that("stability checks damping and includes one reference", {
   e <- data.frame(from = "A", to = "B")
-  expect_error(pagerank_stability(e, c(.5, NA)), "damping")
+  expect_error(pagerank_stability(e, c(0.5, NA)), "damping")
   expect_error(pagerank_stability(e, top_k = Inf), "top_k")
-  s <- pagerank_stability(e, seq(.5, .95, .05), clean_urls = FALSE)
+  s <- pagerank_stability(e, seq(0.5, 0.95, 0.05), clean_urls = FALSE)
   expect_equal(s$damping, (10:19) / 20)
 })
 
 test_that("shares and group weights use the requested pages", {
-  expect_equal(pr_top_k_share(100:1, .07), sum(100:94) / sum(100:1))
+  expect_equal(pr_top_k_share(100:1, 0.07), sum(100:94) / sum(100:1))
   e <- data.frame(from = c("/a", "/a.html"), part = c("html.nav", "nav"), n = 1)
   w <- transform_edge_weights(e, "n", by = c("from", "part"))
   expect_equal(w$transition_probability, c(1, 1))
@@ -39,7 +41,7 @@ test_that("probability inputs have useful ranges", {
 test_that("prior comparisons agree for equal totals in different orders", {
   p <- data.frame(
     url = rep(c("A", "B"), each = 4),
-    weight = c(.9, .7, .9, .7, .7, .7, .9, .9)
+    weight = c(0.9, 0.7, 0.9, 0.7, 0.7, 0.7, 0.9, 0.9)
   )
   for (method in c("minmax", "percentile", "rank_linear", "zipf")) {
     w <- align_prior_to_vertices(c("A", "B"), p, transform = method)

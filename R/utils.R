@@ -125,7 +125,7 @@
     stop("`edge_list_df` must be a data frame.", call. = FALSE)
   }
   cols <- names(edge_list_df)
-  if (anyNA(cols) || any(!nzchar(cols)) || anyDuplicated(cols)) {
+  if (anyNA(cols) || !all(nzchar(cols)) || anyDuplicated(cols)) {
     stop("`edge_list_df` needs unique, nonempty column names.", call. = FALSE)
   }
   .require_columns(edge_list_df, "edge_list_df", c("from", "to"))

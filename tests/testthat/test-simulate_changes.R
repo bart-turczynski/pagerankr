@@ -109,7 +109,7 @@ describe("simulate_changes adding links", {
     )
     at <- match(c("A", "B", "C"), result$node_name)
     expect_equal(result$pagerank_proposed[at],
-                 c(.410123555202, .166201673974, .423674770825))
+                 c(0.410123555202, 0.166201673974, 0.423674770825))
   })
 })
 
@@ -346,11 +346,11 @@ describe("simulate_changes passthrough args", {
 
   it("passes ... to pagerank()", {
     result <- simulate_changes(
-      base_edges[1, ], clean_urls = FALSE, damping = .5
+      base_edges[1, ], clean_urls = FALSE, damping = 0.5
     )
     at <- match(c("A", "B"), result$node_name)
-    expect_equal(result$pagerank_baseline[at], c(.4, .6))
-    expect_equal(result$pagerank_proposed[at], c(.4, .6))
+    expect_equal(result$pagerank_baseline[at], c(0.4, 0.6))
+    expect_equal(result$pagerank_proposed[at], c(0.4, 0.6))
   })
 
   it("uses custom labels", {

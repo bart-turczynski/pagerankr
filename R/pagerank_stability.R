@@ -122,7 +122,7 @@ pagerank_stability <- function(edge_list_df,
       call. = FALSE
     )
   }
-  if (!.is_valid_top_k(top_k)) {
+  if (!.is_valid_top_k(top_k) || top_k > .Machine$integer.max) {
     stop("`top_k` must be a single positive integer.", call. = FALSE)
   }
   invisible(NULL)
@@ -152,7 +152,7 @@ pagerank_stability <- function(edge_list_df,
 .is_valid_top_k <- function(top_k) {
   if (!is.numeric(top_k)) return(FALSE)
   if (length(top_k) != 1) return(FALSE)
-  if (!is.finite(top_k) || top_k > .Machine$integer.max) return(FALSE)
+  if (is.na(top_k)) return(FALSE)
   if (top_k < 1) return(FALSE)
   TRUE
 }
