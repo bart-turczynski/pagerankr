@@ -19,16 +19,17 @@
 
 #' Name the page of every URL, and keep the URL
 #'
-#' A token that is no URL is its own name, and `NA` stays `NA`.
+#' A token that is no URL is its own name. `NA` stays `NA`, and so is a blank
+#' URL.
 #' @param urls URLs from any table.
 #' @param naming From `.page_naming()`.
 #' @param fold_map With a map from `.compose_fold_map()`, the page is the one
 #'   that redirects and canonicals lead to.
-#' @return A data frame with a row for each of `urls`: `url`, as given, and
-#'   `page`.
+#' @return A data frame with a row for each of `urls`: `url`, as given or `NA`,
+#'   and `page`.
 #' @noRd
 .name_pages <- function(urls, naming, fold_map = NULL) {
-  urls <- as.character(urls)
+  urls <- .blank_as_na(urls)
   page <- urls
   if (naming$clean) {
     page <- .clean_one_url_column(urls, naming$profile)
@@ -52,9 +53,11 @@
     stats::setNames(nm = cols), function(col) .name_pages(df[[col]], naming)
   )
   for (col in cols) {
+    page <- urls[[col]]$page
     if (naming$clean && !all(is.na(urls[[col]]$url))) {
-      df[[col]] <- urls[[col]]$page
+      df[[col]] <- page
     }
+    if (anyNA(page)) df[[col]][is.na(page)] <- NA
   }
   list(table = df, urls = urls)
 }

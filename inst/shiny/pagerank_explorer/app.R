@@ -214,25 +214,46 @@ server <- function(input, output, session) {
     scored_links(NULL)
   }
 
+  # A file that can't be read whole changes nothing, and the page says why.
+  read_upload <- function(file) {
+    tryCatch(
+      utils::type.convert(
+        pagerankr:::.read_csv_file(
+          file$datapath, "the file",
+          pages = function(header) c("from", "to", "node_name"),
+          name = file$name
+        )$table,
+        na.strings = c("NA", ""), as.is = TRUE
+      ),
+      error = function(e) {
+        showNotification(
+          paste("Error:", conditionMessage(e)), type = "error", duration = NULL
+        )
+        NULL
+      }
+    )
+  }
+
   # Load edges CSV
   observeEvent(input$edges_file, {
-    df <- utils::read.csv(input$edges_file$datapath)
+    df <- read_upload(input$edges_file)
+    req(df)
     edges_data(df)
     drop_computed_scores()
   })
 
   # Load redirects CSV
   observeEvent(input$redirects_file, {
-    df <- utils::read.csv(
-      input$redirects_file$datapath
-    )
+    df <- read_upload(input$redirects_file)
+    req(df)
     redirects_data(df)
     drop_computed_scores()
   })
 
   # Load pre-computed PR CSV
   observeEvent(input$pr_file, {
-    df <- utils::read.csv(input$pr_file$datapath)
+    df <- read_upload(input$pr_file)
+    req(df)
     if (!all(c("node_name", "pagerank") %in% names(df))) {
       showNotification(
         "Error: the scores need the columns `node_name` and `pagerank`.",

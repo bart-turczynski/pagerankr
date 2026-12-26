@@ -269,25 +269,22 @@ sf_contract <- function() {
   if (!file.exists(x)) {
     stop("Screaming Frog input file does not exist: ", x, call. = FALSE)
   }
-  header <- utils::read.csv(
-    x,
-    nrows = 0L,
-    check.names = FALSE,
-    fileEncoding = "UTF-8-BOM"
+  columns <- function(header, fields) {
+    found <- .sf_resolve_schema(header, export_kind)$columns
+    unname(found[fields][!is.na(found[fields])])
+  }
+  read <- .read_csv_file(
+    x, "the Screaming Frog file",
+    pick = function(header) columns(header, required_fields),
+    pages = function(header) {
+      columns(header, c(
+        "address", "canonical", "redirect_to", "source", "destination"
+      ))
+    }
   )
-  resolved <- .sf_resolve_schema(names(header), export_kind)
-  selected <- resolved$columns[required_fields]
-  selected <- selected[!is.na(selected)]
-  col_classes <- rep("NULL", ncol(header))
-  col_classes[match(unname(selected), names(header))] <- "character"
-  out <- utils::read.csv(
-    x,
-    check.names = FALSE,
-    colClasses = col_classes,
-    na.strings = character(0),
-    fileEncoding = "UTF-8-BOM"
+  list(
+    out = read$table, resolved = .sf_resolve_schema(read$header, export_kind)
   )
-  list(out = out, resolved = resolved)
 }
 
 #' @noRd

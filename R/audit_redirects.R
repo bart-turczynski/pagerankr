@@ -111,9 +111,9 @@ audit_redirects <- function(redirects_df,
 
   result <- list()
 
-  # --- Clean: remove NAs ---
-  sources <- as.character(redirects_df[[redirect_from_col]])
-  targets <- as.character(redirects_df[[redirect_to_col]])
+  # --- Clean: remove NAs and blanks ---
+  sources <- .blank_as_na(redirects_df[[redirect_from_col]])
+  targets <- .blank_as_na(redirects_df[[redirect_to_col]])
   valid <- !is.na(sources) & !is.na(targets)
   sources <- sources[valid]
   targets <- targets[valid]

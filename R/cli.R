@@ -407,34 +407,22 @@ pagerankr_cli <- function(args = commandArgs(trailingOnly = TRUE)) {
 
 #' Read the `required` and `optional` columns of a CSV input as character
 #'
-#' The header is read first, so the columns the command does not use are
-#' skipped (`colClasses = "NULL"`) instead of read and dropped. Strings are
-#' marked UTF-8 whatever the locale.
+#' In the order of the file, with `NA` for a blank cell. Strings are marked
+#' UTF-8 whatever the locale.
 #'
 #' @keywords internal
 #' @noRd
 .cli_read_csv <- function(path, what, required, optional = character()) {
-  if (!file.exists(path) || dir.exists(path)) {
-    stop("cannot read ", what, " '", path, "': no such file.", call. = FALSE)
-  }
-  read <- function(...) {
-    tryCatch(
-      utils::read.csv(path, check.names = FALSE, encoding = "UTF-8", ...),
-      error = function(e) {
-        stop(
-          "cannot read ", what, " '", path, "': ", conditionMessage(e),
-          call. = FALSE
-        )
-      }
-    )
-  }
-  # nrows = 1, not 0: read.table() takes a non-positive nrows as "all rows".
-  header <- names(read(nrows = 1L))
-  .cli_require_columns(header, required, what, path)
-  col_classes <- rep("NULL", length(header))
-  wanted <- intersect(c(required, optional), header)
-  col_classes[match(wanted, header)] <- "character"
-  read(colClasses = col_classes, na.strings = "")
+  table <- .read_csv_file(
+    path, what,
+    pick = function(header) {
+      .cli_require_columns(header, required, what, path)
+      intersect(header, c(required, optional))
+    },
+    pages = function(header) c("from", "to", "node_name")
+  )$table
+  table[] <- lapply(table, .blank_as_na)
+  table
 }
 
 #' Stop unless the `header` names every column in `required`

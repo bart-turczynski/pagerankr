@@ -55,6 +55,7 @@
 ## Bug fixes
 
 * `out_of_scope = "leak"` in `fold_rules()` now leaks each link into a page that redirects out of the crawl, and `"keep"`, as in `preset = "raw"`, follows redirects between crawled pages (#74).
+* A CSV file that can't be read whole now stops with the line at fault: text that isn't UTF-8, a stray quotation mark, a row too long or short. Rows went missing (#75).
 * `pagerank()` could run forever on sites from about 160,000 pages, or 1,400 with `damping = 0.99`, ignoring Ctrl-C. The new default `algo = "auto"` never does; `"prpack"` still can (#73).
 * A `redirects_df` without its two named columns now stops `pagerank()`, `hits()`, `salsa()`, `resolve_links()` and `build_fold_map()`, naming the columns found. The redirects were ignored without a word (#52).
 * `pagerank()` now warns, with row counts, about regions in `placement_col` other than the five known ones, when `link_weights()` reads that column (#52).

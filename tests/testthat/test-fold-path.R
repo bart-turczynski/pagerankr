@@ -211,9 +211,9 @@ describe("audit_fold() where scoring would stop (#43)", {
 })
 
 describe("the fold map", {
-  it("folds a page whose name is empty like any other", {
+  it("has no page without a name", {
     redirects <- data.frame(from = c("", "x"), to = c("q", "z"))
-    expected <- cbind(redirects, signal = "redirect")
+    expected <- data.frame(from = "x", to = "z", signal = "redirect")
     expect_equal(build_fold_map(redirects), expected, ignore_attr = TRUE)
     expect_identical(audit_fold(redirects)$fold_map, expected)
   })

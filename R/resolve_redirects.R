@@ -172,9 +172,9 @@ resolve_redirects <- function(edge_list_df,
 #' Fold one signal and keep how it was done
 #'
 #' Knows nothing of whether the pairs are redirects or canonicals. Rows with an
-#' NA and rows from a page to itself don't fold. `duplicates` then leaves each
-#' page one target, `loops` cuts the loops, and every page follows what is left
-#' to its end.
+#' NA or a blank and rows from a page to itself don't fold. `duplicates` then
+#' leaves each page one target, `loops` cuts the loops, and every page follows
+#' what is left to its end.
 #'
 #' @param from,to The source and target of each rule.
 #' @param duplicates,loops One choice each, as in [fold_rules()].
@@ -198,8 +198,8 @@ resolve_redirects <- function(edge_list_df,
 #' @noRd
 .fold_signal <- function(from, to, duplicates = "strict", loops = "error",
                          report = FALSE) {
-  from <- as.character(from)
-  to <- as.character(to)
+  from <- .blank_as_na(from)
+  to <- .blank_as_na(to)
   use <- which(!is.na(from) & !is.na(to) & from != to)
   pairs <- data.frame(from = from[use], to = to[use])
 
