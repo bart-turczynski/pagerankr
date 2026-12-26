@@ -582,7 +582,8 @@ describe("profile is applied end to end", {
 
 test_that("a cleaned crawl joins to scores under either query spelling", {
   host <- "https://a.test/"
-  crawl <- data.frame(url = paste0(host, c("?print", "a?size=40,41", "q?a=%2b")))
+  paths <- c("?print", "a?size=40,41", "q?a=%2b")
+  crawl <- data.frame(url = paste0(host, paths))
   edges <- data.frame(from = crawl$url, to = crawl$url[c(2, 3, 1)])
   scores <- pagerank(edges)
   keys <- clean_url_columns(crawl, "url")
