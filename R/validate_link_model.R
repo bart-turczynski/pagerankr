@@ -388,9 +388,10 @@ validate_link_model <- function(choices, feature_cols, holdout, lambda = 1,
     stop("cluster_col must name one column of choices.", call. = FALSE)
   }
   value <- choices[[cluster_col]][link]
-  value <- match(value, unique(value[!is.na(value)]))
+  has_missing <- anyNA(value)
+  value <- match(value, unique(value))
   first <- value[match(seq_len(max(at)), at)]
-  if (anyNA(value) || any(value != first[at])) {
+  if (has_missing || any(value != first[at])) {
     stop("Column ", cluster_col, " must have one value for all links of an ",
          "impression, without missing ones.", call. = FALSE)
   }

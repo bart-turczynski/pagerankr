@@ -219,7 +219,16 @@ vew_summarize_source <- function(values, expected_total, tolerance) {
 vew_build_report <- function(unique_sources, sources, weights,
                              expected_total, tolerance) {
   # Integer group ids keep first-appearance order in every locale.
-  source_ids <- match(sources, unique_sources)
+  # R 4.1.0 can match missing text to "NA" beside non-ASCII names.
+  missing_id <- which(is.na(unique_sources))
+  if (length(missing_id) > 0L) {
+    present <- !is.na(sources)
+    ids <- which(!is.na(unique_sources))
+    source_ids <- rep.int(missing_id, length(sources))
+    source_ids[present] <- ids[match(sources[present], unique_sources[ids])]
+  } else {
+    source_ids <- match(sources, unique_sources)
+  }
   rows_by_source <- unname(split(seq_along(weights), source_ids))
   summaries <- lapply(rows_by_source, function(rows) {
     vew_summarize_source(weights[rows], expected_total, tolerance)

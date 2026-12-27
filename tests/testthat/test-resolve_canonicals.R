@@ -183,6 +183,13 @@ describe("resolve_folded_urls()", {
     expect_identical(result$signal, c("canonical", "redirect", NA))
   })
 
+  it("leaves missing URLs without a signal beside a literal NA", {
+    urls <- c(NA, "NA", "\u00e9")
+    result <- resolve_folded_urls(urls, data.frame(from = "NA", to = "B"))
+    expect_identical(result$signal, c(NA, "redirect", NA))
+    expect_identical(result$resolved, c(NA, "B", "\u00e9"))
+  })
+
   it("matches applying build_fold_map manually", {
     redirects <- data.frame(
       from = c("B", "D"),

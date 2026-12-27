@@ -426,6 +426,14 @@ describe("the intervals of validate_link_model()", {
     expect_lt(width(cluster_col = "impression_id"), 0.8 * width())
   })
 
+  it("rejects a missing cluster beside a literal NA", {
+    choices <- data.frame(session = c(NA, "NA", "\u00e9"))
+    expect_error(
+      .impression_clusters(choices, "session", rep(TRUE, 3), 1:3),
+      "missing ones"
+    )
+  })
+
   it("take clusters from another column of the links", {
     v <- check(cluster_col = "session")
     expect_gt(v$measures$n_clusters[1L], 60L)
