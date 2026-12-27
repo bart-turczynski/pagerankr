@@ -644,18 +644,15 @@ simulate_changes <- function(edge_list_df,
   if (!.df_has_rows(remove_links_df)) {
     return(invisible(NULL))
   }
-  pair_of <- function(pages, map = NULL) {
-    paste(
-      .apply_fold_map(pages$from, map), .apply_fold_map(pages$to, map),
-      sep = "\t"
-    )
-  }
   given <- keys$pairs(remove_links_df)
-  missing <- which(!(pair_of(given) %in% pair_of(crawled)))
+  missing <- which(!.pairs_in(given, crawled))
   if (length(missing) == 0L) {
     return(invisible(NULL))
   }
-  behind <- pair_of(given, map)[missing] %in% pair_of(crawled, map)
+  final <- function(pages) {
+    list2DF(lapply(pages[c("from", "to")], .apply_fold_map, map))
+  }
+  behind <- .pairs_in(final(given[missing, ]), final(crawled))
   warning(
     "Found no matching link for `remove_links_df`: ",
     .show_links(remove_links_df[missing, , drop = FALSE]), ".",
@@ -681,10 +678,7 @@ simulate_changes <- function(edge_list_df,
     add_links_df[c("from", "to")], .fold_prior_urls, prepared$folding
   ))
   scored <- prepared$graph$edge_list_df
-  left_out <- which(!(
-    paste(pages$from, pages$to, sep = "\t") %in%
-      paste(scored$from, scored$to, sep = "\t")
-  ))
+  left_out <- which(!.pairs_in(pages, scored))
   why <- .why_unscored(
     add_links_df[left_out, , drop = FALSE], pages[left_out, , drop = FALSE],
     prepared
@@ -788,8 +782,7 @@ simulate_changes <- function(edge_list_df,
     gone <- crawled$from %in% redirect_source_keys
   }
   if (.df_has_rows(remove_links_df)) {
-    pair_key <- function(pages) paste(pages$from, pages$to, sep = "\t")
-    gone <- gone | pair_key(crawled) %in% pair_key(keys$pairs(remove_links_df))
+    gone <- gone | .pairs_in(crawled, keys$pairs(remove_links_df))
   }
   proposed_edges <- edge_list_df[!gone, , drop = FALSE]
 

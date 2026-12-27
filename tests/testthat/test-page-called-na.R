@@ -154,6 +154,20 @@ test_that("matching gives what base R gives for other values", {
   expect_identical(ns$intersect(both, few), base::intersect(both, few))
 })
 
+test_that("links are the same when both ends are", {
+  links <- data.frame(from = c("A", "A", NA, "B"), to = c("NA", NA, "NA", "A"))
+  in_links <- function(from, to) .pairs_in(data.frame(from, to), links)
+  expect_identical(
+    in_links(
+      c("A", "A", NA, "NA", "B", "A"), c("NA", NA, "NA", "NA", "NA", "A")
+    ),
+    c(TRUE, TRUE, TRUE, FALSE, FALSE, FALSE)
+  )
+  expect_false(in_links(NA, NA))
+  expect_identical(in_links(character(0), character(0)), logical(0))
+  expect_identical(.pairs_in(links, links[0L, ]), rep(FALSE, 4L))
+})
+
 test_that("a crawl row without an address blocks no page", {
   edges <- data.frame(from = c("A", "B"), to = c("B", "A"))
   blocked <- data.frame(
@@ -483,6 +497,27 @@ test_that("exports and simulations don't depend on the name of a page", {
         add_links_df = data.frame(from = c(page, "A"), to = c("C", accented)),
         remove_links_df = data.frame(
           from = c(page, accented), to = c(accented, "B")
+        )
+      )
+    },
+    links_and_missing_ends = function(page) {
+      no_target <- data.frame(from = "A", to = NA_character_)
+      no_source <- data.frame(from = NA_character_, to = "B")
+      list(
+        simulate(page, remove_links_df = data.frame(from = "A", to = page)),
+        simulate(page, remove_links_df = data.frame(from = page, to = "A")),
+        simulate(page, remove_links_df = no_target),
+        simulate(page, add_links_df = no_target),
+        # No link matches, and the warning looks behind redirects too.
+        simulate_changes(
+          rbind(no_target, data.frame(from = c("A", "B"), to = c("B", "A"))),
+          remove_links_df = data.frame(from = "A", to = page),
+          redirects_df = data.frame(from = "s", to = page), clean_urls = FALSE
+        ),
+        simulate_changes(
+          rbind(no_source, data.frame(from = c("A", "B"), to = c("B", "A"))),
+          remove_links_df = data.frame(from = page, to = "B"),
+          clean_urls = FALSE
         )
       )
     },
