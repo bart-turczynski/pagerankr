@@ -398,6 +398,14 @@ test_that("tables of links and weights don't depend on the name of a page", {
         rbind(links_with(page), links_with(page))[c("from", "to", "weight")]
       )
     },
+    aggregate_factors = function(page) {
+      aggregate_edges(
+        data.frame(
+          from = "A", to = factor(c(page, NA), exclude = NULL), weight = 1:2
+        ),
+        agg = list(weight = sum), self_loops = "keep"
+      )
+    },
     drop_isolates = function(page) {
       list(drop_isolates(links_with(page), drop = TRUE),
            drop_isolates(links_with(page), drop = FALSE))

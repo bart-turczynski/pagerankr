@@ -66,10 +66,12 @@ intersect <- function(x, y) {
 #' @return A logical per row of `x`.
 #' @noRd
 .pairs_in <- function(x, table) {
+  from <- unique(as.character(table$from))
+  to <- unique(as.character(table$to))
   # Doubles: the product can pass the integer range.
   pair <- function(links) {
-    as.numeric(match(links$from, table$from)) * (nrow(table) + 1) +
-      match(links$to, table$to)
+    as.numeric(match(links$from, from)) * (length(to) + 1) +
+      match(links$to, to)
   }
   # NA for a link with an end that the table doesn't have.
   pair(x) %in% pair(table)
