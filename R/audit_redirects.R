@@ -250,7 +250,8 @@ audit_redirects <- function(redirects_df,
 #' The targets of every page in `.several_targets()`, in a list named by page
 #' @noRd
 .targets_by_page <- function(several) {
-  split(several$to, factor(several$from, levels = unique(several$from)))
+  pages <- unique(several$from)
+  stats::setNames(split(several$to, match(several$from, pages)), pages)
 }
 
 

@@ -165,28 +165,14 @@
   pair <- paste(container, target, sep = sep)
   pair_page <- paste(pair, source_page, sep = sep)
 
+  # Per edge, the row where its group is first seen.
+  id <- match(container, container)
+  pair_id <- match(pair, pair)
   # Denominator: distinct pages the container appears on.
-  f <- factor(container)
   first_page <- !duplicated(container_page)
-  denominator <- as.integer(table(factor(
-    container[first_page],
-    levels = levels(f)
-  )))
-  names(denominator) <- levels(f)
-
+  container_pages <- tabulate(id[first_page], length(id))[id]
   # Numerator: distinct pages on which the container points at this target.
-  pair_f <- factor(pair)
   first_pair_page <- !duplicated(pair_page)
-  numerator <- as.integer(table(factor(
-    pair[first_pair_page],
-    levels = levels(pair_f)
-  )))
-  names(numerator) <- levels(pair_f)
-
-  container_pages <- denominator[as.character(container)]
-  hits <- numerator[as.character(pair)]
-  list(
-    ratio = unname(hits / container_pages),
-    container_pages = unname(container_pages)
-  )
+  hits <- tabulate(pair_id[first_pair_page], length(id))[pair_id]
+  list(ratio = hits / container_pages, container_pages = container_pages)
 }
