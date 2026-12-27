@@ -227,7 +227,8 @@ smooth_transitions <- function(empirical_df,
   # Divide each table by source once: a search for each source would take time
   # that grows with the square of the site.
   source_totals <- function(links) {
-    by_source <- split(links$value, factor(links$from, levels = sources))
+    source <- factor(match(links$from, sources), levels = seq_along(sources))
+    by_source <- split(links$value, source)
     vapply(by_source, sum, numeric(1), USE.NAMES = FALSE)
   }
   support <- source_totals(emp)

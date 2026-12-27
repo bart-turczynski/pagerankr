@@ -6,6 +6,10 @@ reports, Screaming Frog exports). On CRAN; lifecycle experimental.
   it re-keys the graph and must stay in sync with the other rurl consumers.
 - Defaults are faithful: the untransformed choice shows the site as crawled; log priors, folds
   and weighting are documented opt-ins. Derive cheap variants as columns from existing `pagerank_grid()` scores.
+- `match()`, `%in%`, `setdiff()` and `intersect()` in `R/` are the package's own (`R/matching.R`).
+  Never give page names or other text from a table to `factor()`, `split()`, `tapply()`,
+  `table()`, `ave()` or `merge()`: group by the numbers from `match()`. Add each new function that
+  reads pages to `test-page-called-na.R`.
 - Crawl exports under `_scratch/crawls/` exceed 1 GB. Aggregate in Rscript with
   `data.table::fread(select = ...)`, print summaries only, and bound schema peeks with `head -c`.
 - `NEWS.md` lists only what a package user acts on or notices, each bullet one terse line (at

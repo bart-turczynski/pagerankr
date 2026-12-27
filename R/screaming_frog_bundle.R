@@ -378,12 +378,7 @@ print.screaming_frog_bundle <- function(x, ...) {
     values[[col]] <- .sf_count_value(values[[col]])
   }
   values$n <- 1L
-  out <- stats::aggregate(
-    n ~ .,
-    values,
-    sum,
-    drop = FALSE
-  )
+  out <- stats::aggregate(n ~ ., values, sum)
   out <- out[do.call(.name_order, unname(out[cols])), , drop = FALSE]
   row.names(out) <- NULL
   out

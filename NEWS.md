@@ -59,6 +59,8 @@
 
 ## Bug fixes
 
+* A page called `"NA"` gets the same scores, prior weight, audits and reports as under any other name, on every supported version of R (#96).
+
 * Redirect and canonical audits count only named link endpoints when checking for orphaned rules (#94).
 
 * Only crawl rows with a page name set the page state and affect how it passes on PageRank (#93).

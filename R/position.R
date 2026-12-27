@@ -166,7 +166,7 @@
 #' @noRd
 .pr_position_decay <- function(index, source_page, transform, exponent) {
   out <- rep(NA_real_, length(index))
-  row_idx <- split(seq_along(index), source_page)
+  row_idx <- split(seq_along(index), match(source_page, source_page))
   for (rows in row_idx) {
     out[rows] <- transform_weights(
       index[rows],

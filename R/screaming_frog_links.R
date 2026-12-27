@@ -289,7 +289,7 @@ screaming_frog_links <- function(x,
   }
   src <- from[is_content]
   idx[is_content] <- as.integer(
-    stats::ave(seq_along(src), src, FUN = seq_along)
+    stats::ave(seq_along(src), match(src, src), FUN = seq_along)
   )
   idx
 }

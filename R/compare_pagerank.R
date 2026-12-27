@@ -95,7 +95,11 @@ compare_pagerank <- function(pr_a, pr_b,
   b$in_b <- rep(TRUE, nrow(b))
 
   # --- Full Outer Join ---
+  nodes <- unique(c(a$node, b$node))
+  a$node <- match(a$node, nodes)
+  b$node <- match(b$node, nodes)
   merged <- merge(a, b, by = "node", all = TRUE)
+  merged$node <- nodes[merged$node]
   merged <- merged[.name_order(merged$node), , drop = FALSE]
   merged$in_a <- !is.na(merged$in_a)
   merged$in_b <- !is.na(merged$in_b)
