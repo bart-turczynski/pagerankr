@@ -250,10 +250,10 @@ describe("filters that repeat or contradict each other", {
         "`keep_domains = \"EXAMPLE.com\"` does nothing:",
         "`exclude_domains = \"https://example.com/a\"` excludes it"
       ),
-      paste(
+      enc2native(paste(
         "`keep_hosts = \"xn--bcher-kva.at\"` does nothing:",
         "`exclude_hosts = \"B\u00fccher.at\"` excludes it"
-      )
+      ))
     )
     expect_filter_error(
       list(keep_hosts = "www.example.com", exclude_hosts = "example.com"),

@@ -29,7 +29,8 @@ or a path to a CSV file -- and returns it with canonical snake_case
 column names, validated against the schema for \code{export_kind}. Header
 aliases are resolved (e.g. \code{"Address"}, \code{"URL"}, and
 \code{"URI"} all map to \code{address}), empty strings become \code{NA},
-and character columns are trimmed.
+and character columns are trimmed. Use UTF-8 for unmarked text.
+The reader converts text marked as Latin-1 to UTF-8.
 }
 \examples{
 crawl <- data.frame(

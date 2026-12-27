@@ -174,7 +174,8 @@ resolve_folded_urls <- function(urls,
   resolved <- .apply_fold_map(urls, fold$map)
   signal <- rep(NA_character_, length(urls))
   idx <- match(urls, names(fold$signal))
-  signal[!is.na(idx)] <- unname(fold$signal[idx[!is.na(idx)]])
+  found <- !is.na(urls) & !is.na(idx)
+  signal[found] <- unname(fold$signal[idx[found]])
   out <- data.frame(
     original = urls,
     resolved = resolved,

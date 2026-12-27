@@ -168,6 +168,17 @@ test_that("the audit follows both signals and counts leaks", {
   expect_true(attr(leak, "transition_audit")$config$has_redirects)
 })
 
+test_that("Screaming Frog reads marked and unmarked text as UTF-8", {
+  label <- "caf\u00e9"
+  unmarked <- paste0(" ", label, " ")
+  Encoding(unmarked) <- "unknown"
+  address <- c(unmarked, iconv(label, "UTF-8", "latin1"), label, NA)
+  x <- data.frame(Address = address, "Status Code" = 200, check.names = FALSE)
+  out <- sf_read_input(x, "internal_all")
+  expect_identical(out$address, c(rep(label, 3), NA))
+  expect_identical(Encoding(out$address[1:3]), rep("UTF-8", 3))
+})
+
 test_that("marked Latin-1 text is readable", {
   label <- iconv("caf\u00e9", "UTF-8", "latin1")
   x <- data.frame(Type = "Hyperlink", Source = "A", Destination = "B",

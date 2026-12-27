@@ -59,6 +59,10 @@
 
 ## Bug fixes
 
+* For Screaming Frog data frames, use UTF-8 for unmarked text. The reader also accepts text marked as Latin-1 (#91).
+
+* On R 4.1.0, weight reports, cluster checks and fold signals distinguish missing values from the text `"NA"` alongside non-ASCII names (#90).
+
 * To join scores to crawl data, clean both sets of addresses with the same options. Use the original addresses for robots.txt checks (#85).
 
 * `drop_isolates_flag = TRUE` also drops isolated noindex and dead pages. Set it to `FALSE` to keep known isolates under host and domain filters (#84).
