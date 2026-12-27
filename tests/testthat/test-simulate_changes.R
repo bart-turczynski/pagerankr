@@ -1174,10 +1174,22 @@ describe("simulate_changes changeset identity under URL cleaning", {
   }
 
   it("cleans a synthetic 404 once and preserves a distinct page status", {
-    # A second cleaning would move the 404 onto the other page on either
-    # rurl version, even when decoding reserved escapes is idempotent.
     raw <- paste0("https://", c("www.www.", "www."), "example.com/a")
-    check_removal(raw, c(raw[2], sim_u("a")), list(www_handling = "strip"))
+    params <- list(www_handling = "strip")
+    if (rurl_strip_www_www() == "https://example.com/") {
+      # Both are one page, however often its address is cleaned.
+      removed <- simulate_changes(
+        data.frame(from = sim_u(""), to = raw), remove_urls = raw[1],
+        rurl_params = params
+      )
+      expect_setequal(removed$node_name, sim_u(c("", "a")))
+      expect_identical(
+        removed$node_name[removed$node_status == "removed-dead"], sim_u("a")
+      )
+    } else {
+      # A second cleaning would move the 404 onto the other page.
+      check_removal(raw, c(raw[2], sim_u("a")), params)
+    }
   })
 
   it("keeps escaped paths distinct by default and follows explicit decode", {

@@ -137,6 +137,7 @@ describe("a page with rows under several spellings", {
     list("https://example.com/s?q=caf\u00e9"),
     list("https://example.com/s?q=a%2fb"),
     list("https://example.com/s?a=1&&b=2"),
+    list("https://example.com/s?&q=1&"),
     list("https://example.com/%7Eme/s?q=a+b"),
     list("https://example.com/a b"),
     list("example.com/x"),
@@ -189,11 +190,24 @@ describe("a page with rows under several spellings", {
       params <- if (length(case) > 1L) case[[2]] else list()
       name_of(case[[1]], params) == case[[1]]
     }, rewritten)
-    # rurl#82 is to leave a plus sign in a query alone.
-    others <- grep("+", vapply(unchanged, `[[`, "", 1L),
-      fixed = TRUE, invert = TRUE, value = TRUE
+    # A later rurl leaves these queries alone (rurl#82, rurl#134).
+    expect_identical(
+      vapply(unchanged, `[[`, "", 1L),
+      if (rurl_keeps_query_text()) {
+        c(
+          "https://example.com/s?q=red+shoes",
+          "https://example.com/s?f[color]=red",
+          "https://example.com/s?q=what+is+it?",
+          "https://example.com/a?print",
+          "https://example.com/s?q=caf%c3%a9",
+          "https://example.com/s?q=a%2fb",
+          "https://example.com/%7Eme/s?q=a+b",
+          "https://example.com/x?a=b+c"
+        )
+      } else {
+        character(0)
+      }
     )
-    expect_identical(others, character(0))
   })
 
   it("names a page with a plus sign in its query as the installed rurl does", {
@@ -308,7 +322,7 @@ describe("a page with rows under several spellings", {
       c("https://www.example.com/x", url, paste0(url, "?utm_source=a")),
       c("", "", "noindex"), edges, rurl_params = strip
     )
-    expect_equal(state_of(result, "https://www.example.com/x"), "live")
+    expect_equal(state_of(result, paste0(rurl_strip_www_www(), "x")), "live")
   })
 
   it("puts robots.txt before noindex within the rows that count", {

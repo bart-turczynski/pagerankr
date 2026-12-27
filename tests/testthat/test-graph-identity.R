@@ -124,29 +124,34 @@ test_that("stripping protocols does not invalidate admitted hosts", {
   expect_identical(out$to, links$to[1])
 })
 
-test_that("scoring filters remove a www label only once", {
+test_that("scoring filters strip a host as often as rurl does", {
   links <- data.frame(
     from = "https://www.www.example.com/a",
     to = c("https://www.www.example.com/b", "https://www.example.com/b")
   )
   params <- list(www_handling = "strip")
   host <- "www.www.example.com"
+  # A rurl that strips every `www.` gives both links one host.
+  one_host <- rurl_strip_www_www() == "https://example.com/"
   filtered <- filter_links_by_domain(
     links, keep_hosts = host, rurl_params = params
   )
-  expect_identical(filtered$to, links$to[1])
+  expect_identical(filtered$to, if (one_host) links$to else links$to[1])
   cleaned <- clean_url_columns(links, www_handling = "strip")
   # Already projected inputs and selectors need no further www stripping.
-  once <- filter_links_by_domain(cleaned, keep_hosts = "www.example.com")
-  expect_identical(once$to, cleaned$to[1])
-  expected <- paste0("https://www.example.com/", c("a", "b"))
+  once <- filter_links_by_domain(
+    cleaned, keep_hosts = if (one_host) "example.com" else "www.example.com"
+  )
+  expect_identical(once$to, if (one_host) cleaned$to else cleaned$to[1])
+  expected <- paste0(rurl_strip_www_www(), c("a", "b"))
   for (score in list(pagerank, hits, salsa)) {
     kept <- score(links, keep_hosts = host, rurl_params = params)
     expect_setequal(kept$node_name, expected)
     excluded <- score(
       links, exclude_hosts = "example.com", rurl_params = params
     )
-    expect_setequal(excluded$node_name, expected)
+    left <- if (one_host) character(0) else expected
+    expect_setequal(excluded$node_name, left)
   }
 })
 

@@ -48,8 +48,8 @@
 #'   profile used to clean the graph. For already cleaned URLs, supply
 #'   selectors in their cleaned form and omit transformations that would
 #'   change the host again. For example, after stripping `www.` from
-#'   `www.www.example.com`, use `keep_hosts = "www.example.com"` with the
-#'   default `www_handling = "none"`. Filter before stripping the scheme
+#'   `www.example.com`, use `keep_hosts = "example.com"` with the default
+#'   `www_handling = "none"`. Filter before stripping the scheme
 #'   if the resulting strings cannot be parsed as URLs. The
 #'   host-relevant knobs are `host_encoding` (`"idna"`, the profile's value, or
 #'   `"unicode"` makes `münchen.de` and `xn--mnchen-3ya.de` match; for `"keep"`
