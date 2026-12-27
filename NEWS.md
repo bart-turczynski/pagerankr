@@ -59,6 +59,8 @@
 
 ## Bug fixes
 
+* Redirect and canonical audits count only named link endpoints when checking for orphaned rules (#94).
+
 * Only crawl rows with a page name set the page state and affect how it passes on PageRank (#93).
 
 * For Screaming Frog data frames, use UTF-8 for unmarked text. The reader also accepts text marked as Latin-1 (#91).
