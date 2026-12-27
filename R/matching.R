@@ -57,3 +57,22 @@ intersect <- function(x, y) {
   x <- unique(as.vector(x))
   x[x %in% y]
 }
+
+#' Which links are also in another table of links.
+#'
+#' Compares numbers from `match()`, since joined names say less than the two
+#' names do. A missing end matches a missing end only.
+#' @param x,table Data frames with `from` and `to`.
+#' @return A logical per row of `x`.
+#' @noRd
+.pairs_in <- function(x, table) {
+  from <- unique(as.character(table$from))
+  to <- unique(as.character(table$to))
+  # Doubles: the product can pass the integer range.
+  pair <- function(links) {
+    as.numeric(match(links$from, from)) * (length(to) + 1) +
+      match(links$to, to)
+  }
+  # NA for a link with an end that the table doesn't have.
+  pair(x) %in% pair(table)
+}

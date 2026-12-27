@@ -232,15 +232,16 @@ aggregate_edges <- function(edge_list_df,
 #' @keywords internal
 #' @noRd
 .prepare_edge_rows <- function(edge_list_df, self_loops, from_col, to_col) {
+  # Coerce from/to to character first: a factor can have a level for missing
+  # values, which is.na() doesn't see.
+  edge_list_df[[from_col]] <- as.character(edge_list_df[[from_col]])
+  edge_list_df[[to_col]] <- as.character(edge_list_df[[to_col]])
+
   # Drop any edge where from or to is NA.
   edge_list_df <- edge_list_df[
     !is.na(edge_list_df[[from_col]]) & !is.na(edge_list_df[[to_col]]), ,
     drop = FALSE
   ]
-
-  # Coerce from/to to character (handles factors).
-  edge_list_df[[from_col]] <- as.character(edge_list_df[[from_col]])
-  edge_list_df[[to_col]] <- as.character(edge_list_df[[to_col]])
 
   # Handle self-loops.
   if (self_loops == "drop") {
