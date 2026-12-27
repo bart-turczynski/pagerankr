@@ -306,10 +306,14 @@ sf_contract <- function() {
     }
     if (is.character(out[[field]])) {
       text <- out[[field]]
-      if (!all(validEnc(text)) || any(Encoding(text) == "bytes")) {
+      encoding <- Encoding(text)
+      latin <- encoding == "latin1"
+      if (any(latin)) text[latin] <- enc2utf8(text[latin])
+      if (any(encoding == "bytes") || !all(validUTF8(text))) {
         stop("Invalid UTF-8 in column `", field, "`.", call. = FALSE)
       }
-      out[[field]] <- trimws(out[[field]])
+      Encoding(text) <- "UTF-8"
+      out[[field]] <- trimws(text)
       out[[field]][out[[field]] == ""] <- NA_character_
     }
   }
@@ -330,7 +334,8 @@ sf_contract <- function() {
 #'   column names, validated against the schema for \code{export_kind}. Header
 #'   aliases are resolved (e.g. \code{"Address"}, \code{"URL"}, and
 #'   \code{"URI"} all map to \code{address}), empty strings become \code{NA},
-#'   and character columns are trimmed.
+#'   and character columns are trimmed. Use UTF-8 for unmarked text.
+#'   The reader converts text marked as Latin-1 to UTF-8.
 #'
 #' @param x A data frame, or a path to a Screaming Frog CSV export.
 #' @param export_kind Character, which export is being read. One of
