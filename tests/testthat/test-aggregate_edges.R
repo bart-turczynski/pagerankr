@@ -9,7 +9,7 @@ describe("aggregate_edges backward compatibility (unweighted)", {
     expect_equal(
       agg[order(agg$from, agg$to), ],
       uniq[order(uniq$from, uniq$to), ],
-      check.attributes = FALSE
+      ignore_attr = TRUE
     )
   })
 
