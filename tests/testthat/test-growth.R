@@ -7,13 +7,23 @@
 growth <- function(n, make, run) {
   spent <- vapply(c(n, 8 * n), function(size) {
     input <- make(size)
-    min(replicate(3L, {
-      time <- system.time(run(input))
-      sum(time[c("user.self", "sys.self")])
-    }))
+    min(replicate(3L, cpu_seconds(function() run(input))))
   }, numeric(1))
-  # The clock counts in milliseconds.
-  spent[2L] / max(spent[1L], 0.001)
+  spent[2L] / spent[1L]
+}
+
+# The clock of Windows moves in steps of 16 ms, longer than some runs take. So
+# `run` is repeated until the steps no longer matter.
+cpu_seconds <- function(run) {
+  times <- 1L
+  repeat {
+    time <- system.time(for (i in seq_len(times)) run())
+    spent <- sum(time[c("user.self", "sys.self")])
+    if (spent >= 0.2) {
+      return(spent / times)
+    }
+    times <- 2L * times
+  }
 }
 
 two_page_loops <- function(n) {
