@@ -56,8 +56,8 @@ the edge URLs and the filter values. For raw inputs, pass the same
 profile used to clean the graph. For already cleaned URLs, supply
 selectors in their cleaned form and omit transformations that would
 change the host again. For example, after stripping \code{www.} from
-\code{www.www.example.com}, use \code{keep_hosts = "www.example.com"} with the
-default \code{www_handling = "none"}. Filter before stripping the scheme
+\code{www.example.com}, use \code{keep_hosts = "example.com"} with the default
+\code{www_handling = "none"}. Filter before stripping the scheme
 if the resulting strings cannot be parsed as URLs. The
 host-relevant knobs are \code{host_encoding} (\code{"idna"}, the profile's value, or
 \code{"unicode"} makes \code{münchen.de} and \verb{xn--mnchen-3ya.de} match; for \code{"keep"}

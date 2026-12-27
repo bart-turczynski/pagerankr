@@ -182,14 +182,14 @@
 #' Which rows of a crawl table are the pages' own?
 #'
 #' The row spelled exactly like the page name. Cleaning rewrites some normal
-#' addresses, though: it escapes the `+` of a query, encodes an international
-#' host, and `rurl_params` can drop `www.` or a trailing slash. No row can then
-#' have the exact name. So for a page without an exact row, a row is its own
-#' when cleaning dropped none of its parameters and the address is spelled the
-#' usual way.
+#' addresses, though: it encodes an international host, and `rurl_params` can
+#' drop `www.` or a trailing slash. No row can then have the exact name. So for
+#' a page without an exact row, a row is its own when cleaning dropped none of
+#' its parameters and the address is spelled the usual way.
 #'
 #' Whether a parameter was dropped shows in the key made with the query kept
-#' whole. Every other option acts on both keys alike, whatever it rewrites.
+#' whole. Every other option acts on both keys alike, whatever it rewrites. An
+#' empty part, as in `a=1&&b=2`, is no parameter.
 #' @param urls URLs as crawled.
 #' @param page The page each one names.
 #' @param naming From `.page_naming()`, as it named them.
@@ -203,9 +203,28 @@
   }
   naming$profile$query_handling <- "keep"
   naming$profile$empty_param_handling <- "keep"
-  own[rest] <- .name_pages(urls[rest], naming)$page == page[rest] &
+  whole <- .name_pages(urls[rest], naming)$page
+  own[rest] <- (whole == page[rest] |
+                  .drop_empty_parts(whole) == page[rest]) &
     .is_usual_spelling(urls[rest], page[rest])
   own
+}
+
+#' Leave out the empty parts of a query, as in `a=1&&b=2`
+#'
+#' rurl 3.1.0 does so with every `query_handling`, later versions not with
+#' `"keep"`.
+#' @noRd
+.drop_empty_parts <- function(urls) {
+  at <- grep("[?](.*&)?(&|$)", urls, useBytes = TRUE)
+  query <- sub("^[^?]*[?]", "", urls[at], useBytes = TRUE)
+  query <- gsub("&+", "&", query, useBytes = TRUE)
+  query <- gsub("^&|&$", "", query, useBytes = TRUE)
+  urls[at] <- paste0(
+    sub("[?].*", "", urls[at], useBytes = TRUE),
+    ifelse(nzchar(query), "?", ""), query, recycle0 = TRUE
+  )
+  urls
 }
 
 #' Is each address spelled the way a crawler would report it?

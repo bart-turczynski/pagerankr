@@ -312,13 +312,14 @@ describe("those who read the way of a fold (#43)", {
     )) {
       expect_setequal(pages, c("example.com/q", "example.com/y"))
     }
-    # Of two `www.` only one goes, and none is lost to a second cleaning.
+    # Of two `www.` only those go that rurl strips, and none is lost to a
+    # second cleaning.
     www <- "https://www.www.example.com/"
     for (pages in kept(
       www, at(www, "x>y", "y>z"), at(www, "y>w"),
       fold_rules(conflicts = "canonical_wins"), list(www_handling = "strip")
     )) {
-      expect_setequal(pages, paste0("https://www.example.com/", c("q", "z")))
+      expect_setequal(pages, paste0(rurl_strip_www_www(), c("q", "z")))
     }
   })
 

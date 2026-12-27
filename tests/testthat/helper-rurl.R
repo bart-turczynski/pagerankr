@@ -33,3 +33,25 @@ rurl_strip_keeps_domain <- function() {
   stopifnot(host %in% c("gov.uk", "www.gov.uk"))
   identical(host, "www.gov.uk")
 }
+
+# What `www_handling = "strip"` leaves of `https://www.www.example.com/`: one
+# `www.` up to rurl 3.1.x, none later (rurl#136).
+rurl_strip_www_www <- function() {
+  url <- rurl::get_clean_url(
+    "https://www.www.example.com/", url_standard = "whatwg",
+    www_handling = "strip"
+  )
+  stopifnot(url %in% paste0("https://", c("www.", ""), "example.com/"))
+  url
+}
+
+# Whether a query keeps the text of the source, as `?print`, which was
+# `?print=` up to rurl 3.1.x (rurl#134).
+rurl_keeps_query_text <- function() {
+  url <- rurl::get_clean_url(
+    "https://example.com/a?print", url_standard = "whatwg",
+    query_handling = "filter"
+  )
+  stopifnot(url %in% paste0("https://example.com/a?print", c("", "=")))
+  !endsWith(url, "=")
+}

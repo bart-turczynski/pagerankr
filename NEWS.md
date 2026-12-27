@@ -33,9 +33,10 @@
 * `exponent` replaces `alpha` in `transform_weights()` and `transform_edge_weights()`. The old name stops with an error (#55).
 * The transition audit renames two fields of `config`: `prior_alpha` to `prior_uniform_share`, and `position_alpha` under `position` to `position_exponent` (#55).
 * `damping = 1` now stops with an error unless `algo` is `"arpack"`. It gave `NaN` for every page, or never came back (#73).
-* With rurl 4.0.0, URLs with a backslash or with `+` in the query get other default names: `?q=a+b` was `?q=a%2Bb`. Compare only scores made with one rurl version (#67).
+* With rurl 4.0.0, default names keep more of the query as written: `?q=a+b` was `?q=a%2Bb`, `?print` was `?print=`. Compare only scores made with one rurl version (#67).
+* With rurl 4.0.0, `srsltid`, `_ga` and `hsa_*` count as tracking parameters and leave the page name. Pages that differ only in these become one (#107).
 * With rurl 4.0.0, `rurl_params` changes more names. `host_encoding = "keep"` gives `münchen.de` in punycode, and `path_encoding = "decode"` leaves `%2F`, `%25` and `%20` escaped (#67).
-* With rurl 4.0.0, `scheme_relative_handling = "keep"` leaves `//example.com/a` and `url_standard = "rfc3986"` leaves URLs outside ASCII as written. `www_handling = "strip"` keeps `www.gov.uk` (#67).
+* With rurl 4.0.0, `scheme_relative_handling = "keep"` leaves `//example.com/a` and `url_standard = "rfc3986"` leaves URLs outside ASCII as written. `www_handling = "strip"` keeps `www.gov.uk` and turns `www.www.example.com` into `example.com` (#67).
 * A redirect or canonical for `/?utm_source=mail` no longer counts for `/` when the crawl shows how `/` itself answers. Such live pages left the results, and their targets got the score (#80).
 
 ## New features
