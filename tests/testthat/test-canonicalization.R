@@ -40,13 +40,26 @@ canonicalization_surface_diff <- function(
 }
 
 # rurl's built-in tracking parameters, which query_handling = "filter" drops
-# from the node key. The same in rurl 3.1.0 (CRAN) and on rurl's main at
-# b563b4a0 (toward 4.0.0). An entry with `*` is a pattern.
+# from the node key, in rurl 3.1.0 (CRAN). An entry with `*` is a pattern.
 tracking_params <- c(
   "utm_*", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "gad_source",
   "_gl", "fbclid", "msclkid", "twclid", "ttclid", "yclid", "igshid",
   "mc_cid", "mc_eid", "_hsenc", "_hsmi", "mkt_tok"
 )
+
+# What rurl 4.0.0 adds, all three or none (rurl#120; main at f26662b0).
+tracking_params_later <- c("srsltid", "_ga", "hsa_*")
+
+rurl_tracking_params <- function() {
+  if ("srsltid" %in% get0(
+    ".resolve_query_denylist", asNamespace("rurl"),
+    mode = "function", ifnotfound = function() NULL
+  )()) {
+    c(tracking_params, tracking_params_later)
+  } else {
+    tracking_params
+  }
+}
 
 # The guards on rurl itself (its arguments, their defaults, its tracking
 # parameters) skip on CRAN: a rurl release that changes one would otherwise
@@ -239,8 +252,9 @@ describe("canonical_profile", {
       "Find it and read it here again."
     ))
     actual <- lookup()
-    added <- setdiff(actual, tracking_params)
-    removed <- setdiff(tracking_params, actual)
+    known <- rurl_tracking_params()
+    added <- setdiff(actual, known)
+    removed <- setdiff(known, actual)
     expect_identical(c(added, removed), character(0), info = paste0(
       "rurl ", utils::packageVersion("rurl"), " added [", toString(added),
       "] to its tracking parameters and removed [", toString(removed),
@@ -251,7 +265,7 @@ describe("canonical_profile", {
   it("drops every tracking parameter from the key", {
     skip_on_cran()
     # `*` stands for any ending.
-    params <- sub("*", "source", tracking_params, fixed = TRUE)
+    params <- sub("*", "source", rurl_tracking_params(), fixed = TRUE)
     urls <- paste0("https://example.com/a?", params, "=x&c=1")
     keys <- clean_url_columns(data.frame(url = urls), columns = "url")$url
     expect_identical(
