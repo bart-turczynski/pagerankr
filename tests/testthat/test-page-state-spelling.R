@@ -248,6 +248,18 @@ describe("a page with rows under several spellings", {
     }
   })
 
+  it("uses only named crawl rows to set page states and scores", {
+    edges <- data.frame(from = c("NA", "A", "\u00e9"), to = c("A", "NA", "A"))
+    by_name <- function(x) stats::setNames(x$pagerank, x$node_name)
+    for (value in state_values) {
+      expected <- score_states("\u00e9", value, edges, clean_urls = FALSE)
+      actual <- score_states(c(NA, "\u00e9"), value, edges, clean_urls = FALSE)
+      expect_identical(actual$node_name, expected$node_name)
+      expect_identical(actual$page_state, expected$page_state)
+      expect_equal(by_name(actual)[expected$node_name], by_name(expected))
+    }
+  })
+
   it("reads tables with missing, empty and badly encoded URLs", {
     broken <- "https://example.com/caf\xe9"
     marked <- paste0(broken, "/")

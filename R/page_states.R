@@ -52,12 +52,18 @@
   # most of a large table is not cleaned as long as that row is there. Without
   # it any row may turn out to be the page's own, so all are cleaned.
   flagged_pages <- unique(.name_pages(urls[flagged], naming)$page)
+  flagged_pages <- flagged_pages[!is.na(flagged_pages)]
   rows <- which(flagged | urls %in% flagged_pages)
   page <- .name_pages(urls[rows], naming)$page
-  if (!all(flagged_pages %in% c(NA, page[which(page == urls[rows])]))) {
+  if (!all(flagged_pages %in% page[which(page == urls[rows])])) {
     page <- .name_pages(urls, naming)$page
     rows <- which(page %in% flagged_pages)
     page <- page[rows]
+  }
+  if (anyNA(page)) {
+    named <- !is.na(page)
+    rows <- rows[named]
+    page <- page[named]
   }
   urls <- urls[rows]
   severity <- severity[rows]

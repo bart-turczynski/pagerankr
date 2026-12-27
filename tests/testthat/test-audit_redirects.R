@@ -64,6 +64,14 @@ describe("audit_redirects basic functionality", {
     expect_true("B" %in% audit$orphaned_redirects$from)
   })
 
+  it("counts only named link endpoints in both orphan reports", {
+    rules <- data.frame(from = c("NA", "X"), to = "B")
+    links <- data.frame(from = NA_character_, to = "\u00e9")
+    for (audit in list(audit_redirects, audit_canonicals)) {
+      expect_identical(audit(rules, links)$orphaned_redirects, rules)
+    }
+  })
+
   it("finds no orphan when a link uses every rule (#61)", {
     links <- data.frame(from = c("a", "b"), to = c("old", "a"))
     rules <- data.frame(from = "old", to = "a")

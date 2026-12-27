@@ -292,6 +292,7 @@ audit_redirects <- function(redirects_df,
     as.character(edge_list_df[[edge_from_col]]),
     as.character(edge_list_df[[edge_to_col]])
   ))
+  edge_urls <- edge_urls[!is.na(edge_urls)]
   orphan_mask <- !(clean_sources %in% edge_urls)
   # Deduplicate orphans
   orphan_df <- data.frame(
