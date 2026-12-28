@@ -38,7 +38,7 @@ Scale to 100,000 and one million edges as memory permits. Include skewed
 degrees, repeated URLs, isolates and dangling nodes. Stop before exhausting
 memory. Profile before optimizing, keep graph operations sparse and report
 any time versus memory tradeoff. For local crawl validation follow
-[AGENTS.md](../AGENTS.md) and record aggregate measurements only in
+[Local crawl exports](#local-crawl-exports) and record aggregate measurements only in
 `notes/`. Keep raw exports and profiling output out of source control.
 
 ## Large input memory runs
