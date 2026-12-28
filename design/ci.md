@@ -257,3 +257,17 @@ These live in GitLab's project settings, so a clone does not carry them:
   reproduces the committed `README.md`. `scripts/check-toolchain.R` checks a
   local pandoc against it, so a local README knit writes what the gate
   accepts.
+
+## A red gate on an untouched tree
+
+The gate runs in the image the fleet-ci pin names, so this machine's R
+library cannot turn it red. A dependency that moved on CRAN can: the gate
+resolves the dependencies afresh on every run. The pre-push
+`check-toolchain` hook (`scripts/check-toolchain.R`) still checks this
+machine, roxygen2 and pandoc against the pins, so that a local
+`devtools::document()` or `build_readme()` writes what the gate accepts
+(SEOR-tcytizic).
+
+If the gate is red on a tree you have not touched, say so and keep the
+evidence (`FLEET_GATE_KEEP=<dir>` keeps the container's output) rather than
+assuming your change caused it.

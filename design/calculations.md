@@ -99,3 +99,10 @@ with a unique leading direction. For SALSA check the component weighting
 and two-step walks on tiny bipartite examples. For TrustRank, topics and
 reverse PageRank construct the expected seeds and orientation independently
 before calling igraph. Exercise wrappers through their public outputs.
+
+## Quick local test filter
+
+For a quick local check from the package root, run
+`Rscript --vanilla -e 'devtools::test(filter = "compute_pagerank|pagerank-convergence", stop_on_failure = TRUE)'`.
+For core changes include `trustrank|topic|reverse|damping|pagerank_grid`
+in the filter too. The quick check covers only part of the merge gate.
