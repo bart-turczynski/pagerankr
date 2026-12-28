@@ -74,3 +74,10 @@ Keep the full residual on every solve. For the scorer's graphs, the only
 possible edge attribute is `weight`. Reading the attribute list avoids
 constructing endpoint names on igraph 2.3.4. Recheck that tradeoff if the
 graph starts carrying other large attributes.
+
+## Local crawl exports
+
+Crawl exports under `_scratch/crawls/` exceed 1 GB. Aggregate in Rscript with
+`data.table::fread(select = ...)`, print summaries only, and bound schema peeks
+with `head -c`. Crawl measurements and ranking predictions go in a vignette or
+`notes/`.

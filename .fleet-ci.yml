@@ -18,6 +18,11 @@ variant: fleet-r
 docs_exclude:
   - _pkgdown.yml
 
+# Top-level Markdown kept out of the package by .Rbuildignore and unread by tests or cheap/host gates.
+docs_include:
+  - AGENTS.md
+  - CLAUDE.md
+
 # T0, and the start of T1. Genuine terms go in inst/WORDLIST.
 docs_gates:
   - Rscript -e 'bad <- spelling::spell_check_package(); if (nrow(bad)) { print(bad); cat("Correct the prose, or add genuine terms to inst/WORDLIST.\n"); quit(status = 1) }'
